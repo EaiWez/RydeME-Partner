@@ -1,5 +1,7 @@
 # VISE capability research
 
+[VISE 1.0.1 and Passenger Placement V2](placement-1.0.1.md) · v0.6.1 · Source and installed-file review. Keep Luau placement checks. Compare tracked arrival only if identity or discovery cost warrants it. Native 1.0.1 testing remains open.
+
 [Research register](../README.md) · Compatibility audit · **v0.5.5–v0.9.1** · Offline payout comparison complete · gameplay checks open
 
 RydeME source · tag `v0.5.5-dev.14` at [`975a1103502b9b006243120f53b14f5d8d2e96c8`](https://github.com/diskondire/RydeME-Partner/tree/975a1103502b9b006243120f53b14f5d8d2e96c8) · 26 December 2026
