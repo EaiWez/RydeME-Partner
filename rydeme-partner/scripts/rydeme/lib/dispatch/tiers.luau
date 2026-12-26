@@ -1,4 +1,5 @@
 --!strict
+local Vans=require("rydeme/vans/control")
 local Profiles=require("rydeme/career/profiles")
 local Cabs = require("rydeme/vehicles/cabs")
 local Config = require("rydeme/core/config")
@@ -177,6 +178,15 @@ function M.check(cab: string, quiet: boolean?): any
     local v: any = Cabs.inspect(cab)
     v.condition = Condition.percent(cab)
     local profile = M.classify(v)
+    if Vans.enabled() then
+        local reason=v.reason or Condition.restrict(v.condition,"Economy")
+        if v.model~=Vans.model then reason="Drive a Vapid Shuttle"
+        elseif not v.shuttle or v.free<5 then reason="Five accessible free seats required" end
+        -- Keep the simulated quote at the standard base rate. No player service is added.
+        local row={name="RydeVans",rate=1,why=reason,on=not reason}
+        profile.reason,profile.rank=reason,"RydeVans"
+        profile.rows,profile.enabled={row},if reason then {} else {row}
+    end
     if quiet then return profile end
     local detail=string.format("vehicle %s %s class=%s doors=%s usable=%s free=%s tier=%s enabled=%d %s",
         tostring(v.model), profile.name, tostring(v.class), tostring(v.doors), tostring(v.usable),
@@ -218,6 +228,11 @@ end
 
 function M.choose(profile: any): any
     if #profile.enabled == 0 then return nil end
+    if Vans.enabled() then
+        local row=profile.enabled[1]
+        if row.name~="RydeVans" then return nil end
+        return table.freeze({name=row.name,rate=row.rate,model=profile.model})
+    end
     local forced=Profiles.value(4)
     if forced and forced~="Any" then
         for _,v in profile.enabled do

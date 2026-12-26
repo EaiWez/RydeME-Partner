@@ -9,47 +9,68 @@ local function phase(c,t,name)
     c.since=t
     c.log("phase","name="..name)
 end
--- Plan one pavement candidate per tick. Never submit a rider until
--- the complete party fits. A parked bay remains the fallback.
-function T.approach(c,o,t,pos)
+-- Only the manifest and seat checks are van-specific. The normal pickup
+-- manager owns creation, lookup, outfits and dismissal for every passenger.
+local function groupStep(c,o,t,pos)
+    local Passenger=require("rydeme/passengers/manager")
+    local Party=require("rydeme/rides/party")
+    local Spot=require("rydeme/locations/spot")
     local origin=P.routes[o.route][1]
     local range=P.distance(pos,origin)
     assert(range<=260 and t-c.started<600,"pickup_abandoned")
-    if not c.points then
-        local Pick=require("rydeme/locations/pick")
-        local i=c.sample or 0
-        c.sample=i+1
-        if i>=49 then return end
-        local angle=i*math.pi/6
-        local radius=3+math.floor((i-1)/12)*2
-        local q=if i==0 then Pick.fare_spot(origin,false) else Pick.pavement({
-            x=origin.x+radius*math.cos(angle),y=origin.y+radius*math.sin(angle),z=origin.z})
-        if not q or P.distance(q,origin)>12 or math.abs(q.z-origin.z)>1.6
-            or call("PATH::IS_POINT_ON_ROAD","v3->b",q.x,q.y,q.z)~=false then return end
-        c.spots=c.spots or {}
-        for _,p in c.spots do if P.distance(p,q)<1.6 then return end end
-        table.insert(c.spots,q)
-        if #c.spots==o.load then
-            c.points=c.spots
-            c.plan=P.check(o,c.base)
-            c.log("prespawn",fmt("range=%.1f count=%d",range,o.load))
-        end
-        return
+    if not c.job then
+        c.plan=P.check(o,c.base)
+        c.job={cab=c.base.v,pickup=origin,ticket={id=c.id,meters=P.distance(origin,P.routes[o.route][2])},
+            info={kind="Group",pax=3,purpose="Airport transfer"},ordinal=1,phase="pickup",tries=0,timer=0}
+        c.log("group_spawn",fmt("range=%.1f count=%d",range,o.load))
     end
+    local j=c.job
+    local dt=t-(c.lastGroup or t)
+    c.lastGroup=t
+    if not j.fare then
+        j.timer+=dt
+        if j.phase=="find" then
+            Party.prepare(j,pos)
+            Passenger.find_spawn(j)
+            assert(j.fare or j.phase=="find","lead_unavailable")
+        elseif j.timer>=0 then
+            if not j.spot or not j.door_done then
+                local state=Spot.settle(j,range)
+                assert(state~="failed","pickup_spot_unavailable")
+                Party.prepare(j,pos)
+                if state~="done" then return end
+                j.variant="street"
+                return
+            end
+            assert(Passenger.make_fare(j),"lead_refused")
+        end
+    else
+        Party.acquireOnly(j,pos,c.stopped~=nil,dt,Passenger.make_fare,Passenger.find_spawn,o.load)
+    end
+    local members=if j.party then j.party.members else {j}
+    for i,m in members do
+        assert(not m.failed,m.failed or "group_failed")
+        if not m.fare then break end
+        if not c.riders[i] then
+            for _,other in c.riders do assert(other.p~=m.fare,"duplicate_rider") end
+            local seat=c.plan[i]
+            c.riders[i]={id=i,p=m.fare,seat=seat,original=seat,point=m.spot,look={model=m.model},
+                ready=true,stage="group",job=m}
+            c.waiting=i
+            c.log("ready",fmt("r=%d seat=%d provider=group",i,seat))
+        end
+    end
+end
+function T.approach(c,o,t,pos)
+    if c.waiting~=o.load then groupStep(c,o,t,pos) end
     for _,r in c.riders do
-        if r.ready then
-            A.alive(r)
-            assert(A.outside(r.p),"early_entry")
-        end
+        A.alive(r)
+        assert(A.outside(r.p),"early_entry")
     end
-    local i=#c.riders
-    if i==0 or c.riders[i].ready then
-        if i==o.load then return end
-        i+=1
-        c.riders[i]=A.new(i,c.plan[i],o.fixture,c.points[i],t)
-    end
-    A.prepare(c.riders[i],c.base.v,t,c.log)
-    if c.riders[i].ready then c.waiting=i end
+end
+local function release(r)
+    require("rydeme/rides/party").release(r.p,r.job.cab)
+    r.done,r.deleted=true,true
 end
 function T.begin(c,o,t)
     assert(o.bayClear==true,"bay_clearance_required")
@@ -65,7 +86,7 @@ function T.begin(c,o,t)
     c.log("manifest",fmt("model=%s mode=%s seats=%s side=%s schedule=%s reverseExit=%s from=%s to=%s fixture=%d at=%s",
         c.base.model,P.modes[o.mode],table.concat(c.seats,","),P.sides[o.side],P.pacing[o.schedule],tostring(o.reverseExit),
         if c.trip then c.origin.id else "bay",if c.trip then c.goal.id else "bay",o.fixture,N.xyz(c.anchor)))
-    c.points=c.points or N.staging(c.base,o,#c.seats)
+    if c.job then assert(c.waiting==o.load,"incomplete_group") else c.points=N.staging(c.base,o,#c.seats) end
     c.doorState={}
     c.last=t
     c.nextCommand=t
@@ -128,6 +149,7 @@ local function issue(c,r,t)
     A.alive(r)
     assert(A.outside(r.p) and N.free(v,r.seat) and not N.occupant(v,r.seat),"target_unavailable")
     assert(call("VEHICLE::IS_SEAT_WARP_ONLY","h,i32->b",v,r.seat)==false,"warp_only")
+    if r.job and not require("rydeme/passengers/fare").unwait(r.p) then return end
     r.start=N.pos(r.p)
     c.log("enter",fmt("r=%d seat=%d original=%d at=%s entry=%s",r.id,r.seat,r.original,N.xyz(r.start),
         N.portal(r.p,v,r.seat)))
@@ -169,7 +191,7 @@ local function monitor(c,t,at)
         if r.ready and not r.deleted then
             A.alive(r)
             if not r.issued then
-                assert(A.outside(r.p) and P.distance(N.pos(r.p),r.point)<1.5,"staging_drift_"..r.id)
+                assert(A.outside(r.p) and P.distance(N.pos(r.p),r.point)<(if r.job then 15 else 1.5),"staging_drift_"..r.id)
             elseif not r.leave then
                 if r.seated then
                     assert(exact(r,v,at[r.p]),"seat_lost_"..r.id)
@@ -214,7 +236,7 @@ local function leave(c,r,t,actual)
             c.walked+=1
             c.log("clear","r="..r.id.." at="..N.xyz(pos))
             r.deleteAt=t
-            A.remove(r)
+            if r.job then release(r) else A.remove(r) end
         end
     elseif outside then
         r.outSince=r.outSince or t
@@ -320,7 +342,7 @@ function T.step(c,t,confirm)
     elseif c.phase=="Hold" or c.phase=="Arrival" then
         local r=c.riders[c.verifyIndex]
         if r then
-            A.verify(r)
+            if r.job then A.alive(r) else A.verify(r) end
             c.verifyIndex+=1
             return
         end
@@ -358,6 +380,22 @@ function T.step(c,t,confirm)
     end
 end
 function T.clean(c,t,final)
+    if c.job then
+        local j=c.job
+        local Nav=require("rydeme/locations/nav")
+        Nav.drop(j.spot_ask)
+        Nav.drop(j.door_ask)
+        require("rydeme/locations/spot").release()
+        require("rydeme/passengers/pilot").cancel(j)
+        local members=if j.party then j.party.members else {j}
+        for i,m in members do
+            if c.riders[i] and c.riders[i].done then m.fare=nil end
+        end
+        require("rydeme/rides/party").close(j)
+        if j.fare then require("rydeme/rides/party").release(j.fare,j.cab) j.fare=nil end
+        c.log("handoff","cleanup=group")
+        return 0
+    end
     local pending=0
     for _,r in c.riders do
         if not r.done then

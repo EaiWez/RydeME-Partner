@@ -1,10 +1,11 @@
+// Archived trial only. For the shared gameplay path run tests/context/run.mjs vans061.
 // Run from the project with node tests/rydevans061/native.mjs. No host required.
 import {readFileSync} from 'node:fs'
 import {LuauState} from 'luau-web'
 
 const files=['pilot/phase_one_69','vans/fixtures','vans/plan','vans/vehicle','vans/actors','vans/trial']
 const modules=files.map(file=>{
-  const source=readFileSync(new URL('../../scripts/rydeme/lib/'+file+'.luau',import.meta.url),'utf8')
+  const source=readFileSync(new URL((file.startsWith('vans/') ? './legacy/'+file.slice(5) : '../../scripts/rydeme/lib/'+file)+'.luau',import.meta.url),'utf8')
   return 'modules["rydeme/'+file+'"]=(function()\n'+source+'\nend)()'
 })
 const vm=await LuauState.createAsync()
@@ -77,19 +78,27 @@ try {
     assert(#N.staging(base,o,5)==5 and probes==6)
     local A=require("rydeme/vans/actors")
     local created=0
-    A.prepare=function(r) assert(not r.ready) r.ready=true created+=1 end
+    A.prepare=function() error("lab spawn forbidden") end
     A.alive=function() end
     A.outside=function() return true end
-    modules["rydeme/locations/pick"]={fare_spot=function(p) return p end,pavement=function(p) return p end}
-    local road=true
-    vise.native.call=function(k) assert(k=="PATH::IS_POINT_ON_ROAD") return road end
+    modules["rydeme/locations/spot"]={settle=function(j) j.spot=j.pickup j.door_done=true return "done" end}
+    local manager={
+        make_fare=function(j) created+=1 j.phase="find" return true end,
+        find_spawn=function(j) j.fare="r"..j.ordinal j.model="mock" j.phase="wait" end,
+    }
+    modules["rydeme/passengers/manager"]=manager
+    modules["rydeme/rides/party"]={prepare=function() end,
+        acquireOnly=function(j,pos,parked,dt,make,find,load)
+            assert(make==manager.make_fare and find==manager.find_spawn)
+            j.party=j.party or {members={j}}
+            local members=j.party.members
+            local m={ordinal=#members+1,spot=j.spot}
+            make(m) find(m) table.insert(members,m)
+        end}
     local opt=P.defaults()
     local origin=P.routes[1][1]
-    local run={base=c,riders={},started=0,log=function() end}
+    local run={id=7,base=c,riders={},started=0,log=function() end}
     local pos={x=origin.x+100,y=origin.y,z=origin.z}
-    T.approach(run,opt,0,pos)
-    assert(not run.points and not run.spots)
-    road=false
     for i=1,40 do T.approach(run,opt,i*.1,pos) end
     assert(created==5 and run.waiting==5)
     N.vehicle=function() return "van" end
@@ -100,9 +109,8 @@ try {
     assert(not pcall(T.begin,run,opt,5))
     N.parked=function() return true end
     c.model="mock"
-    local points=run.points
     T.begin(run,opt,6)
-    assert(run.phase=="Stage" and run.points==points and #run.riders==5 and created==5)
+    assert(run.phase=="Stage" and #run.riders==5 and created==5)
     print("Native backend offline guards passed")
     `
   ].join('\n'),'native-vans',true)()

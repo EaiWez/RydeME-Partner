@@ -137,21 +137,35 @@ function M.limits(from,ratingRange)
     return 3000,1500
 end
 
-function M.new(from,hour,donor,kind,lo,hi,wish,airport,last,previousPickup,previousDrop)
+function M.new(from,hour,donor,kind,lo,hi,wish,airport,last,previousPickup,previousDrop,returnSlot)
     if airport and airport~="Off" then
-        local terminal=lower[string.match(airport,"%S+$")]
+        local shuttle=airport=="RydeVans"
+        local terminal=if shuttle then lower.Central else lower[string.match(airport,"%S+$")]
         local inbound=string.sub(airport,1,2)=="To"
-        local source=if inbound then 8841 else terminal
-        local target=if inbound then terminal else 8841
-        local p={id=1,purpose=rules[1][1],origin=if inbound then "residential" else "airport_transfer",
-            target=if inbound then "airport_transfer" else "residential",airport=airport,
+        local other=if shuttle then 6185 else 8841
+        if shuttle then
+            local function gap(slot)
+                local row=M.resolve(slot)
+                return if row then (row[2]/10-from.x)^2+(row[3]/10-from.y)^2 else math.huge
+            end
+            inbound=if returnSlot==other or returnSlot==terminal then returnSlot==other
+                else gap(other)<gap(terminal)
+        end
+        local source=if inbound then other else terminal
+        local target=if inbound then terminal else other
+        local land=if shuttle then "hospitality" else "residential"
+        local p={id=1,purpose=rules[1][1],origin=if inbound then land else "airport_transfer",
+            target=if inbound then "airport_transfer" else land,airport=airport,
             returning=false,donor=donor,kind=kind,lo=lo,hi=hi,wish=wish,
             seconds=0,ticks=0,tried=0,probes=0,routes=0,done=false,testTarget=target}
-        if not terminal or not require("rydeme/career/profiles").dev() or kind=="Shared" then
+        if (shuttle and (kind~="Group" or not require("rydeme/vans/control").enabled())) or not terminal or not require("rydeme/career/profiles").dev() or kind=="Shared" then
             M.cancel(p,"invalid airport fixture")
             p.help="Airport test / Choose Solo or Group"
         else
-            begin(p,"pick",from,{source})
+            -- Returning to the same stop can make both road endpoints its
+            -- gate. Probe from the actual cab instead, with normal road checks.
+            local start=if shuttle and from.gate then {x=from.x,y=from.y,z=from.z} else from
+            begin(p,"pick",start,{source})
         end
         return p
     end
@@ -218,7 +232,7 @@ end
 local function add(p,slot)
     local row,tag = M.resolve(slot)
     if not row then M.cancel(p,"index mismatch") return end
-    if p.airport and (if slot==8841 then tag~=6 else tag~=1) then
+    if p.airport and (if slot==8841 then tag~=6 elseif slot==6185 then tag~=2 else tag~=1) then
         M.cancel(p,"airport index mismatch")
         return
     end
@@ -369,6 +383,15 @@ function M.tick(p,dt)
             return
         end
         if p.probes>=36 then M.cancel(p,"route budget") return end
+        -- A return booking can start exactly where the last ride ended.
+        -- No approach leg is needed inside the arrival radius on this level.
+        -- The passenger journey still requires a checked road route.
+        local here=leg=="pick" and p.airport=="RydeVans" and p.lists[1][1]
+        if here and Pick.distance(p.from,here)<require("rydeme/core/config").arriveRange
+            and math.abs(p.from.z-here.z)<2 then
+            p.pick={done=true,result=here,length=Pick.distance(p.from,here),attempts=0}
+            return
+        end
         local mode=if leg=="via3" then "via" else leg
         local approach=if mode=="via" then viaLimit(p) else p.maxPickup
         p[leg] = Pick.contextChoice(p.from,p.lists,mode,p.wish,p.floor,p.limit,approach)
@@ -398,7 +421,7 @@ function M.tick(p,dt)
         local via = pickupMeters(p)
         p.limit = (p.maxRide or Pick.RIDE_MAX)-via
         if p.limit<Pick.RIDE_MIN then miss(p,"via: too long") return end
-        p.floor = math.max(Pick.RIDE_MIN,math.min(p.pick.length,(p.maxRide or Pick.RIDE_MAX)*0.8)-via)
+        p.floor = if p.airport=="RydeVans" then Pick.RIDE_MIN else math.max(Pick.RIDE_MIN,math.min(p.pick.length,(p.maxRide or Pick.RIDE_MAX)*0.8)-via)
         if p.dropRange and p.kind~="Solo" then
             -- Leave space for the requested onward legs within the rating cap.
             p.limit-=(p.dropRange[1]-1)*Stops.minLeg

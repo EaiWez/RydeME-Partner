@@ -66,6 +66,7 @@ return {
         waits={{1,12,25,"Normal"},{1.10,8,15,"Increased"},{1.25,4,10,"High"},{1.5,2,6,"Very high"}},
         quiet={1,25,45,"Low"},
     },
+    arriveRange = 9,
     pickup = {base=60, perKm=90, radius=25, grace=30, minimumRating=4.50, cancelAfter=30, latePercent=10},
     -- Sustained lateral acceleration, seconds in a turn, base comfort points.
     -- A charged turn needs calm steering AND the cooldown before another hit.

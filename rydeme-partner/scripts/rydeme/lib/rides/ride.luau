@@ -60,7 +60,7 @@ local deck: { Band } = {}
 local SHOW_FARE = 40
 local BOARD_RANGE = 40
 -- Stops keep 25 m from a crossing's centre: within this range the cab stands clear of it.
-local ARRIVE_RANGE = 9
+local ARRIVE_RANGE = require("rydeme/core/config").arriveRange
 local STOPPED = Behaviour.STOPPED
 -- A lower speed gate comes too late: braking hard, the cab stands before the fare sets off.
 local MEET_RANGE, MEET_SPEED, MEET_GIVE_UP = Behaviour.MEET_RANGE, 10.0, 14.0
@@ -118,7 +118,7 @@ type Plan = { bookingRevision:number?, bookingTier:number?, airport:string?, rat
     floor: number?, done: boolean }
 -- After a decline the next offer waits (offer_at): hammering Decline must not spin through the town.
 -- `parting`: when the last ride ended at its stop, until the goodbye there is over.
-type Shift = { vans:boolean?, offerEpoch:number?, offerGeneration:number?, premiumOnly:boolean?, eligibilityAt:number?, cab: string, streak: number, next_at: number?, choosing: Plan?, offered: Plan?, alt: Plan?, ready: Plan?,
+type Shift = { vans:boolean?, returnSlot:number?, offerEpoch:number?, offerGeneration:number?, premiumOnly:boolean?, eligibilityAt:number?, cab: string, streak: number, next_at: number?, choosing: Plan?, offered: Plan?, alt: Plan?, ready: Plan?,
     offer_at: number?, searching: number?, stop: Place?, away: boolean?, parting: number? }
 local DECLINE_PAUSE = 3 -- minimum
 local shift: Shift? = nil
@@ -220,6 +220,7 @@ end
 
 -- Stats.tick is the generation boundary. Ordinary cancellation still owns a live cab.
 function M.forget_world()
+    Vans.reset()
     Board.forget_world()
     Exit.forget_world()
     Cabs.forget_world()
@@ -298,7 +299,6 @@ local function stop_shift(text: string?, failed: boolean?)
     end
     if shift ~= nil then
         local sh = shift :: Shift
-        if sh.vans then Vans.stop() end
         plan_cancel(sh.choosing)
         plan_cancel(sh.alt)
         plan_cancel(sh.ready)
@@ -348,6 +348,9 @@ local function draw_wish(limit:number): (Band, number)
 end
 
 local Context = require("rydeme/dispatch/context")
+local function passengerSource(airport)
+    return Donor.get()~=nil or (airport=="RydeVans" and Pilot.available())
+end
 local seeded=false
 local function plan_ride(from: Point)
     if not seeded then
@@ -359,9 +362,9 @@ local function plan_ride(from: Point)
     local seats=if quote then Group.capacity(sh.cab) else 0
     local multi=seats>=2
     local roll=math.random()
-    local kind = if multi then Group.draw(quote.name,Stats.now,roll) else "Solo"
-    local airport=Profiles.value(7)
-    if airport and airport~="Off" and Profiles.booking()=="Random" then kind="Solo" end
+    local kind = if sh and sh.vans then "Group" elseif multi then Group.draw(quote.name,Stats.now,roll) else "Solo"
+    local airport=if sh and sh.vans then "RydeVans" else Profiles.value(7)
+    if airport~="RydeVans" and airport and airport~="Off" and Profiles.booking()=="Random" then kind="Solo" end
     local ok,hour = call("CLOCK::GET_CLOCK_HOURS","->i32")
     local ratingRange=Group.range(Stats.now)
     local limit,approach=Context.limits(from,ratingRange)
@@ -374,7 +377,7 @@ local function plan_ride(from: Point)
         wish=band.lo+math.random()*(limit-band.lo)
     end
     local p = Context.new(from,if ok and type(hour)=="number" then hour else 12,
-        Donor.get()~=nil,kind,band.lo,band.hi,wish,airport,sh and sh.lastPurpose,sh and sh.lastPickup,sh and sh.lastDrop)
+        passengerSource(airport),kind,band.lo,band.hi,wish,airport,sh and sh.lastPurpose,sh and sh.lastPickup,sh and sh.lastDrop,sh and sh.returnSlot)
     p.quote=quote
     p.bookingRevision,p.bookingTier=BookingPref.bookingRevision,BookingCareer.benefits(Stats.now).index
     if not p.airport then
@@ -401,7 +404,7 @@ local function plan_tick(p,dt)
     local started=vise.time.clock()
     -- Instant Developer shifts construct the plan before the first donor scan.
     -- Refresh at sampling time, also covering loss or reacquisition between legs.
-    if p.leg~="dest" then p.donor=Donor.get()~=nil end
+    if p.leg~="dest" then p.donor=passengerSource(p.airport) end
     Context.tick(p,dt)
     local ms=(vise.time.clock()-started)*1000
     p.work=(p.work or 0)+ms
@@ -425,6 +428,7 @@ local function start_ride(cab: string, p: Plan)
     local _, _, meters = planned(p)
     local ticket = Pay.accept(cab, p.quote, meters :: number, p.info.surge, p.kind~="Solo",p.info.supplement,p.info.gross)
     if ticket == nil then dismissed = "booking unavailable" return end
+    if p.airport=="RydeVans" then Vans.accepted() end
     Stats.offer("accept")
     job = {
         ticket = ticket, info = p.info, via3 = if p.via3 then p.via3.result else nil, via = if p.via then p.via.result else nil,
@@ -481,7 +485,7 @@ local function offer(sh: Shift, p: Plan)
     local here = position(sh.cab)
     local pickup, dest, length = planned(p)
     local q, d = pickup :: Place, dest :: Place
-    if not Context.donorOK(p,Donor.get()~=nil) then
+    if not Context.donorOK(p,passengerSource(p.airport)) then
         plan_cancel(p)
         retry_search(sh,"Pickup unavailable")
         log("C donor lost")
@@ -503,14 +507,14 @@ local function offer(sh: Shift, p: Plan)
     end
     local profile = Tiers.check(sh.cab)
     sh.premiumOnly=Tiers.premiumOnly(profile)
-    local forced=Profiles.booking()
+    local forced=if sh.vans then "Group" else Profiles.booking()
     if forced and forced~="Random" and p.kind~=forced then
         plan_cancel(p)
         retry_search(sh,"No "..rideName(forced).." route")
         return
     end
     local capacity=if p.kind=="Solo" then 1 else Group.capacity(sh.cab)
-    local range=Profiles.dropRange()
+    local range=if sh.vans then nil else Profiles.dropRange()
     local pickups=if p.via3 then 3 elseif p.via then 2 else 1
     local drops=if p.chain then #p.chain else 1
     if range and (math.min(capacity,drops)<range[1] or drops>range[2]
@@ -520,7 +524,8 @@ local function offer(sh: Shift, p: Plan)
         return
     end
     if (p.kind~="Solo" and capacity<math.max(2,pickups))
-        or not Group.allowed(p.kind,Stats.now)
+        or (sh.vans and (p.airport~="RydeVans" or p.kind~="Group" or capacity<Vans.size()))
+        or (not sh.vans and not Group.allowed(p.kind,Stats.now))
         or (p.quote and not Tiers.valid(sh.cab,p.quote,profile)) then
         plan_cancel(p)
         retry_search(sh,"Service or seats unavailable")
@@ -590,7 +595,7 @@ local function offer(sh: Shift, p: Plan)
         d=p.chain[#p.chain].result
     end
     card.kind=p.kind or "Solo"
-    card.pax=if card.kind=="Shared" then pickups else capacity
+    card.pax=if sh.vans then Vans.size() elseif card.kind=="Shared" then pickups else capacity
     card.car = profile.name
     card.rideId = quote.name
     card.surge,card.bonus,card.demand,card.extra=demand.rate,price-base,demand.reason,extra
@@ -652,7 +657,7 @@ end
 -- identity, safety, vehicle, service eligibility and actual seat capacity.
 local function validOffer(sh:Shift,p:Plan):boolean
     return shift==sh and sh.offered==p and not dismissed and Seat.sits and current_cab()==sh.cab
-        and Context.donorOK(p,Donor.get()~=nil) and Tiers.valid(sh.cab,p.quote,nil,true)
+        and Context.donorOK(p,passengerSource(p.airport)) and Tiers.valid(sh.cab,p.quote,nil,true)
         and (p.kind=="Solo" or Group.capacity(sh.cab)>=p.info.pax)
 end
 
@@ -740,14 +745,6 @@ end
 
 local function start_shift()
     local cab, why = current_cab()
-    if cab and Vans.enabled() then
-        local reason=Vans.restriction(cab)
-        if reason then dismissed=reason return end
-        Vans.beginShift()
-        shift={cab=cab,vans=true,streak=0,next_at=U.clock+1}
-        log("shift started: RydeVans only")
-        return
-    end
     if cab == nil then
         log("no shift: " .. tostring(why))
         return
@@ -757,7 +754,7 @@ local function start_shift()
         if Profiles.dev() then dismissed = check.reason end
         return
     end
-    if Profiles.dev() then
+    if Profiles.dev() and not Vans.enabled() then
         local requested=Profiles.value(4)
         local kind=Profiles.booking()
         if kind=="Group" or kind=="Shared" then
@@ -781,7 +778,7 @@ local function start_shift()
             if not found then dismissed=rideName(requested).." unavailable / Check Ride Types" return end
         end
     end
-    shift = { premiumOnly=Tiers.premiumOnly(check), cab = cab, streak = 0, next_at = U.clock + dispatchWait(math.max(FIRST_FARE_DELAY,Demand.delay()) + Stats.delay(),Tiers.premiumOnly(check)) }
+    shift = { vans=Vans.enabled(), premiumOnly=Tiers.premiumOnly(check), cab = cab, streak = 0, next_at = U.clock + dispatchWait(math.max(FIRST_FARE_DELAY,Demand.delay()) + Stats.delay(),Tiers.premiumOnly(check)) }
     -- 6 s of title dragged (user 12-18)
     hud(6, Text.TITLE, 4)
     Line.hold(4.5)
@@ -818,12 +815,7 @@ local function shift_tick(dt: number)
     if sh == nil or job ~= nil or cab_lost(sh.cab) then
         return
     end
-    if sh.vans then
-        updateMarks(sh.cab,dt)
-        local reason=Vans.dispatch(sh,dt,Seat.inside and Seat.sits and at_wheel())
-        if reason then dismissed=reason end
-        return
-    end
+    if sh.vans~=Vans.enabled() then dismissed="Developer session changed" return end
     -- Pause idle dispatch only. Accepted trips use the separate ride state machine.
     local unavailable=not Seat.inside or not Seat.sits or not at_wheel()
     if not unavailable and sh.offered and U.clock>=(sh.eligibilityAt or 0) then
@@ -1019,7 +1011,9 @@ end
 local function finalRoster(j)
     if j~=job or j.record.closed or j.ticket.generation~=Stats.generation() or not j.fare then return false end
     local seats={}
-    for _,ped in {j.fare,j.first,j.third} do
+    local riders=Group.roster(j)
+    if (j.info.pax or 0)>3 and #riders~=j.info.pax then return false end
+    for _,ped in riders do
         if not Pilot.safe(ped) or not Cleanup.matches(ped,j.cab,j.ticket) then return false end
         local seat=Group.confirmed(j.cab,ped)
         if seat==nil or seats[seat] then return false end
@@ -1245,6 +1239,10 @@ local function step(j: Job, dt: number)
     if j.phase=="wait" and j.info.kind=="Group" and not j.dest then
         local state=Party.tick(j,at,in_cab,dt,Passenger.make_fare,Passenger.find_spawn,Passenger.keep_seated)
         local p=j.party
+        if (j.info.pax or 0)>3 and (p.failed or p.issue) then
+            group_abort(j,p.failed or p.issue)
+            return
+        end
         if p.failed and not j.reduced then reduced(j,p.failed,true)
         elseif p.issue then record.row.riders=2 record.row.boardIssue=p.issue end
         if j.boarded then Condition.start(record,cab) end
@@ -1478,7 +1476,7 @@ local function step(j: Job, dt: number)
             end
             j.choice = c
             Condition.start(j.record,cab)
-            Journal.notify(if j.third then "3 riders aboard" elseif j.both then "Both riders aboard" else "Passenger onboard","Drive to "..j.info.destination)
+            Journal.notify(if j.third then (3+(if j.extras then #j.extras else 0)).." riders aboard" elseif j.both then "Both riders aboard" else "Passenger onboard","Drive to "..j.info.destination)
             j.boarded = true
             j.phase = "choose_dest"
             j.timer = 0
@@ -1831,6 +1829,9 @@ local function step(j: Job, dt: number)
             Cleanup.paid(fare, j.ticket.id, if group then 1 else j.record.row.riders or 1)
             if j.first then Cleanup.paid(j.first, j.ticket.id, if not group then j.stopIndex or 1 elseif j.stopIndex==2 then 3 else 2) end
             if j.third then Cleanup.paid(j.third,j.ticket.id,if group then 3 else 2) end
+            if j.extras then
+                for i,ped in j.extras do Cleanup.paid(ped,j.ticket.id,3+i) end
+            end
             Behaviour.recordPace(j)
             Conversation.goodbye(fare, result.fare, result.tip)
             local yard = dest.yard
@@ -1838,6 +1839,9 @@ local function step(j: Job, dt: number)
                 -- Do not shuffle across another rider's seat.
                 Exit.start(j.first,cab,nil,dest.traffic)
                 if j.third then Exit.start(j.third,cab,nil,dest.traffic) end
+                if j.extras then
+                    for _,ped in j.extras do Exit.start(ped,cab,nil,dest.traffic) end
+                end
                 Exit.start(fare,cab,nil,dest.traffic)
             elseif Pilot.tracked(fare) then
                 Exit.start(fare,cab,nil,dest.traffic)
@@ -1875,7 +1879,8 @@ local function step(j: Job, dt: number)
         local oks, seated = call("PED::IS_PED_SITTING_IN_VEHICLE", "h,h->b", fare, cab)
         local remaining=if oks and not seated then 0 else 1
         if j.first then
-            for _,ped in {j.first,j.third} do
+            for i,ped in Group.roster(j) do
+                if i==1 then continue end
                 if exists(ped) then
                     local valid,inside=call("PED::IS_PED_SITTING_IN_VEHICLE","h,h->b",ped,cab)
                     if not valid or inside~=false then remaining+=1 end
@@ -1884,13 +1889,14 @@ local function step(j: Job, dt: number)
         end
         j.tracker=if remaining>1 then remaining.." riders exiting" else "Passenger exiting"
         if remaining==0 then
-            for _,ped in {fare,j.first,j.third} do
+            for _,ped in Group.roster(j) do
                 if not Pilot.outside(ped) then remaining+=1 end
             end
         end
         if remaining==0 or j.timer > LEAVE_LIMIT then
             local sh = shift
             if sh ~= nil then
+                if sh.vans and j.dest and j.record.row.status=="Completed" then sh.returnSlot=j.dest.slot end
                 sh.streak += 1
                 log("rides in a row: " .. sh.streak)
                 Stats.streak(sh.streak)
@@ -1907,7 +1913,6 @@ function M.trip(): any
 end
 
 function M.cancelReason(j: any): string?
-    if j and j==Vans.trip() then return Vans.cancelReason() end
     if j == nil or j ~= job or j.phase == "leave" then return "Trip already ended" end
     if j.record.pull then return "Stop safely" end
     if j.phase == "board" then return "Wait for boarding" end
@@ -1936,7 +1941,6 @@ local function beforePickup(j:any):boolean
 end
 
 function M.cancelPreview(j:any):any?
-    if j and j==Vans.trip() then return {van=true} end
     if U.paused() or M.cancelReason(j) or j.record.closed or dismissed then return nil end
     local early=beforePickup(j)
     -- Only the first approach expects an empty cab. A Pool leg with our own
@@ -1952,7 +1956,6 @@ function M.cancelPreview(j:any):any?
 end
 
 function M.driverCancel(j:any,expected:any?):boolean
-    if j and j==Vans.trip() then return Vans.cancel() end
     local c=M.cancelPreview(j)
     if not c or c.blocked then return false end
     if expected and (expected.ticket~=c.ticket or expected.phase~=c.phase or expected.early~=c.early
@@ -1992,7 +1995,7 @@ function M.fare_aboard(): boolean
 end
 
 function M.on_ride(): boolean
-    return job ~= nil or Vans.trip()~=nil
+    return job ~= nil
 end
 
 function M.cab(): string?
@@ -2079,7 +2082,7 @@ function M.shift_tick(dt: number)
     end
     shift_tick(dt)
     local sh = shift
-    if sh ~= nil and not sh.vans then
+    if sh ~= nil then
         local j=job
         local groupPickup=j and j.info.kind=="Group" and not j.dest and j.phase~="board"
         Donor.tick(sh.cab, dt,groupPickup==true)

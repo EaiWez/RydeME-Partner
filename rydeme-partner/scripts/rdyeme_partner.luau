@@ -52,7 +52,6 @@ local function on_mission(): boolean
     return ok and on == true
 end
 
-local Vans=require("rydeme/vans/control")
 local function refusal(preview:boolean?): string?
     if Stats.blocked() then return "Payment records unavailable" end
     local hold=Career.status()
@@ -68,7 +67,6 @@ local function refusal(preview:boolean?): string?
     if veh == nil or not Ride.at_wheel() then
         return Text.get(Text.DRIVER_SEAT)
     end
-    if Vans.enabled() then return Vans.restriction(veh) end
     return Tiers.check(veh,preview).reason
 end
 
@@ -79,7 +77,6 @@ end
 
 -- The app's screen shows the new status; only a start that cannot be gets its reason.
 local function toggle_ready()
-    if Vans.active() then return end
     if ready and Ride.on_ride() then return end
     if not ready then
         local why = refusal()
@@ -341,7 +338,6 @@ vise.on_tick(function(dt)
     U.game_clock_tick()
     if Pref.status=="Pending safe reload" then Pref.refresh(U.clock,Ride.trip()~=nil or Offer.pending()) end
     if Stats.tick() then
-        Vans.reset()
         -- The old world's blips and prompts went with the load; no waiting line is said into the new one. The load
         -- can show in the very tick the player is moved: that move is the load's, nothing waits on it.
         Pick.forget_world()
@@ -411,11 +407,6 @@ vise.on_tick(function(dt)
     local appStart=if detailed then vise.time.clock() else 0
     App.tick()
     if detailed then sample("app",appStart,vise.time.clock()) end
-    if not held and Vans.active() then
-        local allowed=Vans.enabled() and ready and Ride.on_shift() and Vans.trip()~=nil
-            and not Services.active and not Offer.pending() and not on_mission()
-        Vans.tick(U.clock,allowed and Career.canSignIn(H.player_ped())==true)
-    end
     seat_tick(if held then 0 else dt)
     sat = Seat.inside and Ride.cab() ~= nil
     ready_tick()
@@ -424,7 +415,7 @@ vise.on_tick(function(dt)
         return
     end
     local setup=if measure then vise.time.clock() else 0
-    if Ride.on_shift() and not Vans.enabled() and not Ride.on_ride() then Pilot.preload(Offer.peek()) end
+    if Ride.on_shift() and not Ride.on_ride() then Pilot.preload(Offer.peek()) end
     Pilot.tick()
     local fareStart=if detailed then vise.time.clock() else 0
     Fare.tick(dt)
@@ -442,8 +433,8 @@ vise.on_tick(function(dt)
     end
     Doors.tick(dt)
     Line.tick(dt)
-    Journal.tickBanner(App.isOpen(),Ride.trip() or Vans.trip())
-    local displayed, err = pcall(Notice.events,Ride.trip() or Vans.trip(),Offer.peek())
+    Journal.tickBanner(App.isOpen(),Ride.trip())
+    local displayed, err = pcall(Notice.events,Ride.trip(),Offer.peek())
     if not displayed and not noticeFault then
         noticeFault = true
         log("Notification error: " .. tostring(err))
@@ -490,7 +481,6 @@ end)
 vise.on_unload(function(_reason)
     flushStages()
     log("unload: discard any unsettled booking")
-    pcall(Vans.unload,_reason)
     pcall(Career.flush)
     pcall(Ride.stop_shift, nil)
     pcall(Pilot.unload)
@@ -509,4 +499,4 @@ end)
 
 Pick.load_saved()
 vise.log(string.format("[%s] v%s loaded (armaku base 0.5.0), session %d", Text.TITLE, require("rydeme/core/config").version, Pick.session))
-vise.log("[RydeME Partner] RydeVans placement=pavement_first dispatch=van_filter prespawn=1")
+vise.log("[RydeME Partner] RydeVans dispatch=shared placement=group boarding=group exit=shared placementV2=RydeVans radii=3/6/10")

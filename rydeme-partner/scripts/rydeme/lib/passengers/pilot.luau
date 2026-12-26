@@ -31,7 +31,7 @@ local attempted = setmetatable({}, {__mode="k"})
 local pickPurpose,classification,pickProfile
 local pick, recover
 local pendingExit,nextExit=0,math.huge
-local EXIT_LIMIT=3 -- one full Group awaiting handoff
+local EXIT_LIMIT=3 -- suspend new requests while three or more exits are pending
 -- Keep a failed model out of subsequent draws
 -- for this script session, including across save loads. Never change the donor pool.
 local histories,legacyCoverage={},{}
@@ -286,6 +286,12 @@ local function drainingUnsafe()
     return false
 end
 
+-- A fixed airport or hotel can be tagged as a house in the location index.
+-- A ready wardrobe provider can supply a rider without a street donor.
+function Pilot.available()
+    return not unavailable and pendingExit<EXIT_LIMIT and not W.hasReleases() and not drainingUnsafe() and enabled()
+end
+
 -- One active booking. These slots hold streaming resources only, never peds.
 -- Alternate companion work so a tick runs at most one extra wardrobe stage.
 local batch
@@ -422,7 +428,7 @@ function Pilot.begin(j,prepare,heading)
         W.event(r,"prepared handoff stage="..r.stage)
         if r.stage=="create" then r.deadline=t+4 end
         r.lastPoll=t
-    elseif ordinal==1 and j.info.kind=="Group" and j.info.pax==3 and Config.wardrobeTest34 then
+    elseif ordinal==1 and j.info.kind=="Group" and (j.info.pax or 0)>=3 and Config.wardrobeTest34 then
         local prepared,err=pcall(warmGroup,j,r)
         if not prepared then dropBatch() W.event(r,"preparation skipped: "..tostring(err)) end
     end
@@ -526,6 +532,7 @@ function Pilot.poll(j)
         local result=W.advance(r)
         if r.queued and not r.groupQueuedAt and j.info.kind=="Group" then
             r.groupQueuedAt=U.clock
+            if j.placementV2 then j.submitted=true end
             -- A slow preparation can outlast the retry delay. Even a rider
             -- rejected after submission must respect the physical queue gap.
             if j.ordinal then j.createAt=math.max(j.createAt or 0,U.clock+Config.groups.spawnGap) end
@@ -606,12 +613,12 @@ end
 
 function Pilot.confirm(j,settling)
     if not Cleanup.hasOwners() then return true end
-    if not belongs(j,j.fare) or not belongs(j,j.first) or not belongs(j,j.third) then return false end
+    for _,ped in Group.roster(j) do if not belongs(j,ped) then return false end end
     for ped,entry in Cleanup.records() do
         local r=entry.owner
         if not r then continue end
         if r.ticket~=j.ticket or r.closing then continue end
-        if r.cab~=j.cab or (ped~=j.fare and ped~=j.first and ped~=j.third)
+        if r.cab~=j.cab or not Group.contains(j,ped)
             or not W.owned(r) or not seated(r) then return false end
         if (not r.boarded or settling or r.recheck) and not inspect(r) then return false end
         r.recheck=nil
@@ -648,7 +655,7 @@ function Pilot.watch(j)
         local r=entry.owner
         if not r then continue end
         if r.ticket~=j.ticket or r.closing then
-            if ped==j.fare or ped==j.first or ped==j.third then return false end
+            if Group.contains(j,ped) then return false end
             continue
         end
         if r.cab~=j.cab or not W.owned(r,r.player) then return false end
@@ -842,6 +849,7 @@ function Pilot.reset(j)
     end
     for r in draining do W.release(r) draining[r]=nil end
     local function clear(job)
+        job.extras=nil
         job.fare,job.first,job.third,job.sibling,job.exiting=nil,nil,nil,nil,nil
         job.before,job.source,job.spawnQueuedAt=nil,nil,nil
         if job.phase=="find" then job.phase="pickup" end

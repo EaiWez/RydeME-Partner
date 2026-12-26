@@ -221,6 +221,7 @@ local styles: {[string]:{number}} = {
     ["Booking declined"]={icons.close,PURPLE},["Booking unavailable"]={icons.warn,PURPLE},
     ["At pickup"]={icons.pin,GREEN},["Boarding delayed"]={icons.users,AMBER},
     ["Passenger onboard"]={icons.route,GREEN},["Both riders aboard"]={icons.route,GREEN},
+    ["5 riders aboard"]={icons.route,GREEN},["4 riders aboard"]={icons.route,GREEN},
     ["3 riders aboard"]={icons.route,GREEN},["2 riders aboard"]={icons.route,GREEN},
     ["1 rider aboard"]={icons.users,GREEN},["Rider 2 unavailable"]={icons.users,AMBER},
     ["Second pickup"]={icons.users,PURPLE},["Stop skipped"]={icons.route,PURPLE},
@@ -313,7 +314,7 @@ function M.events(j:any,offer:any?)
             prompt=nil
         end
     end
-    local live=(j and j.van) or pull or fuel or timing or tracker or comfort or journey
+    local live=pull or fuel or timing or tracker or comfort or journey
     if not live and not event then return end
     if U.clock>=refreshAt then ratio,refreshAt=aspect(),U.clock+3 end
     local ok=Draw.on_screen(ratio,scale(ratio),function(sw:number,sh:number)
@@ -322,11 +323,7 @@ function M.events(j:any,offer:any?)
         local y=top+offset
         if event then notice(x,top,event)
         elseif prompt then panel(x,top,prompt.title,prompt.detail,icons.users,PURPLE) end
-        if j and j.van then
-            local title=if j.phase=="pickup" then "Pickup" elseif j.phase=="board" then "Passengers boarding"
-                elseif j.phase=="ride" then "Drive to "..j.dest.name else "Drop-off"
-            panel(x,y,title,j.tracker or j.pickup.name,if j.phase=="pickup" then icons.pin else icons.users,PURPLE)
-        elseif pull then
+        if pull then
             panel(x,y,"Ride cancelled","Pull over for a safe exit",icons.warn,RED)
         elseif fuel then
             local rule=Config.fuel.rules[s.row.service] or Config.fuel.rules.Economy
@@ -380,7 +377,7 @@ function M.events(j:any,offer:any?)
     end
     if not ok and U.clock>=fallbackTick then
         fallbackTick=U.clock+3
-        local msg=if j and j.van then j.tracker or "RydeVans" elseif pull then "Pull over safely" elseif fuel then "Fuel stop "..clockText(s.fuelLeft)
+        local msg=if pull then "Pull over safely" elseif fuel then "Fuel stop "..clockText(s.fuelLeft)
             elseif timing then Journal.timer(s) elseif tracker then j.tracker or "Waiting for riders"
             elseif comfort then "Comfort "..math.floor(s.comfort).."%" elseif journey then s.journey.status else ""
         if event then msg..="  "..event.title.."  "..event.detail.."  "..(event.value or "") end

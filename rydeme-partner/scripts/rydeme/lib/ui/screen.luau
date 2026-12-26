@@ -1145,7 +1145,7 @@ local function booking(a: number)
         label(68, 627, info.destination, 37, 550, WHITE, a)
     end
     local level = Stats.dispatch()
-    local detail = if b.van then "RydeVans / No payout" else "Rating "..Stats.rating() .. "    /    " .. level
+    local detail = "Rating "..Stats.rating() .. "    /    " .. level
     if b.record and not b.record.arrived then detail = Journal.timer(b.record)
     elseif b.record and b.record.late>0 then detail = "Late pickup   /   -"..b.record.late.."%" end
     if b.phase == "leave" then
@@ -1155,9 +1155,7 @@ local function booking(a: number)
     if not confirm and b.record and not b.record.arrived then
         color = if b.record.left<=30 then RED elseif b.record.left<=60 then {220,110,10} else GREEN
     end
-    if confirm and b.van then
-        label(LEFT,760,"End this Developer ride? No payout.",24,610,WHITE,a)
-    elseif confirm then
+    if confirm then
         local c=cancellation
         local v=c.balance
         local title=if c.blocked then "Cannot verify protection"
@@ -2478,7 +2476,7 @@ local function hold_navigation()
 end
 
 local function current(): any
-    return Ride.trip() or Dev.vans.trip() or Offer.peek()
+    return Ride.trip() or Offer.peek()
 end
 
 local function sync()
@@ -2586,7 +2584,7 @@ function M.select(toggle: () -> (), ready:boolean?)
         -- Recheck the handset on both cancellation presses. bookingSelect
         -- still enforces the stop, phase and explicit second choice.
         if not Guard.actionFrame or not Guard.phoneOpen() then return end
-        if shown~=Offer.peek() and ((shown~=Ride.trip() and shown~=Dev.vans.trip()) or not Phone.tripSurface(H.player_ped())) then return end
+        if shown~=Offer.peek() and (shown~=Ride.trip() or not Phone.tripSurface(H.player_ped())) then return end
     end
     nextPress = U.clock + 0.2
     if Benefits.active then Benefits.choose() return end

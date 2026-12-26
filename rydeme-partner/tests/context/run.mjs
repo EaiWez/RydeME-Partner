@@ -36,7 +36,7 @@ local experiment = true
       if(process.argv.length>2 && !process.argv.slice(2).includes(test)) continue
       const own=['chains','storage051','driving','messages','rolling','bike_d2','bike_mount','bike_place','bike_block','bike_fail','hotel','economy','trials','edges','integration','hotel_payment','rural','retry','purpose','airport','airport_ui','matrix'].includes(test)
       let fixture=own ? read('tests/context/roads.luau') : ''
-      const pair=['actions056','preferences056','group','party','boarding','spawn','trio','stops','wardrobe','placement49','stuck49'].includes(test)
+      const pair=['vans061','actions056','preferences056','group','party','boarding','spawn','trio','stops','wardrobe','placement49','stuck49'].includes(test)
       // Run the default wardrobe and import fixtures against the actual shipped pack.
       // Legacy donor traces use their original provider and isolated synthetic world.
       const legacy = ['RYDE_CITY_SIX','RYDE_PHASE_ONE','RYDE_TEST34','RYDE_SYNTHETIC'].some(k=>process.env[k]==='1')
@@ -72,6 +72,11 @@ local experiment = true
       }
       if(pair || ['names056','career056hold','last_wanted','lost_close','prompt_retry','passenger_tasks','wanted','landing','vans061','flow','navigation04','focus04','launch07','combined09','system','safety34','profiles','integration','messages','rolling','hotel_payment','rural','retry','airport_ui','bike_mount','bike_place','bike_block','bike_fail'].includes(test)) {
         let world=read('tests/world.luau')
+        if (test==='vans061') {
+          fixture=read('tests/context/roads.luau')
+          world=world.replace(/local Pick=stub[\s\S]*?loaded\["rydeme\/locations\/pick"\]=Pick/,'')
+          world=world.replace('local Ride=require','local chooseRoad=Pick.choose_tick\nlocal Ride=require')
+        }
         if (['integration','messages','rolling','hotel_payment','rural','retry','airport_ui','bike_mount','bike_place','bike_block','bike_fail'].includes(test)) {
           world=world.replace(/local Pick=stub[\s\S]*?loaded\["rydeme\/locations\/pick"\]=Pick/,'')
           world=world.replace('local Ride=require',read('tests/context/drive.luau')+'\nlocal Ride=require')
@@ -108,7 +113,7 @@ Group.capacity=function(car) return math.min(2,capacity(car)) end
         source=source.replace('RydeGo  Est. $21','RydeGo / Business  $68')
         // The old automatic substitution assertion is inapplicable. edges tests no offer.
         if(test==='group') source=source.replace(/direct=true ready\(\)\ncheck\(.*\)/,'')
-        fixture=read('tests/context/fixture.luau')+'\n'+fixture
+        if(test!=='vans061') fixture=read('tests/context/fixture.luau')+'\n'+fixture
       }
       const trace = process.env.RYDE_TRACE && ['flow','group','party','boarding','spawn','bike_mount','bike_place','bike_block','bike_fail','rolling','integration'].includes(test)
       if (trace) {

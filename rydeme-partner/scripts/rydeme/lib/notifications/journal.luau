@@ -132,9 +132,9 @@ function J.passenger(j)
         elseif j.walking then "walking" else "waiting"
     local body=choose(key):gsub("{driver}",P.name())
     -- Preserve custom files, including the two old shipped examples on disk.
-    if key=="group" and j.info.pax==3 then
+    if key=="group" and (j.info.pax or 0)>=3 then
         if body=="Hey, we're both here!" then body="Hey, we're all here!" end
-        if body=="Hi! There are two of us. See you soon!" then body="Hi! There are three of us. See you soon!" end
+        if body=="Hi! There are two of us. See you soon!" then body=if j.info.pax==3 then "Hi! There are three of us. See you soon!" else "Hi! There are "..j.info.pax.." of us. See you soon!" end
     end
     J.message(if j.third and j.info.kind=="Shared" then "Third passenger" elseif j.first then render("second_passenger_title","Second passenger") else render("passenger_title","Passenger"),body,j)
 end
@@ -191,7 +191,7 @@ function J.notify(title, detail, warning, value, template, field)
     end
     local q = J.queue
     -- Discard obsolete notices if a trip ends or a new urgent event supersedes them.
-    if title=="At pickup" or title=="Passenger onboard" or title=="Ride complete" or title=="Both riders aboard" or title=="3 riders aboard" or title=="2 riders aboard" or title=="Driver cancelled"
+    if title=="At pickup" or title=="Passenger onboard" or title=="Ride complete" or title=="Both riders aboard" or title=="5 riders aboard" or title=="4 riders aboard" or title=="3 riders aboard" or title=="2 riders aboard" or title=="Driver cancelled"
         or title=="Damage cancellation" or title=="Passenger cancelled" or title=="Interrupted"
         or title=="Grace period" or title=="Late pickup" or title=="Booking accepted" or title=="Unconfirmed" then
         for i=#q,1,-1 do

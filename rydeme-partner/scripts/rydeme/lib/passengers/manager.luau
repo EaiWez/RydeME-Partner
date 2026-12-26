@@ -39,7 +39,7 @@ local PCF_DONT_CLOSE_VEHICLE_DOOR = 546
 
 local function candidate(j: Job, ped: string, born: Point): boolean
     return ped~=j.source and ped~=j.first and ped~=j.third and ped~=j.sibling and not Donor.holds(ped)
-        and not Cleanup.guard(ped) and Peds.ours(ped,j.model :: string,born)
+        and not Cleanup.owner(ped) and not Cleanup.guard(ped) and Peds.ours(ped,j.model :: string,born)
 end
 
 -- nil means ownership became uncertain, so even failed dressing cannot authorize deletion.
@@ -446,6 +446,10 @@ function M.release(j: Job, failed: boolean?, fled: boolean?, dragged: boolean?, 
     end
     if j.first then releaseCompanion(j.first) j.first=nil end
     if j.third then releaseCompanion(j.third) j.third=nil end
+    if j.extras then
+        for _,ped in j.extras do releaseCompanion(ped) end
+        j.extras=nil
+    end
     if j.fare and Pilot.dismiss(j.fare,j) then return end
     if failed and not fled and j.fare ~= nil and Cleanup.matches(j.fare,j.cab,j.ticket) then
         Conversation.cancel(j.fare, angry)

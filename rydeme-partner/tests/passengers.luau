@@ -62,7 +62,7 @@ vise.native.call=function(name,sig,a,b,c,d,...)
     if name=="PED::GET_VEHICLE_PED_IS_USING" then return if seatOf[a] then "cab" else string.rep("\0",16) end
     if name=="VISE::_CREATE_PED" then
         if denySpawn then return 0 end
-        table.insert(roster,if #roster==0 then "A" elseif #roster==1 then "B" else "C")
+        table.insert(roster,string.char(65+#roster))
         return 1
     end
     if name=="PED::IS_PED_SITTING_IN_VEHICLE" or name=="PED::IS_PED_IN_VEHICLE" then

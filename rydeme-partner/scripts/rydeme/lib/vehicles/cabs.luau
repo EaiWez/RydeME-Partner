@@ -63,7 +63,9 @@ local U=require("rydeme/core/util")
 local H=require("vise_helpers")
 local Doors=require("rydeme/locations/doors")
 local cache:any=nil
+local Vans=require("rydeme/vans/control")
 local normal={0,1,2}
+local shuttle={0,1,2,3,4}
 local alternate={0,6,5}
 local seatBones={0xA5E7C55C,0x0DB45630,0x8C981385}
 local function bone(veh:string, hash:number):boolean
@@ -73,14 +75,19 @@ end
 
 local function geometry(veh:string,model:string,class:number,seats:number,doors:number):any
     if class==8 or class==13 then cache=nil return nil end
+    local expanded=model==Vans.model and Vans.enabled()
     local last=cache
-    if last and last.veh==veh and last.model==model and last.class==class and last.count==seats
+    if last and last.expanded==expanded and last.veh==veh and last.model==model and last.class==class and last.count==seats
         and last.doors==doors and U.clock>=last.at and U.clock-last.at<1 then return last.result end
-    cache={veh=veh,model=model,class=class,count=seats,doors=doors,at=U.clock}
+    cache={expanded=expanded,veh=veh,model=model,class=class,count=seats,doors=doors,at=U.clock}
     local ok,total=native("VEHICLE::_GET_NUM_AVAILABLE_VEHICLE_SEATS","h,b->i32",veh,true)
     if not ok or type(total)~="number" or total<0 or total>16 then return nil end
     local got,layout=native("VEHICLE::GET_VEHICLE_LAYOUT_HASH","h->u32",veh)
     local ids=if got and type(layout)=="number" and bit32.band(layout,0xFFFFFFFF)==0xA3F915B9 then alternate else normal
+    -- Only the verified Shuttle layout exposes two more Group seats.
+    -- Each must have a live entry point, a door and non-warp access.
+    if expanded and seats>=5 and total>=6 and got and type(layout)=="number"
+        and bit32.band(layout,0xFFFFFFFF)==0xE67690A6 then ids=shuttle end
     local result:any={ids=ids,side={},ahead={},capacity=math.min(seats,math.max(0,total-1))}
     cache.result=result
     if total<2 or seats==0 then return result end
@@ -93,7 +100,7 @@ local function geometry(veh:string,model:string,class:number,seats:number,doors:
     local box=Doors.dimensions(model)
     for i,index in ids do
         if i>1 and (total<4 or seats<3 or doors<=4 or (class==12 and seats<=3)) then continue end
-        if not bone(veh,seatBones[i]) then continue end
+        if seatBones[i] and not bone(veh,seatBones[i]) then continue end
         local found,x,y,z=pcall(vise.native.call,"VEHICLE::_GET_ENTRY_POINT_POSITION","h,h,i32->v3",ped,veh,index)
         if not found or type(x)~="number" or type(y)~="number" or type(z)~="number"
             or (x==0 and y==0 and z==0) or math.abs(z-at.z)>3 then continue end
@@ -115,7 +122,7 @@ local function seatAccess(veh:string,index:number,class:number?,seats:number?,ge
     local valid,pillion,warp=access(veh,index,class,seats)
     if not geo then return valid,pillion,warp end
     -- Never expand warp-only access for cargo vans. Open cars need a verified door and seat.
-    return geo.side[index]~=nil and (valid or (warp==true and class~=12)),false,warp
+    return geo.side[index]~=nil and (valid or (geo.ids~=shuttle and warp==true and class~=12)),false,warp
 end
 
 -- Reuse the verified entry position in vehicle space, even if the cab moves.
@@ -177,7 +184,7 @@ function M.inspect(veh: string): any
     local ids=if geo then geo.ids else normal
     for i=1,seats do
         local index=ids[i] or i-1
-        if i>3 then
+        if i>#ids then
             -- Extra capacity counts toward XL only, never toward a booking seat.
             if not bike and not table.find(ids,i-1) and access(veh,i-1,class,seats) then v.usable+=1 end
             continue
@@ -194,6 +201,7 @@ function M.inspect(veh: string): any
             end
         end
     end
+    if ids==shuttle then v.shuttle=true end
     if geo then v.usable=math.min(v.usable,geo.capacity) end
     if sample then
         vise.log(string.format("[RydeBike D2] model=%s class=%s bike=%s passengers=%s seat=0 warpOnly=%s state=%s usable=%s available=%s",

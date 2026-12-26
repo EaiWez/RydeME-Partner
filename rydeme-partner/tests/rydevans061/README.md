@@ -1,13 +1,12 @@
-# RydeVans only · Developer dispatch
+# RydeVans only
 
-In an empty Vapid Shuttle, open **Developer → Overview** while offline. Select **RydeVans only** to turn the session filter on. Select **Start testing** and close the phone. The usual booking card, countdown, accept and decline controls apply. Going offline lets you switch the filter off. Changing profiles clears its effect.
+The Developer session filter limits the normal dispatcher to RydeVans Group bookings in a Vapid Shuttle. The service uses the existing VCIA Central lower and Banner Hotel locations. The first pickup is at the nearer stop. After each completed trip the dispatcher offers the reverse journey from the same curb. Accepted requests alternate between four and five passengers.
 
-- The dispatcher selects the nearer of VCIA Central lower and Banner Hotel for pickup. The other is the destination. Party sizes alternate between four and five on acceptance.
-- Follow the pickup route, park on the correct level within 18 metres and leave at least three metres clear on the right. After three seconds the Shuttle checks its seats and starts boarding automatically. Stay parked until the drive instruction.
-- Follow the destination route. Stop at the correct level for at least three seconds and wait for automatic unloading. Use the booking card to cancel while stopped. Wait for cleanup before switching profiles.
-- Developer rides have no payout or progression. The driver supplies the vehicle. The existing Shuttle boarding backend is in use. Spawner V2 is on hold.
+The normal booking card, pickup, GPS, passenger controller, boarding, drop-off and cancellation behavior apply. The Developer ticket uses the standard base rate for its simulated estimate and receipt. No player money is credited. A missing or unverified rider prevents a full Shuttle trip from settling.
 
-Run \`node tests/context/run.mjs vans061\` for the dispatch integration and \`node tests/rydevans061/native.mjs\` for backend guards. The original offline proposal below is historical.
+The shared workflow runs under `node tests/context/run.mjs vans061 wardrobe`. The integration fixture supplies simulated road and pedestrian paths, vehicle geometry, riders and native task responses. The wardrobe suite checks ownership and outfit readbacks for all five riders. Neither test establishes native gameplay.
+
+The former standalone trial is archived under `legacy/` for offline regression coverage only. The historical `native.mjs` and `check.mjs` tests exercise those earlier designs separately.
 
 ## Original offline menu proposal
 

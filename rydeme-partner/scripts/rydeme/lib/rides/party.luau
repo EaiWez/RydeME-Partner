@@ -1,5 +1,5 @@
 --!nonstrict
--- Two or three riders at one stop. Only the parent job owns a ticket, quote and receipt.
+-- One group at one stop. Only the parent job owns a ticket, quote and receipt.
 local U=require("rydeme/core/util")
 local C=require("rydeme/core/config").groups
 local Group=require("rydeme/dispatch/group")
@@ -10,7 +10,6 @@ local Walk=require("rydeme/passengers/walk")
 local Journal=require("rydeme/notifications/journal")
 local Spawn=require("rydeme/passengers/spawn")
 local Pilot=require("rydeme/passengers/pilot")
-local SPAWN_WAIT=Spawn.wait
 local NO_ROUTE_WAIT=12
 local Profiles=require("rydeme/career/profiles")
 local Party={}
@@ -217,11 +216,14 @@ local function approach(r,dt)
 end
 
 local function order(j)
+    if j.info and (j.info.pax or 0)>3 then
+        return Cabs.free_seats(j.cab,if j.info.pax==5 then {4,3,2,1,0} else {3,2,1,0},true)
+    end
     local side=Board.side_of(j.cab,j.fare)
     return Cabs.free_seats(j.cab,if side=="left" then {1,2,0} else {2,1,0},true)
 end
 
--- At most six permutations. Read geometry once per seat, never per permutation.
+-- At most 120 permutations for a five-rider booking. Read geometry once per seat, never per permutation.
 local function seatsFor(j,p)
     local seats=order(j)
     local n=#p.members
@@ -263,7 +265,7 @@ end
 -- Usually both walks start together. If the only remaining spot belongs
 -- to the first rider, let them board while the second seat stays reserved.
 local function waiting(p)
-    return string.format("Waiting for rider 2, %ds left",math.ceil(SPAWN_WAIT-p.waited))
+    return string.format("Waiting for rider 2, %ds left",math.ceil(Spawn.limit(p)-p.waited))
 end
 
 local function lateBoard(j,p,a)
@@ -283,6 +285,7 @@ end
 
 local function companion(j,ordinal)
     return {pickup=j.pickup,cab=j.cab,ticket=j.ticket,info=j.info,ordinal=ordinal,
+        placementV2=j.info.rideId=="RydeVans" and j.info.test==true and Profiles.dev(),
         phase="pickup",timer=0,tries=0,waited=0,requests=0,
         spawn_decided=true,nextAt=U.clock+0.05,stage=1}
 end
@@ -312,7 +315,7 @@ local function previewThird(j,p,at,ready)
         discardPreview(p)
         third=nil
     end
-    if not anchor then return end
+    if not anchor or (p.placementV2 and not p.spot) then return end
     if not third then
         third=companion(j,3)
         third.recovery=recovering
@@ -329,7 +332,7 @@ end
 -- probe the two sides. All walking requests share Nav.ask's native rate limit.
 function Party.prepare(j,at)
     local anchor=j.spot or j.spot_cand
-    if not anchor or j.info.pax~=3 or U.distance(at,j.pickup)>C.approach then return end
+    if not anchor or (j.info.pax or 0)<3 or U.distance(at,j.pickup)>C.approach then return end
     local p=j.party or beginParty(j)
     if p.origin and p.origin~=anchor and (U.distance(p.origin,anchor)>0.05 or math.abs(p.origin.z-anchor.z)>0.05) then
         Party.close(j)
@@ -347,12 +350,15 @@ local function acquire(j,p,at,parked,dt,make,find)
     local r=p.members[#p.members]
     if r.fare or r.failed then return end
     if parked and j.record and j.record.arrived then
-        r.waited+=dt
-        if r.waited>=SPAWN_WAIT-1e-6 then r.waited=SPAWN_WAIT end
+        if not r.placementV2 or r.phase~="find" then
+            r.waited+=dt
+            local limit=Spawn.limit(r)
+            if r.waited>=limit-1e-6 then r.waited=limit end
+        end
     end
     local surveying=Spawn.surveying(r)
     Spawn.tick(j,r,dt,make,find,at,parked)
-    if r==p and j.info and j.info.pax==3 then
+    if r==p and j.info and (j.info.pax or 0)>=3 then
         if p.failed or p.started then discardPreview(p) return end
         if not p.fare then
             if not surveying then previewThird(j,p,at,true) end
@@ -369,6 +375,14 @@ local function acquire(j,p,at,parked,dt,make,find)
         activate(j,third,p)
         third.sibling,third.siblingSpot,third.otherModel=p.fare,p.spot,p.model
         table.insert(p.members,third)
+    elseif r~=p and r.fare and #p.members<j.info.pax then
+        -- Continue the same sequential search on the next pavement band.
+        -- Keep one request in flight and start a fresh stopped clock per rider.
+        local extra=companion(j,#p.members+1)
+        activate(j,extra,r)
+        extra.sibling,extra.siblingSpot,extra.otherModel=r.fare,r.spot,r.model
+        extra.prior,extra.band=table.clone(p.members),if extra.placementV2 then 1 else 2
+        table.insert(p.members,extra)
     elseif r~=p and r.failed then
         p.issue=r.failed
         table.remove(p.members)
@@ -391,7 +405,12 @@ function Party.finish(j)
     end
     for i=2,#seated do
         local r=seated[i]
-        if i==2 then j.first,j.firstSeat=r.fare,r.confirmed else j.third=r.fare end
+        if i==2 then j.first,j.firstSeat=r.fare,r.confirmed
+        elseif i==3 then j.third=r.fare
+        else
+            j.extras=j.extras or {}
+            table.insert(j.extras,r.fare)
+        end
         U.call("PED::SET_PED_CAN_RAGDOLL","h,b->",r.fare,false)
         r.fare=nil
     end
@@ -417,10 +436,15 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
     local parked=inCab and speed<1 and near
     acquire(j,p,at,parked,dt,make,find)
     local third=p.members[3]
+    local large=(j.info.pax or 0)>3
+    if large and (p.failed or p.issue) then return "blocked" end
     for i=2,#p.members do
         local r=p.members[i]
         if r.fare then
             if r.fare==j.fare or r.fare==r.sibling or not U.exists(r.fare) then return "lost" end
+            if large then
+                for k=1,i-1 do if r.fare==p.members[k].fare then return "lost" end end
+            end
             walking(r,dt)
         end
     end
@@ -442,17 +466,22 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
             elseif j.walking and p.walking then "Both riders approaching"
             elseif j.walking or p.walking then "One rider approaching" else "Both riders waiting"
         if third then
+            local last=p.members[#p.members]
             j.tracker=if third.fare then "3 riders waiting" else "Waiting for rider 3"
-            if not third.fare then
+            if large then
+                local ready=#p.members-(if last.fare then 0 else 1)
+                j.tracker=string.format("%d / %d riders waiting",ready,j.info.pax)
+            end
+            if not last.fare then
                 -- Only the original-point fallback needs the lead to move.
                 -- Finish a waiting scenario on approach without starting a
                 -- walk into traffic. Keep boarding closed until acquisition ends.
-                if third.awaitingLead and not third.aim and Spawn.canStartLead(third) then
+                if last.awaitingLead and not last.aim and Spawn.canStartLead(last) then
                     if parked then
                         meet(j,at,speed,true)
-                    elseif inCab and not third.exitRequested and not j.walking and not j.meetGoal
+                    elseif inCab and not last.exitRequested and not j.walking and not j.meetGoal
                         and U.distance(at,j.pickup)<=C.approach then
-                        third.exitRequested=true
+                        last.exitRequested=true
                         Fare.unwait(j.fare)
                     end
                 end
@@ -461,7 +490,7 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
         end
         -- Lead-first boarding closes the companion list. For three riders,
         -- walk clear instead, keeping the original bounded placement search.
-        if j.info and j.info.pax==3 and not p.fare and not p.failed then
+        if j.info and (j.info.pax or 0)>=3 and not p.fare and not p.failed then
             if parked and Spawn.canStartLead(p) then meet(j,at,speed,true) end
             if parked and p.waited>0 then j.tracker=waiting(p) end
             return nil
@@ -481,7 +510,7 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
         end
         if not ready then return nil end
         local seats=seatsFor(j,p)
-        if not seats[1] then return "blocked" end
+        if not seats[1] or (large and (#p.members~=j.info.pax or #seats<j.info.pax)) then return "blocked" end
         if third and not seats[3] then
             Party.release(third.fare,j.cab)
             third.fare=nil
@@ -496,7 +525,10 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
         assign(j,seats[1])
         if p.fare and seats[2] then
             assign(p,seats[2])
-            if third then assign(third,seats[3]) p.pending=3 end
+            if third then
+                for i=3,#p.members do assign(p.members[i],seats[i]) end
+                p.pending=#p.members
+            end
         elseif not p.fare and not p.failed then
             if seats[2] then
                 p.lateSeat=seats[2]
@@ -506,7 +538,7 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
             end
         end
         j.tracker=if j.path or p.path then "Riders approaching" elseif p.seat then nil else "Second rider delayed"
-        if third then j.tracker="3 riders boarding"
+        if third then j.tracker=#p.members.." riders boarding"
         elseif p.failed then j.tracker="One rider boarding"
         elseif not p.fare then j.tracker=waiting(p) end
         return "start"
@@ -514,6 +546,7 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
     local lost,count=false,0
     for _,r in p.members do
         local seat=Group.confirmed(j.cab,r.fare)
+        if large and seat~=nil and seat~=r.seat then return "lost" end
         if r.confirmed~=nil and seat==nil then lost=true end
         r.current=seat
     end
@@ -565,8 +598,13 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
         if not b and p.fare then
             if p.lateSeat then lateBoard(j,p,a) else approach(p,delta) end
         end
-        if third and not third.confirmed then approach(third,delta) end
-        if (j.delayed or p.delayed or (third and third.delayed)) and not p.notified then
+        local delayed=j.delayed or p.delayed
+        for i=3,#p.members do
+            local r=p.members[i]
+            if not r.confirmed then approach(r,delta) end
+            delayed=delayed or r.delayed
+        end
+        if delayed and not p.notified then
             p.notified=true
             Journal.notify("Boarding delayed","Stay stopped")
         end
@@ -579,8 +617,10 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
         elseif a or b then "One seated, one "..string.lower(if a then second else first)
         else "One "..string.lower(first)..", one "..string.lower(second)
     if third then
-        p.pending=3-count
-        j.tracker=string.format("%d of 3 seated / %s",count,if j.delayed or p.delayed or third.delayed then "Delayed" else "Boarding")
+        p.pending=#p.members-count
+        local state="Boarding"
+        for _,r in p.members do if r.delayed then state="Delayed" break end end
+        j.tracker=string.format("%d of %d seated / %s",count,#p.members,state)
     elseif p.failed then j.tracker="One rider "..string.lower(first)
     elseif not p.fare then j.tracker=waiting(p) end
     if parked and count>0 and elapsed>=NO_ROUTE_WAIT and elapsed<C.recover then
@@ -597,11 +637,11 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
         end
         U.log(string.format("group #%d boarding recovery / repeated no route, %.1fs stopped, %d seated",
             j.ticket.id,elapsed,count))
-        return "ready"
+        return if large then "blocked" else "ready"
     end
     if parked and elapsed>=C.recover then
         U.log(string.format("group #%d boarding timeout / %.1fs stopped, %d seated",j.ticket.id,elapsed,count))
-        if count>0 then return "ready" end
+        if count>0 and not large then return "ready" end
         return "blocked"
     end
     return nil

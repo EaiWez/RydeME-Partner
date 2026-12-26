@@ -63,7 +63,8 @@ function M.capacity(cab)
     if not config.enabled then return 0 end
     local v=Cabs.inspect(cab)
     if v.reason or v.bike or v.free<2 or (v.class==12 and v.seats<=3) then return 0 end
-    return math.min(v.free,#Cabs.free_seats(cab,{2,1,0},true))
+    local order=if v.shuttle then {4,3,2,1,0} else {2,1,0}
+    return math.min(v.free,#Cabs.free_seats(cab,order,true))
 end
 
 function M.eligible(cab)
@@ -105,8 +106,31 @@ function M.confirmed(cab,ped,observed,reserved)
     return M.seat(cab,ped,observed,reserved)
 end
 
+-- A single drop can carry two additional Group companions. Pool keeps
+-- its existing first/third stop assignments.
+function M.roster(j)
+    local list={j.fare,j.first,j.third}
+    if j.extras then for _,ped in j.extras do table.insert(list,ped) end end
+    return list
+end
+
+function M.contains(j,ped)
+    return ped==j.fare or ped==j.first or ped==j.third or (j.extras and table.find(j.extras,ped)~=nil)
+end
+
 -- Check real handles again at settlement, independently of the periodic checks.
 function M.together(j)
+    if j.info and (j.info.pax or 0)>3 then
+        local seen={}
+        local riders=M.roster(j)
+        if #riders~=j.info.pax then return false end
+        for _,ped in riders do
+            local seat=M.confirmed(j.cab,ped)
+            if seat==nil or seen[seat] then return false end
+            seen[seat]=true
+        end
+        return true
+    end
     local a,b=j.first,j.fare
     if a==b or not U.exists(a) or not U.exists(b) then return false end
     for _,ped in {a,b} do
@@ -126,9 +150,9 @@ function M.watch(j,keep)
     if U.clock<(j.probe or 0) then return nil end
     j.probe=U.clock+0.25
     local missing=false
-    for i=1,if j.third then 2 else 1 do
-        local a=if i==1 then j.first else j.third
-        local rider=if j.info and j.info.kind=="Shared" then "RydePool passenger" elseif i==1 then "First rider" else "Third rider"
+    for i=1,if j.extras then 2+#j.extras elseif j.third then 2 else 1 do
+        local a=if i==1 then j.first elseif i==2 then j.third else j.extras[i-2]
+        local rider=if j.info and j.info.kind=="Shared" then "RydePool passenger" elseif i==1 then "First rider" elseif i==2 then "Third rider" else "Rider "..(i+1)
         if not U.exists(a) then return rider.." missing" end
         local ok,dead=U.call("PED::IS_PED_DEAD_OR_DYING","h,b->b",a,true)
         if ok and dead then return rider.." lost" end

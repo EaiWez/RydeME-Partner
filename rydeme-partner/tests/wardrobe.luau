@@ -272,16 +272,23 @@ do
         if name=="VISE::_CREATE_PED" then submitted=U.clock end
         return host(name,...)
     end
-    for _,case in {"car","deadline","apply"} do
+    for _,case in {"car","deadline","apply","adaptive","queuedFailure"} do
         local lead=job()
         lead.fare,lead.info="A",{purpose="Business",kind="Group",pax=3}
         local point={x=pickup.x+3,y=0,z=0}
         local r={ticket=lead.ticket,info=lead.info,cab=cab,pickup=pickup,spot=point,aim=point,
             phase="pickup",timer=0,tries=0,ordinal=3,stage=1,requests=0,waited=0,nextAt=0,
             createAt=U.clock,method="pavement walk",before={}}
+        local adaptive=case=="adaptive" or case=="queuedFailure"
+        if adaptive then
+            lead.spot=pickup
+            r.placementV2,r.waited,r.ordinal=true,23.95,4
+            lead.info.pax=5
+        end
         local createdBefore=created
         local function find(member)
             local handled,ped,fallback=pilot.poll(member)
+            if adaptive and ped then member.fare=ped return end
             check(handled and not ped,"no unsafe handoff")
             return fallback
         end
@@ -292,14 +299,23 @@ do
             return {size=if case=="car" and kind==2 then 1 else 0}
         end
         submitted=nil
-        mode=if case=="apply" then "apply" else nil
+        mode=if case=="apply" or case=="queuedFailure" then "apply" else nil
         for _=1,60 do
             if case=="deadline" and pilot.failureStage(r)=="creation" then r.waited=5 end
-            advance(.15)
-            spawn.tick(lead,r,.15,start,find,pickup,true)
-            if r.phase~="find" then break end
+            local dt=if adaptive then .45 else .15
+            advance(dt)
+            spawn.tick(lead,r,dt,start,find,pickup,true)
+            if r.phase~="find" or r.fare or r.failed then break end
         end
-        if case=="apply" then
+        if adaptive then
+            check(submitted and created==createdBefore+1 and r.submitted,"single late submission")
+            if case=="adaptive" then
+                check(r.fare and world[r.fare].checks==3 and U.clock-submitted>1.3,"delayed arrival plus full verification")
+                pilot.dismiss(r.fare)
+            else
+                check(r.failed and not r.fare,"queued failure cannot retry")
+            end
+        elseif case=="apply" then
             check(submitted and created==createdBefore+1 and r.createAt>=submitted+1.5
                 and r.createAt>retryAt,"actual submission bounds failed verification retry")
         else
@@ -792,6 +808,42 @@ do
     for _,ped in riders do vacate(ped) pilot.dismiss(ped) end
     world[lost]=nil
     clean()
+    pilot=saved
+end
+-- Pass all five handles through the shipped wardrobe controller. The
+-- separate dispatch fixture exercises physical Shuttle seat discovery.
+if shippedCatalogue then
+    local saved=pilot
+    pilot=loaders["rydeme/passengers/pilot"]()
+    local cabs=require("rydeme/vehicles/cabs")
+    local indices=cabs.indices
+    cabs.indices=function() return {0,1,2,3,4} end
+    local trip,riders=job(),{}
+    trip.info={kind="Group",pax=5,purpose="Airport transfer"}
+    for i=1,5 do
+        local member=if i==1 then trip else job()
+        member.ticket,member.info=trip.ticket,trip.info
+        if i>1 then
+            member.ordinal,member.first=i,riders[1]
+            member.excludeModel,member.otherModel=world[riders[1]].hash,world[riders[i-1]].hash
+        end
+        check(start(member),"Group wardrobe request "..i)
+        local ped=assert(poll(member))
+        riders[i]=ped
+        check(pilot.reserve(ped,cab,i-1),"Group seat "..i)
+        seatOf[ped],occupants[i-1]=i-1,ped
+    end
+    trip.phase,trip.fare,trip.first,trip.third="ride",riders[1],riders[2],riders[3]
+    trip.extras={riders[4],riders[5]}
+    check(pilot.confirm(trip) and pilot.watch(trip),"five owned and seated")
+    table.remove(trip.extras)
+    check(not pilot.confirm(trip,true),"reject missing fifth owner at settlement")
+    table.insert(trip.extras,riders[5])
+    check(pilot.confirm(trip,true),"all five at settlement")
+    for _,ped in riders do vacate(ped) pilot.dismiss(ped) end
+    check(not cleanup.hasOwners(),"all five handed off")
+    clean()
+    cabs.indices=indices
     pilot=saved
 end
 -- M1: real pilot transitions, simulated host. Isolate terminal faults by VM.

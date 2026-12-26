@@ -167,7 +167,9 @@ local function blocker(j:any, driver:string):string?
     if not visible or (prompt~=0 and not (type(prompt)=="string" and prompt:match("^0[xX]0+$"))) then return "active prompt" end
     local valid,mission=call("HUD::_UI_IS_MISSION_HUD_TRACKER_PROMPT_VISIBLE","->b")
     if not valid or mission~=false then return "mission prompt" end
-    for _,ped in {driver,j.fare,j.first,j.third} do
+    local participants={driver,j.fare,j.first,j.third}
+    if j.extras then for _,ped in j.extras do table.insert(participants,ped) end end
+    for _,ped in participants do
         if not U.exists(ped) then return "missing participant" end
         local seated,inside=call("PED::IS_PED_SITTING_IN_VEHICLE","h,h->b",ped,j.cab)
         if not seated or inside~=true then return "not seated" end
