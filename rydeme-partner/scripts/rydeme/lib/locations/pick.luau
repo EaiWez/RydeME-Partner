@@ -425,6 +425,7 @@ export type Options = {
     best_first: boolean,
     blind_pick: boolean,
     checked_only: boolean?,
+    retryEmpty: boolean?,
 }
 
 export type Choice = {
@@ -560,7 +561,9 @@ end
 local START_EMPTY_MAX, START_GIVE_UP = 2, 4
 local function empty_route(c: Choice, p: Place): boolean
     if c.start_ok or c.retried[key(p)] then
-        mark_dead(p)
+        -- Fixed shuttle endpoints cannot be replaced by another candidate.
+        -- Fail this search and allow the next dispatch after normal backoff.
+        if not c.o.retryEmpty then mark_dead(p) end
         return false
     end
     table.insert(c.start_empty, p)
@@ -700,7 +703,7 @@ function M.choose_tick(c: Choice, dt: number)
         if pr.state == "ok" and pr.len > 0 and not c.start_ok then
             c.start_ok = true
             for _, q in c.start_empty do
-                mark_dead(q)
+                if not c.o.retryEmpty then mark_dead(q) end
             end
             c.start_empty = {}
         end
@@ -743,7 +746,7 @@ function M.contextRound(dist)
     return nil
 end
 
-function M.contextChoice(from,lists,leg,wish,floor,limit,approach)
+function M.contextChoice(from,lists,leg,wish,floor,limit,approach,shuttle: boolean?)
     local drop = leg=="dest"
     local g = require("rydeme/core/config").groups
     local o = {lo=if drop then floor elseif leg=="via" then g.minGap else 0,
@@ -751,10 +754,13 @@ function M.contextChoice(from,lists,leg,wish,floor,limit,approach)
         ratio_max=if drop then 2.2 else math.huge, end_max=DROP_END_MAX,
         rounds=if drop then 1 else #PICKUP_ROUNDS, blind_pick=false, checked_only=true,
         best_first=false, refill=function(i) return lists[i] end,
-        len_min=math.huge} -- never retain an out-of-band route as "best"
+        retryEmpty=shuttle, len_min=math.huge} -- never retain an out-of-band route as "best"
     if not drop then
         o.hi_of=function(i)
-            local max=math.min(PICKUP_ROUNDS[i].route,approach or math.huge)
+            -- The Developer shuttle has a single fixed stop. Allow one wider
+            -- road band for a detour without changing the straight-line cap.
+            local band=if shuttle and leg=="pick" then math.min(i+1,#PICKUP_ROUNDS) else i
+            local max=math.min(PICKUP_ROUNDS[band].route,approach or math.huge)
             return if leg=="via" then math.min(max,g.maxRoute) else max
         end
     end

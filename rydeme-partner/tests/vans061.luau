@@ -198,6 +198,73 @@ local atAirport={x=-2303.6,y=-781.2,z=1.9}
 local function checkRoute(from)
     return run(C.new(from,10,true,"Group",500,2000,800,"RydeVans"))
 end
+-- Session 72. Keep the actual dispatcher, candidate decoder and route judge.
+-- Only the simulated road length and empty planner responses are injected.
+do
+    local host=vise.native.call
+    local approachLength
+    local nearHotel={x=-1685.1,y=-515.8,z=2.2}
+    local nearAirport={x=-2303.6,y=-481.2,z=1.9}
+    local atHotel={x=-1685.1,y=-815.8,z=2.2}
+    vise.native.call=function(name,sig,id,...)
+        if name=="PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING" then
+            local y,z,out=...
+            buffer.writef32(out,0,id)
+            buffer.writef32(out,4,y)
+            buffer.writef32(out,8,z)
+            return true
+        end
+        if approachLength and name=="PATH::SIMULATED_ROUTE_GET_ETA" and roads[id].u>-2000 then
+            return approachLength
+        end
+        return host(name,sig,id,...)
+    end
+    for _,length in {1100,1200} do
+        approachLength=length
+        local trip=checkRoute(nearHotel)
+        check(not trip.reason and trip.pick.result.slot==6185 and trip.dest.result.slot==5585
+            and trip.pick.length>=length and trip.pick.length<1800,"Banner widened checked approach")
+        local normal=Pick.contextChoice(nearHotel,{{trip.pick.result},{},{},{},{}},"pick",800)
+        for i=1,200 do
+            Pick.choose_tick(normal,1/60)
+            if normal.done then break end
+        end
+        check(normal.done and not normal.result and not next(roads),"ordinary first round unchanged")
+    end
+    approachLength=2000
+    check(checkRoute(nearHotel).reason,"approach still bounded")
+    approachLength=nil
+    for _,from in {nearAirport,atHotel} do
+        fault="empty"
+        for i=1,3 do
+            local trip=checkRoute(from)
+            check(trip.reason and trip.probes==2,"empty routes rejected and retried")
+        end
+        fault=nil
+        local trip=checkRoute(from)
+        check(not trip.reason and trip.dest.length>0 and trip.dest.result.slot==(if from==atHotel then 5585 else 6185)
+            and trip.pick.result.slot==(if from==atHotel then 6185 else 5585),"VCIA recovers in either direction")
+    end
+    -- Ordinary fixed tests retain their existing exclusion after a retry.
+    local restorePlanner=Pick.isolate()
+    local hotel=checkRoute(nearHotel).pick.result
+    local function ordinary()
+        local c=Pick.contextChoice(nearHotel,{{hotel},{},{},{},{}},"pick",800)
+        c.singleTest=true
+        for i=1,400 do
+            Pick.choose_tick(c,1/60)
+            if c.done then break end
+        end
+        check(c.done and not c.result and not next(roads),"ordinary exclusion")
+        return c.attempts
+    end
+    fault="empty"
+    check(ordinary()==2,"ordinary retry still checked")
+    fault=nil
+    check(ordinary()==0,"ordinary exclusion persists")
+    restorePlanner()
+    vise.native.call=host
+end
 fault="gap"
 check(checkRoute(atAirport).reason,"at the curb still requires a checked passenger route")
 fault=nil
@@ -214,6 +281,8 @@ check(Tiers.check(cab,true).reason,"warp-only seats rejected")
 warp=false
 selectRow()
 see("Sign-in pending")
+local issuedAtSignIn=issued
+fault="empty"
 close()
 local function waitFor(predicate,why,limit)
     if predicate() then return end
@@ -264,7 +333,15 @@ local function travel(a,b)
         frame(.2)
     end
 end
+-- Let the shared online dispatcher reject a transient route. No offer
+-- or tight retry loop while the normal search backoff is in effect.
+waitFor(function() return issued>issuedAtSignIn and not next(roads) end,"empty pickup returned")
+local rejectedAt=issued
+fault=nil
+for i=1,80 do frame(.1) end
+check(not Offer.peek() and issued==rejectedAt,"failed pickup respects normal backoff")
 local card=request(4)
+check(issued>=rejectedAt+2,"new checked pickup and destination after retry")
 Offer.respond(card,"decline") frame(.1)
 check(not Ride.trip(),"decline stays on shift")
 local previousStop
