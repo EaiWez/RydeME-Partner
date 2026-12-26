@@ -20,11 +20,11 @@ local ORIGINAL=#LABEL
 local standard={"side","wide","diagonal","outer"}
 local recovery={"diagonal","wide","outer","side"}
 -- Expand around the verified lead spot, keeping each earlier reservation.
-local expanded={"side","diagonal","wide","wideInset","far","farInset"}
--- Two paired walks per radius. Only after all rings may the existing
--- lead-path, activity, environment and original-point fallbacks run.
-local rings={{0,3},{3,6},{6,10}}
--- Twelve candidate walks at 1.35s plus time for the shared fallbacks.
+-- After the first four nearby positions, reuse the verified walk at
+-- 1.5/3 m, then check two compact lateral offsets through Spot.settle.
+local expanded={"side","diagonal","leadPath","compact","wide","wideInset","far","farInset"}
+local rings={{0,3},{0,3},{3,6},{6,10}}
+-- Retain the stopped deadline, including any blocked local candidates.
 local PLACEMENT_WAIT=24
 local function inRing(p,a,q)
     if not p.placementV2 or p.stage>2 then return true end
@@ -70,6 +70,7 @@ local function single(j,p,reason)
     elseif p.ordinal and p.ordinal>3 then
         reason=reason:gsub("Rider 2","Rider "..p.ordinal):gsub("No safe second spot","No safe spot for rider "..p.ordinal)
     end
+    if p.metrics then log(j,p,string.format("nav_requests=%d",p.metrics.requests)) end
     p.failed=reason
     U.log(string.format("group #%d rider %d acquisition stopped / %s, attempts=%d",
         j.ticket.id,p.ordinal or 2,stage,p.requests))
@@ -109,6 +110,8 @@ local function reject(j,p,why)
         single(j,p,if p.requests>0 then "Rider 2 unavailable" else "No safe second spot")
     elseif p.placementV2 and p.stage==2 and (p.band or 1)<#expanded then
         p.band=(p.band or 1)+1
+        -- The lead has no prior passenger path to reuse.
+        if p.ordinal==1 and pattern(p)=="leadPath" then p.band+=2 end
         p.stage,p.wide=1,pattern(p)=="wide"
     elseif not p.placementV2 and (p.ordinal or 2)>=3 and p.stage==2 and p.requests==0
         and (p.band or 1)<#standard and ((p.band or 1)==1 or canExtend(j,p)) then
@@ -155,6 +158,14 @@ local function ground(j,p,ref)
     return spot
 end
 
+local function surroundings(q)
+    local people=Peds.scan(q.x,q.y,q.z,CLEARANCE,1)
+    if not people or people.err or people.size~=0 then return "ped or unknown" end
+    local cars=Peds.scan(q.x,q.y,q.z,2.8,2,"MISC::_GET_VEHICLE_FROM_INDEXED_ITEM")
+    if not cars or cars.err or cars.size~=0 then return "car or unknown" end
+    return nil
+end
+
 local function occupied(j,p,q)
     local a=U.position(j.fare)
     if not a or U.distance(q,a)<CLEARANCE then return "near rider 1" end
@@ -170,11 +181,7 @@ local function occupied(j,p,q)
             end
         end
     end
-    local people=Peds.scan(q.x,q.y,q.z,CLEARANCE,1)
-    if not people or people.err or people.size~=0 then return "ped or unknown" end
-    local cars=Peds.scan(q.x,q.y,q.z,2.8,2,"MISC::_GET_VEHICLE_FROM_INDEXED_ITEM")
-    if not cars or cars.err or cars.size~=0 then return "car or unknown" end
-    return nil
+    return surroundings(q)
 end
 
 local function freePoint(h)
@@ -309,7 +316,8 @@ local function pavementAim(j,p)
         if not b or (b.x-a.x)*tx+(b.y-a.y)*ty>=0 then side=-side end
     end
     if (p.ordinal or 2)>=3 or p.placementV2 then
-        if pattern(p)=="far" then side*=5
+        if pattern(p)=="compact" then side*=1.95
+        elseif pattern(p)=="far" then side*=5
         elseif pattern(p)=="farInset" then side*=6
         elseif pattern(p)=="wideInset" then side*=3.2
         elseif pattern(p)=="wide" then side*=if p.placementV2 then 2.5 else 2.2
@@ -344,12 +352,12 @@ end
 
 -- Reuse a short section of the actual walk, including its bends and Z.
 -- Never extrapolate past its endpoints or reuse an unverified wait.
-local function alongWalk(j,p)
+local function alongWalk(j,p,step)
     local points=j.spotWalk
     if not j.spotReached or not points or #points<2 or U.distance(points[#points],j.spot)>0.1 then
         return nil,"no verified lead path"
     end
-    local left=SIDE_GAP*(p.pathStep or 1)
+    local left=SIDE_GAP*(step or p.pathStep or 1)
     local first=if p.pathStep then math.max(2,#points-31) else 2
     for i=#points,first,-1 do
         local a,b=points[i],points[i-1]
@@ -396,7 +404,13 @@ local function separateWalk(j,p,at)
         p.seed=nil
         if not p.aim then return nil,if p.placementV2 then "reserved by party" else "reserved by rider 2" end
         if recent(j,p.aim) then return nil,"recently rejected" end
-        p.plan={pickup=j.pickup,spot_cand=p.aim,timer=0,deferSurvey=j.info and (j.info.pax or 0)>=3,
+        -- Avoid a rate-limited walk to an already occupied compact point.
+        -- The actual endpoint still needs the full handoff checks.
+        if pattern(p)=="compact" and j.fare then
+            local why=occupied(j,p,p.aim)
+            if why then return nil,why end
+        end
+        p.plan={pickup=j.pickup,placementMetrics=p.metrics,spot_cand=p.aim,timer=0,deferSurvey=j.info and (j.info.pax or 0)>=3,
             spotOwner=if p.ordinal==3 then "pickup companion 3" else "pickup companion"}
         p.untilAt=U.clock+1.35
         p.method="pavement walk"
@@ -422,16 +436,21 @@ local function separateWalk(j,p,at)
 end
 
 local function search(j,p,at)
-    if p.stage<=2 then return separateWalk(j,p,at) end
+    local reuse=p.stage<=2 and pattern(p)=="leadPath"
+    if p.stage<=2 and not reuse then return separateWalk(j,p,at) end
     if not p.aim then
-        local aim,why=candidate(j,p)
+        local aim,why
+        if reuse then
+            aim,why=alongWalk(j,p,p.stage)
+            if aim and not inRing(p,j.spot,aim) then return nil,"outside search radius" end
+        else aim,why=candidate(j,p) end
         if not aim then return nil,why end
         p.aim=aim
         if p.stage~=ORIGINAL and recent(j,aim) then return nil,"recently rejected" end
         if p.siblingSpot and U.distance(aim,p.siblingSpot)<CLEARANCE then
             return nil,if p.placementV2 then "reserved by party" else "reserved by rider 2"
         end
-        if p.stage==3 or p.stage==ORIGINAL then
+        if reuse or p.stage==3 or p.stage==ORIGINAL then
             p.method="previous walk"
             return ground(j,p,aim)
         end
@@ -440,7 +459,7 @@ local function search(j,p,at)
     end
     if U.clock>=p.untilAt then return nil,"path timeout" end
     if p.query==nil then
-        p.query=Nav.ask(j.pickup,p.aim)
+        p.query=Nav.ask(j.pickup,p.aim,p.metrics)
         if p.query~=nil then p.untilAt=U.clock+1.25 end
         return nil,"pending"
     end
@@ -455,6 +474,7 @@ local function search(j,p,at)
 end
 
 local function planStep(j,p,at,preview)
+    if p.placementV2 and not p.metrics then p.metrics={requests=0} end
     local spot,why=search(j,p,at)
     if spot then
         p.spot=spot
@@ -472,7 +492,7 @@ function Spawn.preview(j,p,at,allowPath)
     if p.spot or p.failed or p.stage>lastStage or U.clock<p.nextAt or U.distance(at,j.pickup)>approach then return end
     p.nextAt=U.clock+0.05
     if not allowPath then
-        if p.stage<=2 and not p.seed and not p.plan then p.seed=pavementAim(j,p) end
+        if p.stage<=2 and pattern(p)~="leadPath" and not p.seed and not p.plan then p.seed=pavementAim(j,p) end
         return
     end
     planStep(j,p,at,true)
@@ -482,14 +502,68 @@ end
 -- after make(). Recheck the exact point before it submits the native call.
 local function verifyPoint(j,p,q)
     if p.waited>=Spawn.limit(p) then return "placement deadline" end
-    if not inRing(p,j.spot,q) then return "outside search radius" end
+    if not p.direct and not inRing(p,j.spot,q) then return "outside search radius" end
     if q~=p.spot or not p.aim then return "reservation changed" end
+    if p.stage<=2 and pattern(p)=="leadPath" then
+        local point=alongWalk(j,p,p.stage)
+        if not point or U.distance(point,q)>0.05 or math.abs(point.z-q.z)>0.8 then return "lead path changed" end
+    end
     local live,why=ground(j,p,q)
     if not live then return why end
     if math.abs(live.z-q.z)>0.1 then return "ground changed" end
+    if p.ordinal==1 then
+        if U.distance(q,j.pickup)>10 then return "outside pickup radius" end
+        return Clear.stands_on(q) and "prop" or surroundings(q)
+    end
     if not U.exists(j.fare) or (p.sibling and not U.exists(p.sibling)) then return "rider lost" end
     if Clear.stands_on(q) then return "prop" end
     return stillValid(p) or occupied(j,p,q)
+end
+
+-- A return pickup can be right beside the cab. Use the resolved walk
+-- endpoint or the same checked pavement rings, never a distant walk-in.
+function Spawn.lead(j,r,at)
+    r.startedAt=r.startedAt or U.clock
+    r.waited=U.clock-r.startedAt
+    if r.waited>=Spawn.limit(r) or r.stage>2 then return "blocked" end
+    if not r.origin then
+        -- An off-target nav endpoint is not a local anchor. Reuse the
+        -- kerb for the checked ring search in that case.
+        if U.distance(j.spot,j.pickup)>10 then
+            j.spot,j.spotReached,j.spotWalk=j.pickup,false,nil
+        end
+        r.origin=j.spot
+        if j.spotReached then
+            r.aim,r.spot=j.spot,j.spot
+            r.direct=true
+        end
+    end
+    if not r.spot then
+        if U.clock<r.nextAt then return "busy" end
+        r.nextAt=U.clock+0.05
+        planStep(j,r,at)
+        if not r.spot then return "busy" end
+    end
+    local why=verifyPoint(j,r,r.spot)
+    if why then
+        if r.direct then
+            log(j,r,"lead rejected / "..why)
+            r.direct,r.aim,r.spot=nil,nil,nil
+        else reject(j,r,why) end
+        return "busy"
+    end
+    local point=r.spot
+    if not r.direct then
+        -- Only the successful relocated endpoint's checked kerb walk.
+        j.spotWalk,j.spotReached=r.plan and r.plan.spotWalk,true
+    end
+    log(j,r,string.format("lead validated offset=%.2fm cab=%.2fm",U.distance(r.origin,point),U.distance(at,point)))
+    j.spot,j.spawn_decided,j.localLead=point,true,true
+    -- The radius was checked against the old origin. Handoff must still
+    -- refer to this exact verified position after the anchor moves.
+    r.stage=ORIGINAL
+    j.checkPlacement=function(q) return verifyPoint(j,r,q) end
+    return "done"
 end
 
 function Spawn.tick(j,p,dt,make,find,at,parked)
@@ -506,6 +580,8 @@ function Spawn.tick(j,p,dt,make,find,at,parked)
         if p.fare then
             log(j,p,"spawn confirmed")
             Spawn.close(p)
+        elseif p.appearanceFailed then
+            single(j,p,"Rider 2 recovery exhausted")
         elseif p.placementV2 and p.submitted and fallback then
             single(j,p,"Rider 2 creation interrupted")
         elseif p.placementFailure then
@@ -581,7 +657,7 @@ function Spawn.tick(j,p,dt,make,find,at,parked)
     end
     log(j,p,string.format("accepted (%s) at %.1f %.1f %.1f",p.method,p.spot.x,p.spot.y,p.spot.z))
     if p.placementV2 then
-        log(j,p,string.format("distance=%.2fm placement=%.2fs",U.distance(j.spot,p.spot),p.waited))
+        log(j,p,string.format("distance=%.2fm placement=%.2fs nav_requests=%d",U.distance(j.spot,p.spot),p.waited,if p.metrics then p.metrics.requests else 0))
     end
     p.acquisitionFailure=nil
     p.requests+=1

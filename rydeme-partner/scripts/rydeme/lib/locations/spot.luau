@@ -12,7 +12,7 @@ local M = {}
 
 type Point = { x: number, y: number, z: number }
 export type Settling = { pickup: Pick.Place, spot: Point?, spotReached: boolean?, spotWalk: { Point }?, spot_cand: Point?, spot_ask: number?, spot_said: boolean?,
-    deferSurvey: boolean?, surveyWalk: Nav.Walk?,
+    placementMetrics: { requests: number }?, deferSurvey: boolean?, surveyWalk: Nav.Walk?,
     spot_cleared: string?, spotOwner: string?, door_cand: Point?, door_ask: number?, door_done: boolean?, door_cleared: string?,
     door_at: Point?, variant: string?, timer: number }
 
@@ -96,7 +96,7 @@ function M.settle(j: Settling, d: number, companion: boolean?): string
                 end
                 j.spot_cand = cand
             end
-            j.spot_ask = Nav.ask(kerb, j.spot_cand :: Point)
+            j.spot_ask = Nav.ask(kerb, j.spot_cand :: Point, j.placementMetrics)
             return "busy"
         end
         local state, walk = "found", j.surveyWalk
@@ -156,6 +156,7 @@ function M.settle(j: Settling, d: number, companion: boolean?): string
         -- Group placement checks this endpoint against the lead's verified
         -- volume and the ground before creation. No independent house door.
         if companion then
+            j.spotWalk = w.points
             j.spot = spot
             j.spotReached = true
             return "done"

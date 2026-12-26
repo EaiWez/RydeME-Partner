@@ -614,7 +614,7 @@ local function wait_plan_tick(e: Leaving, dt: number)
             return
         end
         e.ask_t += dt
-        e.ask = Nav.ask(fp :: Point, e.cands[e.ci])
+        e.ask = Nav.ask(fp :: Point, e.cands[e.ci], nil, not e.pre)
         if e.ask == nil and e.ask_t > ASK_SECONDS then
             wander(e)
         end
@@ -721,7 +721,7 @@ local function plan_tick(e: Leaving, dt: number)
             return
         end
         e.ask_t += dt
-        e.ask = Nav.ask(fp :: Point, e.cands[e.ci])
+        e.ask = Nav.ask(fp :: Point, e.cands[e.ci], nil, not e.pre)
         if e.ask == nil and e.ask_t > ASK_SECONDS then
             linger(e, "no foot path search")
         end
@@ -833,7 +833,7 @@ local function yard_plan_tick(e: Leaving, dt: number)
             end
         end
         e.ask_t += dt
-        e.ask = Nav.ask(fp :: Point, g.p)
+        e.ask = Nav.ask(fp :: Point, g.p, nil, not e.pre)
         if e.ask == nil and e.ask_t > ASK_SECONDS then
             linger(e, "no foot path search")
         end

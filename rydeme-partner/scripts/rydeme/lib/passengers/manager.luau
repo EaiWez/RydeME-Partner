@@ -117,6 +117,10 @@ local function take_fare(j: Job, ped: string, how: string)
     call("ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY", "h,b->b", ped, false)
     local spot = j.spot
     local how_wait = Behaviour.start(j, ped, how)
+    if j.info and j.info.rideId=="RydeVans" and j.info.test then
+        j.readyAt=U.clock
+        if j.walking then j.walkAt=U.clock end
+    end
     j.phase = "wait"
     j.timer = 0
     if not j.dest and not j.ordinal then
@@ -158,7 +162,7 @@ local function prepare_spawn(j: Job): Point
             end
         end
     end
-    if not j.ordinal and j.spawn_at == nil and cab_at ~= nil and distance(cab_at, spot) < Spot.SPAWN_GAP then
+    if not j.localLead and not j.ordinal and j.spawn_at == nil and cab_at ~= nil and distance(cab_at, spot) < Spot.SPAWN_GAP then
         j.spawn_at = Spot.away_spawn(spot, cab_at, j.door_at)
     end
     return j.spawn_at or spot
@@ -166,9 +170,11 @@ end
 
 function M.make_fare(j: Job): boolean
     if Cleanup.full() then log("Passenger exits pending / acquisition deferred") return false end
-    if Pilot.begin(j, prepare_spawn, street_heading) then return true end
-    -- A generic street donor cannot prove a match to the preferred outfit.
-    if Pilot.strict() then
+    local donor=j.appearanceDonor
+    if j.appearanceFailed then return false end
+    if not donor and Pilot.begin(j, prepare_spawn, street_heading,j.info~=nil and j.info.kind~=nil) then return true end
+    -- Only allow a direct or related local match after verified recovery fails.
+    if not donor and Pilot.strict() then
         log("Strict passenger unavailable / "..tostring(j.info.purpose))
         return false
     end
@@ -190,11 +196,17 @@ function M.make_fare(j: Job): boolean
             log("outfit from the donor held on the way")
         end
     end
-    if not source and j.ordinal and exists(j.first) then source=j.first end
+    if donor then
+        if not source or not rank or rank>=3 or Cleanup.guard(source) or Cleanup.owner(source) then return false end
+
+    elseif not source and j.ordinal and exists(j.first) then source=j.first end
     local model = if source ~= nil then model_of(source) else nil
     if source ~= nil and model ~= nil and not Pilot.blocked(model) and j.tries < SPAWN_TRIES then
         j.source = source
         local born = prepare_spawn(j)
+        -- The donor supplies appearance only. Validate the actual creation
+        -- point, including on recovery after an earlier queued request.
+        if j.checkPlacement and j.checkPlacement(born) then return false end
         local before: { [string]: boolean } = {}
         local initial=Peds.of_model(born.x,born.y,born.z,8,model)
         if not initial then return false end
@@ -217,6 +229,7 @@ function M.make_fare(j: Job): boolean
             log(string.format("passenger selection #%d purpose=%s style=%s match=%s",j.ticket.id,
                 (j.info and j.info.purpose) or "Standard",Passers[model] or "unknown",
                 if not rank then "unknown" elseif rank<2 then "direct" elseif rank<3 then "related" elseif rank<4 then "generic" else "reuse"))
+            if donor and j.info.kind=="Group" then j.groupQueuedAt=U.clock end
             j.spawnQueuedAt = returned
             j.model = model
             j.phase = "find"
@@ -244,9 +257,13 @@ local function unresolved(j: Job)
     j.before,j.phase,j.timer=nil,"pickup",-M.RETRY_EVERY
 end
 
-function M.find_spawn(j: Job): boolean?
+local function find(j: Job): boolean?
     local handled, rider, fallback = Pilot.poll(j)
     if handled then
+        if j.appearanceDonor then
+            if not M.make_fare(j) then j.phase="pickup" end
+            return nil
+        end
         if rider then take_fare(j,rider,"spawned") end
         return fallback
     end
@@ -304,6 +321,20 @@ function M.find_spawn(j: Job): boolean?
         end
     end
     return nil
+end
+
+function M.find_spawn(j: Job): boolean?
+    local fallback=find(j)
+    if j.appearanceDonor and (j.fare or j.phase~="find") then
+        j.appearanceDonor,j.recovering=nil,nil
+        j.appearanceFailed=not j.fare
+        log(string.format("recovery #%d rider=%d donor %s",j.ticket.id,j.ordinal or 1,
+            if j.fare then "success" else "exhausted"))
+    end
+    if j.fare and j.recoveryAt and j.record and j.record.arrivedAt then
+        j.recoverySeconds=math.max(0,U.clock-math.max(j.recoveryAt,j.record.arrivedAt))
+    end
+    return fallback
 end
 
 -- Right of the forward vector: seat 2.

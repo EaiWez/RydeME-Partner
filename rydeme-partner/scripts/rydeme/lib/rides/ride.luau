@@ -1078,12 +1078,16 @@ local function step(j: Job, dt: number)
     if cab_lost(cab) then
         return
     end
+    if j.appearanceFailed then
+        group_abort(j,"Passenger recovery exhausted")
+        return
+    end
     if not Pilot.watch(j) then
         if j.phase=="leave" then end_job(nil) else group_abort(j,"Passenger verification failed") end
         return
     end
     if j.ticket.pair and not j.both and not j.reduced and j.record.arrivedAt and not j.record.closed
-        and U.clock-j.record.arrivedAt>Groups.boardLimit then
+        and not j.recovering and U.clock-j.record.arrivedAt-(j.recoverySeconds or 0)>Groups.boardLimit then
         shared_failure(j,if j.third then "Third pickup timed out" elseif j.first then "Second pickup timed out" else "First pickup timed out")
         return
     end
@@ -1197,6 +1201,7 @@ local function step(j: Job, dt: number)
         if distance(at, j.pickup) > range or j.timer < 0 then
             return
         end
+        if j.info.rideId=="RydeVans" and j.info.test and Profiles.dev() then Nav.priorityPickup() end
         if j.spot == nil or not j.door_done then
             local state = Spot.settle(j, distance(at, j.pickup))
             if j.info.kind=="Group" and state~="failed" then Party.prepare(j,at) end
@@ -1215,6 +1220,11 @@ local function step(j: Job, dt: number)
             j.spawnPrepared=true
             return
         end
+        if j.info.kind=="Group" and (j.info.pax or 0)>3 then
+            local state=Party.plan(j,at)
+            if state=="blocked" then group_abort(j,"Group pickup unavailable") return end
+            if state~="done" then return end
+        end
         if not Passenger.make_fare(j) then
             if Pilot.strict() then
                 if j.ticket.pair then shared_failure(j,"No matching passenger")
@@ -1231,14 +1241,20 @@ local function step(j: Job, dt: number)
     end
 
     if j.phase=="find" then
+        if j.party and j.party.placementV2 then Nav.priorityPickup() end
         if j.info.kind=="Group" then Party.prepare(j,at) end
         Passenger.find_spawn(j)
         return
     end
 
     if j.phase=="wait" and j.info.kind=="Group" and not j.dest then
+        if j.party and j.party.placementV2 and not j.party.allReady then Nav.priorityPickup() end
         local state=Party.tick(j,at,in_cab,dt,Passenger.make_fare,Passenger.find_spawn,Passenger.keep_seated)
         local p=j.party
+        if p.appearanceFailed then
+            group_abort(j,"Passenger recovery exhausted")
+            return
+        end
         if (j.info.pax or 0)>3 and (p.failed or p.issue) then
             group_abort(j,p.failed or p.issue)
             return

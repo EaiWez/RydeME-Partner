@@ -19,7 +19,7 @@ see("RydeVans only")
 -- walking, exit, ownership and payment modules as an ordinary Group.
 Pick.choose_tick=chooseRoad
 Pick.pavement=function(q) return q end
-loaded["rydeme/passengers/donor"].get=function() return "donor" end
+loaded["rydeme/passengers/donor"].get=function() return "donor",1 end
 local function restore(id)
     local actual=loaders["rydeme/"..id]()
     local shared=loaded["rydeme/"..id]
@@ -42,7 +42,11 @@ local point={x=-2203.6,y=-781.2,z=1.9}
 local paths,positions,requests,entered={},{},{},{}
 local baseline=vise.native.call
 local failedSeat,blockAfter
+local stall,detour,walkCalls=false,false,0
+local wrongDriver=false
+local rescore,initialPlan
 local crowd,roadHits=0,0
+local leadBlock
 local expand,ringSeen
 local exhausted,prior,outer,flex
 local delayed,delayUntil,placedTime,delayDone
@@ -52,6 +56,9 @@ local manager=loaded["rydeme/passengers/manager"]
 local make,find=manager.make_fare,manager.find_spawn
 local invalidate,pending
 manager.make_fare=function(r)
+    if not r.ordinal then
+        check(r.localLead and #r.party.holds==r.info.pax,"all seats held before first submission")
+    end
     if expand and r.ordinal==3 then
         local d=U.distance(expand.spot,r.spot)
         check(ringSeen==3 and d>6 and d<=10 and r.waited>5,"outer recovery after exhausted inner walks")
@@ -73,7 +80,17 @@ manager.find_spawn=function(r)
         if U.clock<delayUntil then return nil end
         check(not r.checkPlacement(r.spot),"late position still valid")
         delayed,delayDone,r.phase=nil,true,"pickup"
-        check(make(r),"single deferred manager submission")
+        local trip=Ride.trip()
+        check(trip.party.members[2].confirmed~=nil and trip.confirmed~=nil and not trip.dest,"boarding during recovery")
+        local peds=loaded["rydeme/passengers/peds"]
+        local passer=peds.passer_by
+        peds.passer_by=function() return "donor",1 end
+        r.appearanceDonor,r.recovering=true,true
+        r.spawn_at={x=r.spot.x+57,y=r.spot.y,z=r.spot.z}
+        check(not make(r) and #requests==2,"reject distant donor placement")
+        r.spawn_at=nil
+        check(make(r) and r.source=="donor","single deferred donor submission")
+        peds.passer_by=passer
         return nil
     end
     if pending and pending==r then
@@ -84,7 +101,16 @@ manager.find_spawn=function(r)
         pending,invalidate,r.phase=nil,false,"pickup"
         return nil
     end
-    return find(r)
+    local result=find(r)
+    if rescore and r.ordinal==2 and r.fare then
+        initialPlan=table.clone(rescore.party.seats)
+        local old=board.groupDoor(cab,initialPlan[2]).goal
+        positions[r.fare]={x=point.x+(if old.r<0 then 4 else -4),y=point.y-1,z=point.z}
+    end
+    if stall and r.ordinal==4 and r.fare then
+        positions[r.fare]={x=point.x-4,y=point.y+2,z=point.z}
+    end
+    return result
 end
 local lastAsk=-math.huge
 local function distance(a,b) return U.distance(a,b) end
@@ -97,12 +123,17 @@ loaded["rydeme/locations/doors"].offset=function(_,r,f,z)
 end
 loaded["rydeme/passengers/peds"].scan=function(px,py,_,radius,kind)
     if kind==1 then
+        if walkFail and #roster==2 then return {size=1,handles={"visitor"}} end
         if expand and #roster==2 then
             local d=U.distance(expand.spot,{x=px,y=py})
             local ring=if d<=3 then 1 elseif d<=6 then 2 else 3
             check(ring>=ringSeen and ring<=ringSeen+1 and d<=10,"ordered actual candidate distances")
             ringSeen=ring
             if ring<3 then return {size=1,handles={'visitor'}} end
+        end
+        if leadBlock==true and #roster==0 then
+            leadBlock={x=px,y=py}
+            return {size=1,handles={"visitor"}}
         end
         if crowd>0 and #roster==1 then
             crowd-=1
@@ -132,6 +163,7 @@ local function verify(ok,why)
     if not ok then table.insert(errors,why) end
 end
 vise.native.call=function(n,s,a,b,c,d,...)
+    if wrongDriver and n=="VEHICLE::GET_PED_IN_VEHICLE_SEAT" and b==-1 then return "visitor" end
     if n=="VEHICLE::_GET_NUM_AVAILABLE_VEHICLE_SEATS" then return 6 end
     if n=="VEHICLE::GET_VEHICLE_LAYOUT_HASH" then return 0xE67690A6 end
     if n=="ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME" then return 1 end
@@ -176,6 +208,11 @@ vise.native.call=function(n,s,a,b,c,d,...)
         table.insert(requests,at)
         positions[string.char(65+#roster)]=at
     elseif n=="TASK::TASK_FOLLOW_NAV_MESH_TO_COORD" then
+        if stall and a=="D" then
+            walkCalls+=1
+            if buffer.readf32(b,12)>point.y+3 then detour=true end
+            if not detour or stall=="permanent" then return end
+        end
         positions[a]={x=buffer.readf32(b,8),y=buffer.readf32(b,12),z=buffer.readf32(b,16)}
         return
     elseif n=="TASK::TASK_ENTER_VEHICLE" then
@@ -346,8 +383,9 @@ Offer.respond(card,"decline") frame(.1)
 check(not Ride.trip(),"decline stays on shift")
 local previousStop
 for leg,n in {4,5,4,5} do
-    if leg==2 then roadHits=1 elseif leg==3 then crowd=2 elseif leg==4 then invalidate=true end
+    if leg==2 then roadHits=1 elseif leg==3 then crowd,leadBlock=2,true elseif leg==4 then invalidate=true end
     local j=accept(n)
+    local acceptedAt=U.clock
     if leg==2 then expand,ringSeen=j,0 end
     check(j.pickup.slot==(if n==4 then 5585 else 6185),"nearest checked endpoint")
     if previousStop then
@@ -358,7 +396,48 @@ for leg,n in {4,5,4,5} do
         check(not next(entered),"no early entry")
     end
     point=j.pickup
+    if leg==1 then
+        waitFor(function() return seatOf.A and seatOf.B and seatOf.C and seatOf.D end,"all in cab")
+        local speed=U.speed
+        U.speed=function(p) return if p==cab then 2 else speed(p) end
+        for _=1,5 do frame(.1) end
+        check(j.phase=="ride" and j.dest and target==j.dest,"all seated while rolling routes immediately")
+        print("S77 rolling",j.phase)
+        U.speed=speed
+    elseif leg==3 then
+        stall=true
+        waitFor(function() return j.fare end,"relocated lead")
+        check(j.spotReached and j.spotWalk and distance(j.spotWalk[#j.spotWalk],j.spot)<.05,"relocated lead walk retained")
+        print("S77 walk retained",j.spotWalk~=nil)
+        waitFor(function() return not Ride.trip() or j.phase=="ride" end,"bounded recovery")
+        check(detour and entered.D==0 and j.phase=="ride" and walkCalls<=5,"stalled walk recovers once")
+        print("S77 walking",j.phase,walkCalls,detour,entered.D)
+        stall=false
+    elseif leg==4 then
+        local speed=U.speed
+        U.speed=function(p) return if p==cab then 1.2 else speed(p) end
+        waitFor(function() return j.party and j.party.allReady end,"all acquired in motion")
+        local p=j.party
+        check(not next(entered) and p.spawned<=5,"moving gate")
+        local old=positions[j.fare]
+        check(distance(old,point)<15,"return lead near pickup")
+        positions[j.fare]={x=point.x+57,y=point.y,z=point.z}
+        U.speed=speed
+        waitFor(function() return j.tracker=="0 approaching / 4 seated" end,"companions independent of distant lead")
+        check(not entered[j.fare] and not j.dest and p.spawned==5,"no partial departure")
+        for i=2,5 do check(p.members[i].confirmed==p.seats[i],"held seat") end
+        U.speed=function(ped) return if ped==cab then 1.2 else speed(ped) end
+        for _=1,5 do frame(.1) end
+        positions[j.fare]=old
+        for _=1,10 do frame(.1) end
+        check(not entered[j.fare] and not j.dest,"no boarding on roll")
+        U.speed=speed
+    end
     waitFor(function() return j.phase=="ride" end,"Group boarding")
+    print("UAT simulated pickup",leg,n,math.round((U.clock-acceptedAt)*10)/10)
+    if leg==3 then
+        check(type(leadBlock)=="table" and distance(requests[1],leadBlock)>1 and distance(requests[1],j.pickup)<=10,"crowded lead stays local")
+    end
     if leg==2 then check(delayDone,"delayed handoff finished") end
     check(not expand and not invalidate and crowd==0 and roadHits==0,"placement recovery exercised")
     check(#requests==n and Group.together(j) and #Group.roster(j)==n,"full manifest")
@@ -400,7 +479,7 @@ waitFor(function()
 end,"bounded fourth rider search")
 check(outer and flex,"exhaustion exercises full hierarchy")
 exhausted=nil
-check(missing.record.row.status=="Interrupted" and #requests==3 and not next(entered),"no partial ride")
+check(missing.record.row.status=="Interrupted" and #requests==3 and next(entered) and not missing.dest,"no partial ride")
 blockAfter=nil
 cleaned()
 -- Session 71 #4-6. Starve the third walk only, mixing timeouts and
@@ -441,6 +520,155 @@ waitFor(function() return not Ride.trip() end,"bounded seat timeout")
 check(stuck.record.row.status=="Interrupted" and #requests==5 and not stuck.dest,"no partial settlement")
 cleaned()
 failedSeat=nil
+-- Inject a final provider refusal before any new submission. The normal
+-- ride controller must end the ticket without charging a driver cancel.
+local driverCancel=Pay.driverCancel
+local penalized=false
+Pay.driverCancel=function(...) penalized=true return driverCancel(...) end
+local savedMake=manager.make_fare
+for _,n in {4,5} do
+    local trip=accept(n)
+    point=trip.pickup
+    manager.make_fare=function(r)
+        if (n==4 and not r.ordinal) or (n==5 and r.ordinal==3) then
+            r.appearanceFailed=true
+            r.phase="find"
+            return true
+        end
+        return savedMake(r)
+    end
+    waitFor(function() return not Ride.trip() end,"technical recovery cancellation")
+    check(not penalized and not trip.dest and trip.record.row.status=="Interrupted"
+        and #requests==(if n==4 then 0 else 2),"no rating penalty or partial ride")
+    cleaned()
+end
+manager.make_fare=savedMake
+local conflict=accept(4)
+point=conflict.pickup
+waitFor(function() return conflict.confirmed~=nil end,"first seated")
+local stolen=conflict.party.seats[4]
+occupants[stolen]="visitor"
+waitFor(function() return not Ride.trip() end,"reserved seat lost")
+check(not penalized and not conflict.dest and occupants[stolen]=="visitor" and not releases.visitor,"foreign occupant protected")
+occupants[stolen]=nil
+cleaned()
+local invalid=accept(5)
+point=invalid.pickup
+waitFor(function() return seatOf.A and seatOf.B and seatOf.C and seatOf.D and seatOf.E end,"seated before driver change")
+wrongDriver=true
+waitFor(function() return not Ride.trip() end,"driver changed at departure")
+wrongDriver=false
+check(not penalized and not invalid.dest,"no routing with wrong driver")
+cleaned()
+local blocked=accept(4)
+point=blocked.pickup
+stall,walkCalls,detour="permanent",0,false
+waitFor(function() return blocked.party and blocked.party.members[4] and blocked.party.members[4].seat~=nil end,"fourth assigned")
+local started=U.clock
+waitFor(function() return not Ride.trip() end,"permanent walking obstruction")
+check(detour and walkCalls<=4 and U.clock-started<26 and not entered.D and not blocked.dest and not penalized,"bounded walk exhaustion")
+print("S77 blocked",walkCalls,U.clock-started)
+stall=false
+cleaned()
+rescore=accept(5)
+point=rescore.pickup
+waitFor(function() return rescore.party and rescore.party.seat~=nil end,"late seat allocation")
+local revised=rescore.party.seats
+check(initialPlan[1]==revised[1] and initialPlan[2]~=revised[2] and
+    board.groupDoor(cab,revised[2]).goal.r*board.groupDoor(cab,initialPlan[2]).goal.r<0,"unbound seat reassigned across bus")
+print("S77 reassignment",table.concat(initialPlan,","),table.concat(revised,","))
+check(Ride.driverCancel(rescore),"cancel after allocation")
+rescore=nil
+cleaned()
+Pay.driverCancel=driverCancel
+do
+    local nav=loaded["rydeme/locations/nav"]
+    U.clock+=2
+    local pending=nav.ask(point,point,nil,true)
+    nav.priorityPickup()
+    check(pending~=nil and nav.read(pending)=="found" and not next(paths),"existing cleanup request drains")
+    U.clock+=2
+    nav.priorityPickup()
+    check(not nav.ask(point,point,nil,true) and not next(paths),"background defers")
+    local active=nav.ask(point,point)
+    check(active~=nil and nav.read(active)=="found","pickup takes available slot")
+    U.clock+=2
+    local resumed=nav.ask(point,point,nil,true)
+    check(resumed~=nil and nav.read(resumed)=="found" and not next(paths),"cleanup resumes safely")
+end
+-- Session 76 #2. Four reservations cover both sides and diagonals.
+-- Simulate a busy nav slot for the three timeouts, then the recorded
+-- road / no walk / road / no walk / road results. Count actual API calls.
+do
+    local spawn=require("rydeme/passengers/spawn")
+    local nav=loaded["rydeme/locations/nav"]
+    local host,ask=vise.native.call,nav.ask
+    local function q(x,y) return {x=x,y=y,z=1.9} end
+    local function replay(blockPath,missing)
+        local j={spot=q(0,6),pickup=q(0,0),spotReached=true,fare="A",party={},info={pax=5},ticket={id=76}}
+        j.spotWalk=if missing then nil else {j.pickup,j.spot}
+        local prior={j}
+        for i,spot in {j.spot,q(1.5,6),q(-1.5,6.75),q(1.5,7.5)} do
+            local ped=string.char(64+i)
+            positions[ped]=spot
+            if i>1 then table.insert(prior,{spot=spot,fare=ped,ordinal=i}) end
+        end
+        local r={ordinal=5,placementV2=true,stage=1,band=1,prior=prior,sibling="D",siblingSpot=prior[4].spot,
+            phase="pickup",waited=0,nextAt=0,createAt=0,requests=0,ticket=j.ticket}
+        local calls,searches,seen=0,0,nil
+        U.clock+=2
+        nav.ask=function(a,b,...)
+            if seen~=b then searches+=1 seen=b end
+            if distance(b,j.spot)>3 and searches<=3 then return nil end
+            return ask(a,b,...)
+        end
+        vise.native.call=function(n,...)
+            if n=="PATH::NAVMESH_REQUEST_PATH" then
+                calls+=1
+                local id=host(n,...)
+                if searches==5 or searches==7 then paths[id].fault="none" end
+                return id
+            end
+            if n=="PATH::IS_POINT_ON_ROAD" and searches>=4 and r.stage<=2 then return true end
+            return host(n,...)
+        end
+        if blockPath then positions.visitor=q(0,4.5) positions.other=q(0,3) end
+        local accepted
+        for _=1,480 do
+            U.clock+=.05
+            r.waited+=.05
+            spawn.tick(j,r,.05,function(member)
+                accepted=member.spot
+                member.phase="find"
+                return true
+            end,nil,j.pickup,true)
+            if accepted or r.failed then break end
+        end
+        print("VCIA replay",if missing then "missing" elseif blockPath then "occupied" else "clear",
+            math.round(r.waited*100)/100,searches,calls,r.method)
+        check(accepted and not next(paths) and #errors==0,"safe VCIA placement")
+        if blockPath or missing then
+            check(r.method=="pavement walk" and calls==1 and distance(j.spot,accepted)<=3,"compact before wide")
+        else
+            check(r.method=="previous walk" and calls==0 and r.waited<.5,"verified path first")
+        end
+        check(r.metrics.requests==calls,"native call counter")
+        check(not r.checkPlacement(accepted),"valid at handoff")
+        if not blockPath and not missing then
+            j.spotReached=false
+            check(r.checkPlacement(accepted)=="lead path changed","stale walk refused")
+            j.spotReached=true
+        end
+        positions.late=accepted
+        check(r.checkPlacement(accepted)=="ped or unknown","late occupancy still blocks")
+        spawn.close(r)
+        table.clear(positions)
+        vise.native.call,nav.ask=host,ask
+    end
+    replay(false)
+    replay(true)
+    replay(false,true)
+end
 check(not loaded["rydeme/vans/trial"] and not loaded["rydeme/vans/actors"],"no trial backend")
 P.select(1)
 check(checkRoute(atAirport).reason,"fixed route unavailable outside Developer")

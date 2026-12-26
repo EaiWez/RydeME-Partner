@@ -124,12 +124,19 @@ function M.groupDistance(from: Leg, door: DoorPlan): number
     return around+metres(far,door.goal)
 end
 
-function M.groupRoute(cab: string, fare: string, seat: number): {Point}?
+function M.groupRoute(cab: string, fare: string, seat: number, aroundFront: boolean?): {Point}?
     local p = position(fare)
     local from = if p then seen_from(cab,p) else nil
     if not from or not table.find(Cabs.indices(cab),seat) then return nil end
     local plan=M.groupDoor(cab,seat)
     local near,far=corners(from,plan)
+    -- One alternative for a stalled cross-vehicle walk. Use the same
+    -- footprint clearance and native walking tasks as the rear crossing.
+    if aroundFront and far then
+        local front=size(cab)+1.35
+        near=if from.f<front then {r=plan.near.r,f=front} else nil
+        far={r=plan.far.r,f=front}
+    end
     local path: {Point} = {}
     if near then
         local q=in_world(cab,near)

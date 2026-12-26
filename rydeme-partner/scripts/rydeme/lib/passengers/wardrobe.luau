@@ -208,6 +208,7 @@ function W.snapshot(r)
     local matched=same(r,c)
     drop(r,"sample")
     if started then U.perf("readback",started,now()) end
+    if not matched then r.appearanceMismatch=true end
     assert(matched,"item/variant mismatch")
     return true
 end
@@ -272,7 +273,7 @@ function W.discard(r)
     if not r.ped then return true end
     if call("ENTITY::DOES_ENTITY_EXIST","h->b",r.ped)==false then return true end
     if r.deleting then return false end
-    if Cleanup.records()[r.ped] or r.identityLost or not owned(r.ped,r.look.model) or not onFoot(r.ped) then
+    if Cleanup.records()[r.ped] or Cleanup.guard(r.ped) or r.identityLost or not owned(r.ped,r.look.model) or not onFoot(r.ped) then
         r.ambiguous=true
         return false
     end
@@ -293,6 +294,24 @@ end
 -- deadlines and polling intervals receive suspension credit.
 function W.expired(r,t)
     return t>=r.deadline or t-r.started-(r.suspended or 0)>=24
+end
+
+local function applyAppearance(r,p)
+    assert(loaded(r.request) and loaded(r.appearance),"lost request")
+    call("ENTITY::SET_ENTITY_VISIBLE","h,b->",p,false)
+    local start=now()
+    local applied=call("INVENTORY::_APPLY_INVENTORY_ITEM_TO_PED","h,h,b->b",p,r.appearance,false)
+    if applied~=true then r.appearanceMismatch=true end
+    assert(applied==true,"apply refused")
+    r.applied=now()
+    if U.perf then U.perf("application",start,r.applied) end
+    W.event(r,string.format("applied apply_ms=%.2f",(r.applied-start)*1000))
+    local grounding=if U.perf then now() else nil
+    assert(call("ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY","h,b->b",p,false)==true,"ground refused")
+    if grounding then U.perf("grounding",grounding,now()) end
+    call("TASK::TASK_STAND_STILL","h,i32->",p,4000)
+    r.nextAt=r.applied+0.25
+    stage(r,"first",3)
 end
 
 local function advance(r)
@@ -336,7 +355,7 @@ local function advance(r)
         local a=call("MISC::_GET_APPEARANCE_OF_OUTFIT_COLLECTION","i32->h",r.collection)
         if not valid(a) or not loaded(a) then return end
         r.appearance=a
-        stage(r,"create",4)
+        stage(r,if r.ped then "restyle" else "create",4)
     elseif r.stage=="create" then
         local q=r.point
         r.before=scan(r,8,32)
@@ -363,20 +382,12 @@ local function advance(r)
         if lookup then U.perf("discovery",lookup,now()) end
         if not p then return end
         assert(owned(p,look.model) and onFoot(p),"lost arrival")
+        r.creationSeconds=now()-r.submitted
         W.event(r,string.format("created arrival_ms=%.2f",(now()-r.submitted)*1000))
-        assert(loaded(r.request) and loaded(r.appearance),"lost request")
-        call("ENTITY::SET_ENTITY_VISIBLE","h,b->",p,false)
-        local start=now()
-        assert(call("INVENTORY::_APPLY_INVENTORY_ITEM_TO_PED","h,h,b->b",p,r.appearance,false)==true,"apply refused")
-        r.applied=now()
-        if U.perf then U.perf("application",start,r.applied) end
-        W.event(r,string.format("applied apply_ms=%.2f",(r.applied-start)*1000))
-        local grounding=if U.perf then now() else nil
-        assert(call("ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY","h,b->b",p,false)==true,"ground refused")
-        if grounding then U.perf("grounding",grounding,now()) end
-        call("TASK::TASK_STAND_STILL","h,i32->",p,4000)
-        r.nextAt=r.applied+0.25
-        stage(r,"first",3)
+        applyAppearance(r,p)
+    elseif r.stage=="restyle" then
+        assert(W.owned(r) and onFoot(p) and call("ENTITY::IS_ENTITY_VISIBLE","h->b",p)==false,"lost recovery actor")
+        applyAppearance(r,p)
     else
         assert(onFoot(p),"arrival entered vehicle")
         assert(W.snapshot(r),"ownership changed")

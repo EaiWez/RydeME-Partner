@@ -97,7 +97,7 @@ function Pilot.strict()
         and Profiles.value(12)~="Unrestricted"
 end
 
--- Strict also forbids street fallback. Only the Developer diagnostic has that veto.
+-- Strict excludes generic donors. Recovery separately requires a ranked context match.
 local function contextual()
     return Config.wardrobePilot==true and Config.wardrobeTest34==true
         and (not Profiles.dev() or Pilot.strict())
@@ -392,7 +392,7 @@ local function takeWarm(j,ordinal)
     return r
 end
 
-function Pilot.begin(j,prepare,heading)
+function Pilot.begin(j,prepare,heading,allowRecovery)
     if requests[j] then return true end
     if pendingExit>=EXIT_LIMIT then return false end
     local strict=Pilot.strict()
@@ -423,6 +423,9 @@ function Pilot.begin(j,prepare,heading)
     r.profile=profile()
     if Config.wardrobeTest34 then r.history=histories[r.profile] end
     r.player,r.cab,r.point,r.heading=driver,j.cab,point,heading(j,point)
+    j.recovering,j.appearanceDonor=nil,nil
+    r.allowRecovery=allowRecovery and Config.wardrobeTest34
+    r.acquiredAt=t
     requests[j]=r
     if warm then
         W.event(r,"prepared handoff stage="..r.stage)
@@ -485,6 +488,7 @@ function Pilot.cancel(j)
         end
         return
     end
+    j.recovering=nil
     if j.ordinal then
         j.acquisitionFailure=if j.placementFailure then "position invalidated" else failureStage(r)
     end
@@ -508,6 +512,94 @@ local function distanceInterruption(j,r)
     return false
 end
 
+-- Only an identified, hidden passenger can be restyled. No new model
+-- or donor is allowed while a creation or deletion is unconfirmed.
+local function replacement(j,r,sameModel)
+    local index=trialIndex
+    local purpose=bookingPurpose(j.info)
+    local rows=eligible(index,purpose,require("rydeme/pilot/context"))
+    local allowed={}
+    for _,m in rows do
+        if m.phase==5 or rejected[m.model] or blocked[m.model] then continue end
+        if (m.model==r.look.model)~=sameModel then continue end
+        if sameModel then
+            for i,look in m.looks do
+                if look.outfit==r.look.outfit then continue end
+                if i==1 and not m.jobs[purpose] then continue end
+                if i>1 and (not look.verified or not look.jobs[purpose]) then continue end
+                return {model=m.model,phase=m.phase,outfit=look.outfit,pairs=look.pairs,
+                    family=look.family,tag=look.tag or m.style}
+            end
+            return nil
+        end
+        allowed[m.model]=index.permissions[m.model]
+    end
+    if sameModel then return nil end
+    for _,entry in Cleanup.records() do
+        if entry.owner then allowed[entry.owner.look.model]=nil end
+    end
+    local selectLook=require("rydeme/pilot/selector").new(rows,index.phases,allowed,
+        521+j.ticket.id%1000000,false,r.history.coverage,true,nil,r.history,purpose)
+    return selectLook(j.info,j.excludeModel,j.otherModel)
+end
+
+local function attempt(j,r,look,name,ped)
+    local t=vise.time.clock()
+    local nextRequest={ticket=r.ticket,ordinal=r.ordinal,profile=r.profile,player=r.player,cab=r.cab,
+        point=r.point,heading=r.heading,history=r.history,started=t,progress=U.clock,deadline=t+4,
+        creationSeconds=if ped then r.creationSeconds else nil,acquiredAt=r.acquiredAt,look=look,stage="model",ped=ped,allowRecovery=true,recovery=name,
+        groupQueuedAt=if ped then r.groupQueuedAt else nil,notBefore=r.notBefore}
+    j.recovering=true
+    j.recoveryAt=j.recoveryAt or U.clock
+    requests[j]=nextRequest
+    W.event(nextRequest,"recovery "..name.." attempt")
+end
+
+local preparation={model=true,request=true,stream=true,build=true,load=true}
+local checks={first=true,second=true,retained=true}
+local function recoverAppearance(j,r,timeout)
+    if not r.allowRecovery or r.stage=="retire" or r.queued or r.ambiguous or r.identityLost
+        or not (r.appearanceMismatch or preparation[r.stage] or (timeout and checks[r.stage]))
+        or (r.ped and (Cleanup.records()[r.ped] or Cleanup.guard(r.ped) or not W.owned(r)))
+        or distanceInterruption(j,r)~=false or not W.release(r) then return false end
+    dropBatch()
+    if W.hasReleases() then return false end
+    W.event(r,"appearance failed / "..(r.recovery or "selected").." / "..failureStage(r))
+    if not r.recovery then
+        attempt(j,r,r.look,"retry",r.ped)
+        return true
+    end
+    if r.recovery=="retry" then
+        local alt=replacement(j,r,true)
+        if alt then attempt(j,r,alt,"alternate",r.ped) return true end
+        W.event(r,"recovery alternate unavailable")
+    end
+    reject(r,"appearance attempts exhausted")
+    r.appearanceMismatch=nil
+    r.stage,r.deadline,r.nextAt="retire",vise.time.clock()+4,nil
+    return true
+end
+
+local function retire(j,r)
+    assert(not W.expired(r,vise.time.clock()) and not r.identityLost and not r.ambiguous,"unsafe recovery cleanup")
+    if not r.retired then
+        if not W.discard(r) then return end
+        r.retired=true
+        r.ped=nil
+        W.event(r,"recovery cleanup confirmed")
+    end
+    if r.notBefore and U.clock<r.notBefore then return end
+    assert(distanceInterruption(j,r)==false and not W.hasReleases(),"recovery interrupted")
+    if r.recovery~="model" then
+        local look=replacement(j,r,false)
+        if look then attempt(j,r,look,"model",nil) return end
+        W.event(r,"recovery model unavailable")
+    end
+    requests[j]=nil
+    j.appearanceDonor=true
+    W.event(r,"recovery donor attempt")
+end
+
 function Pilot.poll(j)
     local r=requests[j]
     if not r then return false end
@@ -515,6 +607,10 @@ function Pilot.poll(j)
     local ok,ped=pcall(function()
         assert(j.phase=="find" and j.ticket==r.ticket and j.cab==r.cab and r.profile==profile() and enabled(),"interrupted")
         assert(H.player_ped()==r.player and H.current_vehicle(r.player)==r.cab and U.exists(r.cab),"vehicle changed")
+        if r.stage=="retire" then retire(j,r) return nil end
+        if r.recovery and r.ped then
+            assert(W.owned(r) and not Cleanup.records()[r.ped] and not Cleanup.guard(r.ped),"lost recovery ownership")
+        end
         if r.stage=="create" then
             interruption=distanceInterruption(j,r)
             assert(interruption~=nil,"cab position unavailable")
@@ -532,6 +628,7 @@ function Pilot.poll(j)
         local result=W.advance(r)
         if r.queued and not r.groupQueuedAt and j.info.kind=="Group" then
             r.groupQueuedAt=U.clock
+            r.notBefore=U.clock+Config.groups.spawnGap
             if j.placementV2 then j.submitted=true end
             -- A slow preparation can outlast the retry delay. Even a rider
             -- rejected after submission must respect the physical queue gap.
@@ -541,10 +638,18 @@ function Pilot.poll(j)
     end)
     local fallback=if Pilot.strict() then " context retry" else " donor fallback"
     if interruption then
+        if r.recovery then j.appearanceFailed=true end
         W.event(r,interruption..fallback)
         Pilot.cancel(j)
         return true,nil,true
     elseif not ok then
+        if advanced and r.allowRecovery then
+            local safe,started=pcall(recoverAppearance,j,r,W.expired(r,vise.time.clock()))
+            if safe and started then return true end
+            if not safe then W.event(r,"recovery error / "..tostring(started)) end
+        end
+        if r.recovery or r.stage=="retire" or (r.allowRecovery and (r.appearanceMismatch or r.identityLost or r.ambiguous)) then j.appearanceFailed=true end
+        if j.appearanceFailed then fallback=" recovery stopped" end
         if advanced then reject(r,r.stage.." / "..tostring(ped)) end
         W.event(r,r.stage.." failed,"..fallback..": "..failureStage(r).." / "..tostring(ped))
         Pilot.cancel(j)
@@ -552,12 +657,18 @@ function Pilot.poll(j)
     elseif ped then
         requests[j]=nil
         if not Cleanup.attach(r) then
+            if r.recovery then j.recovering=nil j.appearanceFailed=true end
             -- A duplicate handle is never ours to delete or replace.
             unavailable=true
             W.release(r)
             W.event(r,"arrival already owned, pilot suspended")
             j.phase,j.timer="pickup",0
             return true,nil,true
+        end
+        if r.recovery then j.recovering=nil W.event(r,"recovery "..r.recovery.." success") end
+        if r.allowRecovery then
+            W.event(r,string.format("timing ready=%.2fs creation=%.2fs verification=%.2fs",
+                vise.time.clock()-r.acquiredAt,r.creationSeconds or 0,vise.time.clock()-r.applied))
         end
         r.detailed=Profiles.value(11)=="Detailed"
         j.model,j.source=r.look.model,nil
@@ -812,6 +923,12 @@ function Pilot.tick()
         local t=vise.time.clock()
         resume(r,t)
         if W.expired(r,t) then
+            if r.allowRecovery and j.ticket==r.ticket and j.phase=="find" and j.cab==r.cab
+                and r.profile==profile() and enabled() and H.player_ped()==r.player and H.current_vehicle(r.player)==r.cab then
+                local ok,started=pcall(recoverAppearance,j,r,true)
+                if ok and started then continue end
+            end
+            if r.recovery or r.stage=="retire" then j.appearanceFailed=true end
             local interruption=not r.queued and U.exists(r.cab) and distanceInterruption(j,r)
             if interruption then W.event(r,interruption)
             else
@@ -849,6 +966,8 @@ function Pilot.reset(j)
     end
     for r in draining do W.release(r) draining[r]=nil end
     local function clear(job)
+        job.appearanceFailed,job.appearanceDonor,job.recovering=nil,nil,nil
+        job.recoveryAt,job.recoverySeconds=nil,nil
         job.extras=nil
         job.fare,job.first,job.third,job.sibling,job.exiting=nil,nil,nil,nil,nil
         job.before,job.source,job.spawnQueuedAt=nil,nil,nil

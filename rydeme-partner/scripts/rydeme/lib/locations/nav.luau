@@ -17,11 +17,18 @@ local WAIT = 5
 -- Given back after this long: the game has 8 slots, and with all held it answers nothing for the rest of the session.
 local KEEP = 20
 local last_at = -math.huge
+-- Expire automatically on cancellation or interrupted pickup. Pending
+-- background queries still drain and release their existing slots.
+local pickupUntil = -math.huge
+function M.priorityPickup()
+    pickupUntil=U.clock+0.3
+end
 
 type Query = { id: number, t: number }
 local queries: { [number]: Query } = {}
 
-function M.ask(from: Point, to: Point): number?
+function M.ask(from: Point, to: Point, metrics: { requests: number }?, background: boolean?): number?
+    if background and U.clock<pickupUntil then return nil end
     if U.clock - last_at < GAP then
         return nil
     end
@@ -37,6 +44,7 @@ function M.ask(from: Point, to: Point): number?
             U.log(string.format("path search %d was not read for %d s: given back", old, KEEP))
         end
     end
+    if metrics then metrics.requests += 1 end
     local ok, id = call("PATH::NAVMESH_REQUEST_PATH", "h,v3,v3,i32->i32", ped, from.x, from.y, from.z, to.x, to.y,
         to.z, 1)
     if not ok or type(id) ~= "number" or id == -1 then
@@ -109,6 +117,7 @@ end
 
 function M.forget_world()
     table.clear(queries)
+    pickupUntil = -math.huge
     last_at = -math.huge
 end
 

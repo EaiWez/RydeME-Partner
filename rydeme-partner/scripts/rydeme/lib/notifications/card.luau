@@ -349,6 +349,9 @@ function M.events(j:any,offer:any?)
             local pair=(s.row.riders or 1)>1
             if j.exiting or j.phase=="leave" then
                 panel(x,y,"Drop-off",j.tracker or (if pair then "Passengers exiting" else "Passenger exiting"),icons.users,PURPLE)
+            elseif j.party and j.party.holds then
+                panel(x,y,string.format("Spawned %d/%d",j.party.spawned or 0,j.info.pax),
+                    j.tracker or "0 approaching / 0 seated",icons.users,PURPLE)
             elseif j.phase=="board" or (j.party and j.party.started) then
                 local both,instruction=boarding(j)
                 panel(x,y,if both then "Passengers boarding" else "Passenger boarding",

@@ -330,6 +330,118 @@ do
     vise.native.call=host
     pilot=integrated
 end
+-- Session 74: fail hidden readbacks at controlled stages, never the
+-- ownership checks. Use real Pilot, Wardrobe and manager on every case.
+if shippedCatalogue then
+    local selector=require("rydeme/pilot/selector")
+    local original,host=selector.new,vise.native.call
+    local peds=loaded["rydeme/passengers/peds"]
+    local scan=peds.passer_by
+    local rules=require("rydeme/pilot/context")
+    local preferred
+    for _,m in data.models do
+        if m.looks[2] and m.looks[2].jobs["Airport transfer"] and rules[m.model].jobs["Airport transfer"] then
+            preferred=m break
+        end
+    end
+    check(preferred,"verified airport alternate fixture")
+    profiles.cycle(12)
+    for _,case in {"retry","alternate","model","donor","exhausted","stream","session74","delayedDelete","stuckDelete","lostOwner"} do
+        local first=true
+        local initial=if case=="session74" then "0xD29FC74C66D40506" else preferred.model
+        selector.new=function(...)
+            local draw=original(...)
+            return function(...)
+                if not first then return draw(...) end
+                first=false
+                local look=table.clone(expected[initial])
+                look.model,look.phase=initial,phases[initial]
+                return look
+            end
+        end
+        pilot=loaders["rydeme/passengers/pilot"]()
+        loaded["rydeme/passengers/pilot"]=pilot
+        local manager=loaders["rydeme/passengers/manager"]()
+        loaded["rydeme/passengers/pilot"]=integrated
+        local one=job()
+        one.info={purpose="Airport transfer",kind=if case=="donor" then "Solo" elseif case=="alternate" then "Shared" else "Group",pax=2}
+        one.spawn_decided=true
+        if one.info.kind=="Group" then one.ordinal,one.placementV2=2,true end
+        local startTime,base,dead=U.clock,created,deleted
+        local draws={}
+        local deleteAt,deleteCount=nil,0
+        peds.passer_by=function() return "donor",if case=="exhausted" then 3 else 1 end
+        vise.native.call=function(name,sig,a,b,...)
+            if name=="ENTITY::DELETE_ENTITY" and (case=="delayedDelete" or case=="stuckDelete") then
+                deleteCount+=1
+                deleteAt=U.clock
+                return
+            end
+            if name=="VISE::_REQUEST_MODEL_OUTFIT" then
+                table.insert(draws,{a,b})
+                if a~=initial then
+                    check(not next(world),"old actor removed before replacement")
+                    check(phases[a]~=5 and (rules[a].jobs["Airport transfer"] or #looksByModel[a]>1),"contextual replacement")
+                end
+            end
+            if name=="MISC::_HAS_OUTFIT_REQUEST_LOADED" and case=="stream" and #draws==2 then return false end
+            if name=="MISC::_COPY_PED_OUTFIT_TO_COLLECTION" and world[a] then
+                local stop=({delayedDelete=4,retry=2,alternate=3,model=4,session74=3,stream=3})[case] or 99
+                mode=if #draws<stop then "mismatch1" else nil
+            end
+            return host(name,sig,a,b,...)
+        end
+        check(manager.make_fare(one),"recovery starts "..case)
+        for i=1,300 do
+            advance()
+            if case=="delayedDelete" and deleteAt and U.clock-deleteAt>0.6 then
+                world[next(world)]=nil
+                deleted+=1
+                deleteAt=nil
+            end
+            if case=="lostOwner" and one.recovering then world[next(world)].ours=false end
+            if one.phase~="find" then break end
+            one.timer+=.1
+            manager.find_spawn(one)
+            if one.phase~="find" then break end
+        end
+        if case=="stuckDelete" or case=="lostOwner" then
+            check(one.appearanceFailed and not one.fare and created-base==1 and U.clock-startTime<10,"fail closed "..case)
+            check(deleteCount==(if case=="stuckDelete" then 1 else 0) and next(world),"no duplicate or foreign deletion")
+            print("Recovery guard",case,deleteCount,math.round((U.clock-startTime)*10)/10)
+            pilot.reset(one)
+            table.clear(world)
+            clean()
+            mode=nil
+            continue
+        end
+        if case=="delayedDelete" then check(deleteCount==1,"one delayed delete") end
+        local changed=case=="delayedDelete" or case=="model" or case=="donor" or case=="exhausted" or case=="session74"
+        check(#draws>=2 and draws[2][1]==initial and draws[2][2]==draws[1][2],"same outfit retry "..case)
+        if case=="session74" then check(#draws==3 and draws[3][1]~=initial,"unavailable alternate skipped") end
+        if case~="retry" and case~="session74" then
+            check(draws[3][1]==initial and draws[3][2]~=draws[1][2],"verified alternate "..case)
+        end
+        check(created-base==(if changed then 2 else 1),"one actor per model "..case)
+        if changed then check(draws[#draws][1]~=initial,"different model") end
+        print("Recovery case",case,#draws,created-base,deleted-dead,math.round((U.clock-startTime)*10)/10)
+        if case=="exhausted" then
+            check(one.appearanceFailed and not one.fare and deleted-dead==2,"safe exhaustion")
+        elseif case=="donor" then
+            check(one.fare=="A" and deleted-dead==2,"local donor handoff")
+            cleanup.handoff(one.fare,false)
+            table.clear(roster)
+        else
+            check(one.fare and world[one.fare].checks==3,"verified "..case)
+            pilot.dismiss(one.fare)
+        end
+        check(not next(world),"no residual actor "..case)
+        clean()
+        mode=nil
+    end
+    profiles.cycle(12)
+    selector.new,vise.native.call,peds.passer_by,pilot=original,host,scan,integrated
+end
 -- Exercise fallback through the actual passenger manager, including the original donor dress.
 -- Isolate the injected rejection so it cannot consume one of the Pool test's two riders.
 do
