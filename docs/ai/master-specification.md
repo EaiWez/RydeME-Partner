@@ -12,6 +12,10 @@ At the dev.14 checkpoint, Developer opens [Home → Overview](../testing/0.5.5-d
 
 Always use the live start gate. An unavailable reason must never imply a different specific violation. Pending sign-in still waits for phone closure. Require explicit acceptance and keep dispatch running between requests. Online work, pending offers, trips and service navigation lock edits, including an open selection sheet. Incoming work takes priority over the workspace. Keep simulated earnings, overrides, receipts and ordinary saves isolated.
 
+## v0.6.1 Developer RydeVans
+
+The owner authorized [location expansion after Session 78](../testing/0.6.1-locations.md). With **RydeVans only** enabled, offer one checked Group transfer between a selected lower VCIA terminal and a selected hotel in either direction. Randomize eligible bookings, keep nearby approaches and prefer a different pair when possible. Preserve the Vapid Shuttle gate, alternating four and five riders, shared passenger handling, navigation and simulated settlement. Ordinary profiles and separate airport survey fixtures keep their existing behavior. Further spawn immersion changes remain deferred.
+
 ## Future release planning
 
 The owner approved the revised [release families and milestone names](../../rydeme-partner/ROADMAP.md#release-families-and-naming--owner-approved-26-december-2026) on 26 December 2026. Follow current Trello lists for individual feature planning; the roadmap does not authorize implementation or change the current runtime requirements.
