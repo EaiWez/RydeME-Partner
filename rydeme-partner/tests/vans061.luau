@@ -26,6 +26,7 @@ local function restore(id)
     for k,v in actual do shared[k]=v end
     return shared
 end
+restore("locations/doors")
 restore("locations/nav")
 restore("locations/spot")
 restore("passengers/walk")
@@ -235,6 +236,80 @@ local atAirport={x=-2303.6,y=-781.2,z=1.9}
 local function checkRoute(from)
     return run(C.new(from,10,true,"Group",500,2000,800,"RydeVans"))
 end
+-- Independently check every admitted R1 record, including its gate and
+-- waiting point. Sample the real planner with synthetic road responses.
+local stops={5585,5609,5617,6185,2809,10177,10881,10889,10897}
+local places={}
+do
+    local labels={2399358804,10771277,3708159973,3399453374,4232603721,1891775694,1001873603,1136289922,1025596098}
+    local gates={0,0,0,52,119,65,19,45,10}
+    local function pair(a,b)
+        return places[a.slot] and places[b.slot] and a.tag+b.tag==3
+    end
+    for i,slot in stops do
+        local row,tag=C.resolve(slot)
+        local d=Pick.contextPlace(row,false,true)
+        check(d and Pick.contextPlace(row,true,true) and d.label==labels[i],"accessible R1 stop")
+        check(tag==(if i<=3 then 1 else 2) and (i>3 or d.z==1.9),"terminal level or hotel")
+        check(d.wait and distance(d,d.wait)>=2 and distance(d,d.wait)<=10 and math.abs(d.z-d.wait.z)<.5,"local wait")
+        check(d.gate_m==gates[i] and (if i<=3 then not d.gate else d.gate and distance(d,d.gate)<=d.gate_m+1),"road access")
+        places[slot]=d
+    end
+    math.randomseed(78061)
+    local count=0
+    for i,slot in stops do
+        local seen={}
+        for trial=1,96 do
+            local p=checkRoute(places[slot])
+            check(not p.reason and p.pick.length==0 and p.pick.result.slot==slot and p.dest.length>=500
+                and p.dest.length<=7000 and p.context.accommodation=="Hotel" and not p.chain,"checked single transfer")
+            local a,b=p.pick.result,p.dest.result
+            check(pair(a,b),"allowlisted opposite tags")
+            local expected=distance(a.gate or a,b.gate or b)*1.2+a.gate_m+b.gate_m
+            check(math.abs(p.dest.length-expected)<.1,"planner uses both gate legs")
+            if not seen[b.slot] then count+=1 seen[b.slot]=true end
+        end
+        for j,to in stops do
+            check((seen[to]==true)==((i<=3)~=(j<=3)),"every legal direction only")
+        end
+    end
+    local nearby={}
+    for i=1,64 do
+        local p=checkRoute(point)
+        check(not p.reason and p.pick.length>0 and pair(p.pick.result,p.dest.result),"checked approach")
+        nearby[p.pick.result.slot]=true
+    end
+    check(nearby[5585] and nearby[5609] and nearby[5617] and nearby[6185],"varied pickups within band")
+    check(C.new(point,10,true,"Solo",500,2000,800,"RydeVans").reason,"no solo")
+    check(checkRoute({x=20000,y=20000,z=0}).reason,"no unbounded approach")
+    for _,bad in {"long","gap","empty"} do
+        fault=bad
+        check(checkRoute(atAirport).reason,"reject "..bad.." routes")
+    end
+    fault=nil
+    local host=vise.native.call
+    vise.native.call=function(name,sig,id,...)
+        -- The Central curb has no working route to any hotel. Other
+        -- airport bays are still reachable and can dispatch normally.
+        if name=="PATH::SIMULATED_ROUTE_GET_ETA" and math.abs(roads[id].x-atAirport.x)<.1
+            and (roads[id].u>-2000 or roads[id].u<-3000) then return 9500 end
+        return host(name,sig,id,...)
+    end
+    local retry=checkRoute(atAirport)
+    check(not retry.reason and retry.skipped[5585] and retry.pick.result.slot~=5585 and retry.pick.length>0
+        and retry.dest.length>=500,"new checked pickup when onward routes fail")
+    vise.native.call=host
+    print("RydeVans checked directions",count)
+end
+-- Keep the original two-stop fault cases deterministic by making all
+-- other locations unavailable in the decoder, as on a restricted network.
+local decode=Pick.contextPlace
+local pinnedPickup
+local function originalPair(row,drop,...)
+    if pinnedPickup and not drop and row[10]~=pinnedPickup then return end
+    if row[10]==2399358804 or row[10]==3399453374 then return decode(row,drop,...) end
+end
+Pick.contextPlace=originalPair
 -- Session 72. Keep the actual dispatcher, candidate decoder and route judge.
 -- Only the simulated road length and empty planner responses are injected.
 do
@@ -256,6 +331,7 @@ do
         end
         return host(name,sig,id,...)
     end
+    pinnedPickup=3399453374
     for _,length in {1100,1200} do
         approachLength=length
         local trip=checkRoute(nearHotel)
@@ -272,6 +348,7 @@ do
     check(checkRoute(nearHotel).reason,"approach still bounded")
     approachLength=nil
     for _,from in {nearAirport,atHotel} do
+        pinnedPickup=if from==nearAirport then 2399358804 else 3399453374
         fault="empty"
         for i=1,3 do
             local trip=checkRoute(from)
@@ -302,6 +379,7 @@ do
     restorePlanner()
     vise.native.call=host
 end
+pinnedPickup=2399358804
 fault="gap"
 check(checkRoute(atAirport).reason,"at the curb still requires a checked passenger route")
 fault=nil
@@ -385,9 +463,10 @@ local previousStop
 for leg,n in {4,5,4,5} do
     if leg==2 then roadHits=1 elseif leg==3 then crowd,leadBlock=2,true elseif leg==4 then invalidate=true end
     local j=accept(n)
+    pinnedPickup=nil
     local acceptedAt=U.clock
     if leg==2 then expand,ringSeen=j,0 end
-    check(j.pickup.slot==(if n==4 then 5585 else 6185),"nearest checked endpoint")
+    check(j.pickup.slot==(if n==4 then 5585 else 6185),"controlled pickup")
     if previousStop then
         check(j.pickup.slot==previousStop and distance(point,j.pickup)<0.01,"automatic return from the same stop")
     end
@@ -442,7 +521,8 @@ for leg,n in {4,5,4,5} do
     check(not expand and not invalidate and crowd==0 and roadHits==0,"placement recovery exercised")
     check(#requests==n and Group.together(j) and #Group.roster(j)==n,"full manifest")
     for _,ped in roster do check(entered[ped]==seatOf[ped] and cleanup.matches(ped,cab,j.ticket),"owned seat") end
-    check(j.dest.slot==(if n==4 then 6185 else 5585) and target==j.dest,"normal destination GPS")
+    check(places[j.dest.slot] and j.dest.tag+j.pickup.tag==3 and target==j.dest,"normal destination GPS")
+    check(j.dest.slot==(if n==4 then 6185 else 5585),"reverse still available as sole route")
     travel(j.pickup,j.dest)
     waitFor(function() return not Ride.trip() end,"normal drop-off")
     for _,ped in roster do check(exits[ped]==1,"normal exit "..ped) end
@@ -669,8 +749,83 @@ do
     replay(true)
     replay(false,true)
 end
+-- Run consecutive randomized transfers from the previous drop-off.
+-- One cancellation switches the alternating load for the return direction.
+Pick.contextPlace=decode
+math.randomseed(61078)
+local function locationJourneys()
+    -- Exercise the actual GPS controller with slot 1 already in use.
+    -- Check that routing targets the curb, including the level, not its gate.
+    loaded.game_ui.map={style=noop}
+    local marks=restore("locations/marks")
+    local host,show=vise.native.call,marks.target
+    local gps
+    marks.target=function(style,where,...)
+        target=where
+        show(style,where,...)
+    end
+    vise.native.call=function(name,sig,id,...)
+        if name=="PATH::_HAS_ROUTE_IN_GPS_SLOT" then return id==1 or gps~=nil end
+        if name=="VISE::_START_GPS_ROUTE" then
+            local _,_,x,y,z=...
+            verify(id==2 and not gps,"free job GPS slot")
+            gps={x=x,y=y,z=z}
+            return 1
+        end
+        if name=="PATH::_STOP_ROUTE_IN_GPS_SLOT" then
+            verify(id==2,"preserve occupied GPS slot")
+            gps=nil
+            return
+        end
+        return host(name,sig,id,...)
+    end
+    local function routed(stop)
+        return gps and distance(gps,stop)<.01 and gps.z==stop.z
+    end
+    local visited,rides={},0
+    local lastOrigin,lastDest
+    for pass=1,2 do
+        local seen,total={},0
+        for trip=1,80 do
+            local n=V.size()
+            local j=accept(n)
+            local slot=j.pickup.slot
+            check(routed(j.pickup) and places[slot] and (not lastDest or lastDest==slot),"same-level pickup")
+            point=j.pickup
+            waitFor(function() return j.phase=="ride" or not Ride.trip() end,"boarding at "..slot)
+            check(j.phase=="ride" and routed(j.dest) and target==j.dest and places[j.dest.slot] and j.pickup.tag+j.dest.tag==3,
+                "destination GPS at "..slot)
+            check(j.dest.slot~=lastOrigin,"avoid immediate reversal when alternatives exist")
+            check(#requests==n and Group.together(j) and distance(j.spot,j.pickup)<=10,"local placement at "..slot)
+            for _,ped in roster do check(entered[ped]==seatOf[ped],"confirmed boarding at "..slot) end
+            travel(j.pickup,j.dest)
+            waitFor(function() return not Ride.trip() end,"arrival from "..slot)
+            check(j.record.closed and j.record.row.status=="Completed" and j.record.row.riders==n,"settlement from "..slot)
+            for _,ped in roster do check(exits[ped]==1,"exit from "..slot) end
+            cleaned()
+            check(not gps,"release GPS after exit")
+            lastOrigin,lastDest=slot,j.dest.slot
+            rides+=1
+            visited[slot*10+n]=true
+            if not seen[slot] then seen[slot]=true total+=1 end
+            if total==#stops then break end
+        end
+        check(total==#stops,"all active stops")
+        if pass==1 then
+            local change=accept(V.size())
+            check(Ride.driverCancel(change),"cancel between location passes")
+            cleaned()
+            check(not gps,"release GPS after exit")
+            lastOrigin=nil
+        end
+    end
+    for _,slot in stops do check(visited[slot*10+4] and visited[slot*10+5],"both party sizes at "..slot) end
+    vise.native.call=host
+    print("RydeVans full location journeys",rides)
+end
+locationJourneys()
 check(not loaded["rydeme/vans/trial"] and not loaded["rydeme/vans/actors"],"no trial backend")
 P.select(1)
-check(checkRoute(atAirport).reason,"fixed route unavailable outside Developer")
+check(checkRoute(atAirport).reason,"van routes unavailable outside Developer")
 check(not V.enabled() and Group.capacity(cab)==3,"profile switch restores ordinary capacity")
 print("RydeVans shared workflow",checks)

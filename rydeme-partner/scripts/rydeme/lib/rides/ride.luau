@@ -118,7 +118,7 @@ type Plan = { bookingRevision:number?, bookingTier:number?, airport:string?, rat
     floor: number?, done: boolean }
 -- After a decline the next offer waits (offer_at): hammering Decline must not spin through the town.
 -- `parting`: when the last ride ended at its stop, until the goodbye there is over.
-type Shift = { vans:boolean?, returnSlot:number?, offerEpoch:number?, offerGeneration:number?, premiumOnly:boolean?, eligibilityAt:number?, cab: string, streak: number, next_at: number?, choosing: Plan?, offered: Plan?, alt: Plan?, ready: Plan?,
+type Shift = { vans:boolean?, offerEpoch:number?, offerGeneration:number?, premiumOnly:boolean?, eligibilityAt:number?, cab: string, streak: number, next_at: number?, choosing: Plan?, offered: Plan?, alt: Plan?, ready: Plan?,
     offer_at: number?, searching: number?, stop: Place?, away: boolean?, parting: number? }
 local DECLINE_PAUSE = 3 -- minimum
 local shift: Shift? = nil
@@ -377,7 +377,7 @@ local function plan_ride(from: Point)
         wish=band.lo+math.random()*(limit-band.lo)
     end
     local p = Context.new(from,if ok and type(hour)=="number" then hour else 12,
-        passengerSource(airport),kind,band.lo,band.hi,wish,airport,sh and sh.lastPurpose,sh and sh.lastPickup,sh and sh.lastDrop,sh and sh.returnSlot)
+        passengerSource(airport),kind,band.lo,band.hi,wish,airport,sh and sh.lastPurpose,sh and sh.lastPickup,sh and sh.lastDrop)
     p.quote=quote
     p.bookingRevision,p.bookingTier=BookingPref.bookingRevision,BookingCareer.benefits(Stats.now).index
     if not p.airport then
@@ -1912,7 +1912,6 @@ local function step(j: Job, dt: number)
         if remaining==0 or j.timer > LEAVE_LIMIT then
             local sh = shift
             if sh ~= nil then
-                if sh.vans and j.dest and j.record.row.status=="Completed" then sh.returnSlot=j.dest.slot end
                 sh.streak += 1
                 log("rides in a row: " .. sh.streak)
                 Stats.streak(sh.streak)

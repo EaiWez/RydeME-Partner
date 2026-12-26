@@ -137,35 +137,51 @@ function M.limits(from,ratingRange)
     return 3000,1500
 end
 
-function M.new(from,hour,donor,kind,lo,hi,wish,airport,last,previousPickup,previousDrop,returnSlot)
+-- Developer survey only. Explicit R1 slots keep upper/alternate bays and
+-- residential links out. Akio's 516 m gate approach needs a separate survey.
+local terminals = {lower.Central,lower.North,lower.South}
+local hotels = {6185,2809,10177,10881,10889,10897}
+local vanStops = table.clone(terminals)
+for _,slot in hotels do table.insert(vanStops,slot) end
+
+local function atCurb(from,d)
+    return Pick.distance(from,d)<require("rydeme/core/config").arriveRange and math.abs(from.z-d.z)<2
+end
+
+local function vanStop(slot,tag,d)
+    if d.pickup_only or not d.wait or Pick.distance(d.wait,d)>10 or math.abs(d.wait.z-d.z)>=2 then return false end
+    if table.find(terminals,slot) then return tag==1 and d.z==1.9 and not d.gate end
+    return tag==2 and table.find(hotels,slot) and pools.stays[slot]=="Hotel" and d.gate and d.gate_m>0
+end
+
+function M.new(from,hour,donor,kind,lo,hi,wish,airport,last,previousPickup,previousDrop)
     if airport and airport~="Off" then
-        local shuttle=airport=="RydeVans"
-        local terminal=if shuttle then lower.Central else lower[string.match(airport,"%S+$")]
-        local inbound=string.sub(airport,1,2)=="To"
-        local other=if shuttle then 6185 else 8841
-        if shuttle then
-            local function gap(slot)
-                local row=M.resolve(slot)
-                return if row then (row[2]/10-from.x)^2+(row[3]/10-from.y)^2 else math.huge
-            end
-            inbound=if returnSlot==other or returnSlot==terminal then returnSlot==other
-                else gap(other)<gap(terminal)
-        end
-        local source=if inbound then other else terminal
-        local target=if inbound then terminal else other
-        local land=if shuttle then "hospitality" else "residential"
-        local p={id=1,purpose=rules[1][1],origin=if inbound then land else "airport_transfer",
-            target=if inbound then "airport_transfer" else land,airport=airport,
+        local p={id=1,purpose=rules[1][1],airport=airport,
             returning=false,donor=donor,kind=kind,lo=lo,hi=hi,wish=wish,
-            seconds=0,ticks=0,tried=0,probes=0,routes=0,done=false,testTarget=target}
-        if (shuttle and (kind~="Group" or not require("rydeme/vans/control").enabled())) or not terminal or not require("rydeme/career/profiles").dev() or kind=="Shared" then
+            seconds=0,ticks=0,tried=0,probes=0,routes=0,done=false}
+        if airport=="RydeVans" then
+            if kind~="Group" or not require("rydeme/vans/control").enabled() then
+                M.cancel(p,"invalid RydeVans session")
+                return p
+            end
+            p.previousPickup,p.previousDrop=previousPickup,previousDrop
+            -- A cab parked near its own gate needs a real approach probe
+            -- unless it is already within the same-level arrival radius.
+            local start=if from.gate then {x=from.x,y=from.y,z=from.z} else from
+            p.cab,p.skipped=start,{}
+            begin(p,"pick",start,vanStops)
+            return p
+        end
+        local terminal=lower[string.match(airport,"%S+$")]
+        local inbound=string.sub(airport,1,2)=="To"
+        p.origin=if inbound then "residential" else "airport_transfer"
+        p.target=if inbound then "airport_transfer" else "residential"
+        p.testTarget=if inbound then terminal else 8841
+        if not terminal or not require("rydeme/career/profiles").dev() or kind=="Shared" then
             M.cancel(p,"invalid airport fixture")
             p.help="Airport test / Choose Solo or Group"
         else
-            -- Returning to the same stop can make both road endpoints its
-            -- gate. Probe from the actual cab instead, with normal road checks.
-            local start=if shuttle and from.gate then {x=from.x,y=from.y,z=from.z} else from
-            begin(p,"pick",start,{source})
+            begin(p,"pick",from,{if inbound then 8841 else terminal})
         end
         return p
     end
@@ -202,6 +218,14 @@ function M.cancel(p,why)
 end
 
 local function miss(p,why)
+    -- A reachable curb may have no checked onward route. Move on without
+    -- resetting the shared search deadline or probe budget.
+    if p.airport=="RydeVans" and p.leg=="dest" and p.probes<36 then
+        p.skipped[p.pick.result.slot]=true
+        p.pick,p.dest,p.floor,p.limit=nil,nil,nil,nil
+        begin(p,"pick",p.cab,vanStops)
+        return
+    end
     if not p.airport and not p.forced then
         table.insert(p.misses,p.purpose.." "..why)
         -- Do not probe the same rejected pickup/destination combination twice.
@@ -230,16 +254,18 @@ local function viaLimit(p)
 end
 
 local function add(p,slot)
+    if p.leg=="pick" and p.skipped and p.skipped[slot] then return end
     local row,tag = M.resolve(slot)
     if not row then M.cancel(p,"index mismatch") return end
-    if p.airport and (if slot==8841 then tag~=6 elseif slot==6185 then tag~=2 else tag~=1) then
+    local vans=p.airport=="RydeVans"
+    if p.airport and not vans and (if slot==8841 then tag~=6 else tag~=1) then
         M.cancel(p,"airport index mismatch")
         return
     end
     local drop = p.leg=="dest" or p.leg=="extension"
     -- Cull distant stops before allocating yards or checking recent visits.
     local dx,dy = row[2]/10-p.from.x,row[3]/10-p.from.y
-    if p.airport and not drop then p.gap=math.sqrt(dx*dx+dy*dy) end
+    if p.airport and not drop then p.gap=math.min(p.gap or math.huge,math.sqrt(dx*dx+dy*dy)) end
     local r = if drop then p.limit elseif p.leg~="pick" then math.min(G.maxRoute,viaLimit(p)) else (p.maxPickup or 5000)
     if dx*dx+dy*dy>r*r then return end
     if not p.airport then
@@ -253,7 +279,7 @@ local function add(p,slot)
         d=Pick.contextPlace(row,drop,true)
         heat=0.05
     end
-    if not d then return end
+    if not d or (vans and not vanStop(slot,tag,d)) then return end
     if not drop and d.home and not p.donor then p.blocked+=1 return end
     d.slot,d.tag = slot,tag
     local dist = Pick.distance(p.from,d)
@@ -272,18 +298,30 @@ local function add(p,slot)
         if dist>p.limit or same(d,p.pick.result,400) or same(d,p.via and p.via.result,400)
             or same(d,p.via3 and p.via3.result,400) then return end
     else
-        -- Only the fixed simulation may request a nearby approach.
+        -- Only Developer airport tests may request a nearby approach.
         round = if p.airport and dist<200 then 1 else Pick.contextRound(dist)
         if not round or (p.leg~="pick" and (dist>G.maxRoute or same(d,p.pick.result,G.minGap)
             or same(d,p.via and p.via.result,G.minGap))) then return end
     end
     local list = p.lists[round]
-    -- Prefer the requested ride length. A little jitter avoids always selecting the same stop.
-    local delta = if drop then math.abs(1.25*dist-p.wish) else 0
-    d.rank = (delta + 50 + math.random()*350)/heat
+    if vans then
+        -- Random order within each approach band and across all opposite
+        -- stops. Retain the last pair (either direction) only as a fallback.
+        d.rank=math.random()
+        if not drop and atCurb(p.from,d) then
+            d.rank=-1
+        elseif drop and ((p.pick.result.slot==p.previousDrop and slot==p.previousPickup)
+            or (p.pick.result.slot==p.previousPickup and slot==p.previousDrop)) then
+            d.rank+=1
+        end
+    else
+        -- Prefer the requested length with a little jitter.
+        local delta = if drop then math.abs(1.25*dist-p.wish) else 0
+        d.rank = (delta + 50 + math.random()*350)/heat
+    end
     local i = #list+1
     while i>1 and list[i-1].rank>d.rank do i-=1 end
-    local max = if drop then 12 else 4
+    local max = if drop or vans then 12 else 4
     if i<=max then
         table.insert(list,i,d)
         if #list>max then table.remove(list) end
@@ -387,8 +425,7 @@ function M.tick(p,dt)
         -- No approach leg is needed inside the arrival radius on this level.
         -- The passenger journey still requires a checked road route.
         local here=leg=="pick" and p.airport=="RydeVans" and p.lists[1][1]
-        if here and Pick.distance(p.from,here)<require("rydeme/core/config").arriveRange
-            and math.abs(p.from.z-here.z)<2 then
+        if here and atCurb(p.from,here) then
             p.pick={done=true,result=here,length=Pick.distance(p.from,here),attempts=0}
             return
         end
@@ -397,7 +434,7 @@ function M.tick(p,dt)
         p[leg] = Pick.contextChoice(p.from,p.lists,mode,p.wish,p.floor,p.limit,approach,p.airport=="RydeVans")
         p[leg].probed={}
         p[leg].budget=math.min(36-p.probes,if p.airport or p.forced or p.id==9 then 12 elseif p.kind=="Shared" then 3 else 4)
-        p[leg].singleTest=p.airport~=nil
+        p[leg].singleTest=p.airport~=nil and p.count==1
         return
     end
     local before=c.attempts
@@ -428,7 +465,14 @@ function M.tick(p,dt)
             if p.limit<p.floor then miss(p,"no room for drops") return end
         end
         p.wish = math.clamp(p.wish-via,p.floor,p.limit)
-        begin(p,"dest",c.result,if p.testTarget then {p.testTarget} else pools[p.target])
+        if p.airport=="RydeVans" then
+            local outbound=c.result.tag==1
+            p.origin=if outbound then "airport_transfer" else "hospitality"
+            p.target=if outbound then "hospitality" else "airport_transfer"
+            begin(p,"dest",c.result,if outbound then hotels else terminals)
+        else
+            begin(p,"dest",c.result,if p.testTarget then {p.testTarget} else pools[p.target])
+        end
     end
 end
 
