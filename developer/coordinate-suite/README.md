@@ -19,12 +19,12 @@ Keep one name, category, stop and optional entrance for the area. Each waiting p
 
 ## Saved locations
 
-Left/Right selects one survey at a time. The page shows its ID, status and boarding result. Nearby points appear when markers are enabled.
+F2 → Saved locations opens a dropdown with numbered records. Up/Down highlights a site. Enter/A selects it. Press Right to highlight Remove, then Enter/A to review the name and survey ID. The confirmation starts on Cancel. Select Confirm removal to delete only that record. Backspace/B cancels. From the detail page, open Location to browse again or use Left/Right to cycle. The page shows the selected ID, status and boarding result. Nearby points appear when markers are enabled.
 
 - **Test as new survey** copies points to a fresh draft. Saving the test creates another ID and keeps the original evidence.
 - **Use stop for teleport** selects a target. Teleport needs a separate action.
 - **Edit location** opens a draft for the same ID. Choose Finish survey and confirm Update twice to replace that record. Discard draft leaves the original intact.
-- **Disable location** keeps the record but excludes it from testing, travel and review until re-enabled. **Remove location** requires two selections within four seconds and deletes only that staging record. **Undo removal** restores the most recently removed saved record until the script reloads or another record is removed.
+- **Disable location** keeps the record but excludes it from testing, travel and review until re-enabled. **Remove location** on the F2 detail page opens the same confirmation. The VISE extension requires two selections within four seconds. **Undo removal** restores the most recently removed saved record until the script reloads or another record is removed.
 
 For handoff, ask the Vehicle & Location Testing chat to review the saved survey IDs. Include observations about access, decks or obstacles. Agents with workspace access can read the JSON directly. Review only enabled `survey_NNNN` records and ignore `lastSurveyId`, which prevents ID reuse. Check the recorded test category against the proposed classification. Main Development integrates approved sites separately with owner approval for deployment.
 

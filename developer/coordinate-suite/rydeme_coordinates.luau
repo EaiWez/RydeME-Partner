@@ -6,7 +6,7 @@ local U=require("rydeme/core/util")
 local Travel=require("coordinate_travel")
 local bridge=Bridge.new()
 local title="RydeME Coordinate Suite"
-local page=bridge:add_menu("rydeme_coordinates",title,"F2 opens the survey. Add waiting points on foot. Choose Random or a point per group.")
+local page=bridge:add_menu("rydeme_coordinates",title,"F2 opens the survey. Saved locations opens a dropdown. Press Right for Remove.")
 local menu={cursor=1,blur=false}
 local categories={"Other","Airport","Hotel","Nightlife","Business","Shopping","Residential","Transport","Leisure"}
 local purposes={"Standard","Airport transfer","Hospitality","Nightlife","Business","Shopping","Residential commute","Transport connection","Leisure"}
@@ -252,14 +252,18 @@ local function reloadList()
     listSaved()
     selectRecord(0)
 end
-local function manage(id)
+local function manage(id,request)
     local key,r=records[recordIndex],selected
+    if id=="remove" and request then
+        key,r=request.key,request.record
+        confirmation,confirmUntil=nil,nil
+    end
     if not key or not r then status="No saved location" return end
     if not matches(readSaved(key),r) then reloadList() status="List changed / select again" return end
     if id=="remove" or id=="availability" then
         if key==editKey then status="Finish the current edit first" return end
         if id=="remove" then
-            if not confirmed(id) then return end
+            if not request and not confirmed(id) then return end
             -- Do not recycle IDs already referenced by other development chats.
             local n=tonumber(key:sub(8))
             if n>(tonumber(vise.storage.get("lastSurveyId")) or 0) and not vise.storage.set("lastSurveyId",n) then
@@ -449,7 +453,7 @@ local function act(id,on,delta)
         waitChoice=(waitChoice+d)%(#survey.waitingPoints+1)
         status=if waitChoice==0 then "Random point per group" else "Use "..survey.waitingPoints[waitChoice].id
     elseif id=="record" then selectRecord(d) status="Location selected"
-    elseif id=="edit" or id=="remove" or id=="availability" or id=="retest" or id=="visit" then manage(id)
+    elseif id=="edit" or id=="remove" or id=="availability" or id=="retest" or id=="visit" then manage(id,on)
     elseif id=="category" then
         category=(category-1+d)%#categories+1
         status="Category updated"
@@ -514,12 +518,12 @@ row("board","Board passengers","Start boarding as passengers appear.",nil,"03")
 row("clear","Clear riders","Keep points and results. Wait for riders to exit.",nil,"03")
 row("save","Save and start new","Write to staging, then clear the draft.",nil,"04")
 row("reset","Discard draft","Select twice. No saved record is deleted.",nil,"04")
-row("record","Location","Enter opens the list. Left or right cycles.","choice","Saved")
+row("record","Location","Open the list. Press Right to remove a site.","choice","Saved")
 row("retest","Test as new survey","Copy points. Saving creates a new record.",nil,"Saved")
 row("visit","Use stop for teleport","Select the stop. Teleport still requires Enter.",nil,"Saved")
 row("edit","Edit location","Load a draft. Save updates this record.",nil,"Saved")
 row("availability","Disable location","Keep the record. Exclude from use and review.",nil,"Saved")
-row("remove","Remove location","Select twice to delete this staging record.",nil,"Saved")
+row("remove","Remove location","Confirm the name before removing this location.",nil,"Saved")
 row("restore","Undo removal","Restore the last saved location removed this session.",nil,"Saved")
 row("destination","To","Enter opens the list. Left or right cycles.","choice","Travel")
 row("custom","Enter XYZ and heading","Type X,Y,ground Z,heading with commas.",nil,"Travel")
@@ -654,16 +658,37 @@ local function openList(id)
     popup={id=id,options=options,index=index,initial=index}
 end
 
+local function askRemoval(index,parent)
+    local key=records[index]
+    if key and key==editKey then
+        popup=nil
+        status="Finish the current edit first"
+        return
+    end
+    local r=readSaved(key)
+    if not r then popup=nil status="No saved location" return end
+    popup={id="remove",index=1,key=key,record=r,parent=parent,options={"Cancel","Confirm removal"}}
+end
+
 local function listInput()
     local p=popup
     if pressed("back") or vise.input.just_pressed("ESCAPE") then popup=p.parent return end
+    if p.id=="record" and (pressed("left") or pressed("right")) then
+        p.remove=pressed("right")
+        return
+    end
     local d=if pressed("up") or pressed("left") then -1 elseif pressed("down") or pressed("right") then 1 else 0
     if d~=0 then
         p.index=(p.index-1+d)%#p.options+1
+        p.remove=false
     elseif pressed("accept") then
         popup=nil
         local action=p.options[p.index]
-        if p.id=="wait" then
+        if p.id=="remove" then
+            if p.index==1 then popup=p.parent else dispatch("remove",p) end
+        elseif p.id=="record" and p.remove then
+            askRemoval(p.index,p)
+        elseif p.id=="wait" then
             if p.parent then
                 dispatch(if p.index==1 then "wait" else "deleteWait",p.parent.index-1)
             elseif p.index==1 then dispatch("wait")
@@ -706,7 +731,16 @@ function menu:update()
     if not pressed("accept") and (not dir or (r.kind~="choice" and r.kind~="toggle")) then return true end
     if r.kind=="link" then
         if not enabled then status="Enable survey first"
-        else go(r.id) end
+        else
+            go(r.id)
+            if r.id=="saved" and #records>0 and not Travel.active() and not survey.tests.active then
+                openList("record")
+            end
+        end
+    elseif r.id=="remove" then
+        if survey.tests.active then status="Clear passengers first"
+        elseif Travel.active() then status="Cancel teleport first"
+        else askRemoval(recordIndex) end
     elseif not dir and (r.kind=="choice" or survey[r.id] and (r.id=="stop" or r.id=="wait" or r.id=="entrance") or history[r.id]) then
         if not enabled then status="Enable survey first"
         elseif Travel.active() then travelStatus="Cancel teleport first"
@@ -806,8 +840,8 @@ end
 function menu:draw()
     local ids=pages[section]
     local x,y,w=32,38,444
-    local function line(text,top,size,color,bold,right,width)
-        writeText(text,if right then x+w-16 else x+16,y+top,
+    local function line(text,top,size,color,bold,right,width,inset)
+        writeText(text,if right then x+w-16-(inset or 0) else x+16,y+top,
             {size=size,color=color,bold=bold,align=if right then "right" else "left",max_width=width or w-32,capline=true})
     end
     draw.rect(x,y,w,50,{16,48,93,0.98})
@@ -817,21 +851,44 @@ function menu:draw()
     y+=50
     if popup then
         local p=popup
+        local danger={255,130,130,1}
+        if p.id=="remove" then
+            draw.rect(x,y,w,95,ink)
+            line("Remove saved location?",12,20,danger,true)
+            line(p.record.name,43,20,white,true)
+            line(p.key,70,16,muted,false)
+            y+=95
+        end
         local first=math.clamp(p.index-2,1,math.max(1,#p.options-4))
-        draw.rect(x,y,w,38,ink)
-        line(rows[p.id].text,12,20,blue,true)
-        line(p.index.."  /  "..#p.options,13,17,muted,true,true)
-        y+=38
+        if p.id~="remove" then
+            draw.rect(x,y,w,38,ink)
+            line(if p.id=="record" then "SAVED LOCATIONS" else rows[p.id].text,12,20,blue,true)
+            line(p.index.."  /  "..#p.options,13,17,muted,true,true)
+            y+=38
+        end
         for i=first,math.min(first+4,#p.options) do
             local active=p.index==i
             draw.rect(x,y,w,37,if active then white else {18,28,43,0.98})
             draw.rect(x,y,4,37,if active then blue else ink)
-            line(p.options[i],11,20,if active then ink else white,active)
+            if p.id=="record" then
+                local deleting=active and p.remove
+                line(p.options[i],11,19,if active then ink else white,active,false,w-130)
+                draw.rect(x+w-103,y+4,94,29,if deleting then {164,34,49,1} else ink)
+                line("Remove",12,17,if deleting then white else danger,deleting,true,88)
+            else
+                line(p.options[i],11,20,if active then ink else white,active)
+            end
             y+=37
         end
         draw.rect(x,y,w,39,ink)
-        line(if UI.input.device()=="pad" then "D-pad   Navigate       A   Apply       B   Cancel"
-            else "Arrows   Navigate       Enter   Apply       Backspace   Cancel",13,16,muted,false)
+        local pad=UI.input.device()=="pad"
+        local hint=if pad then "D-pad  Navigate     A  Apply     B  Cancel" else "Arrows  Navigate     Enter  Apply     Backspace  Cancel"
+        if p.id=="record" then
+            hint=if p.remove then (if pad then "Left  Select     A  Review removal     B  Back" else "Left  Select     Enter  Review removal     Esc  Back")
+                elseif pad then "Up / Down  Browse    A  Select    Right  Remove"
+                else "Up / Down  Browse    Enter  Select    Right  Remove"
+        end
+        line(hint,13,16,muted,false)
         return
     end
     draw.rect(x,y,w,37,ink)
@@ -848,6 +905,8 @@ function menu:draw()
         local value=r.value
         local tint=if active then ink else muted
         if r.kind=="link" then value=(if value then value.."   " else "")..">"
+        elseif r.id=="record" then
+            for i=0,4 do draw.rect(x+w-27+i,y+16+i,11-i*2,2,if active then ink else blue) end
         elseif r.kind=="choice" then value="<  "..value.."  >"
         elseif r.kind=="toggle" then
             value=if r.on then "ON" else "OFF"
@@ -855,7 +914,8 @@ function menu:draw()
         elseif value=="Set  >" and not active then tint=green end
         local width=math.min(w-48,measure(r.text,21,active)+12)
         line(r.text,12,21,fg,active,false,width)
-        if value then line(value,13,19,tint,active,true,w-width-32) end
+        local inset=if r.id=="record" then 24 else 0
+        if value then line(value,13,19,tint,active,true,w-width-32-inset,inset) end
         y+=39
     end
     draw.rect(x,y,w,2,blue)
@@ -873,7 +933,7 @@ function menu:draw()
         line(if section=="travel" then target.label else status,37,18,white,false)
         line(help,62,17,muted,false)
         local pad=UI.input.device()=="pad"
-        line(if pad then "Stick   Walk     D-pad   Menu     A   Select     B   Back" else "WASD  Walk    Arrows  Menu    Enter  Select    Backspace  Back",86,15,muted,false)
+        line(if pad then "Stick   Walk     D-pad   Menu     A   Select     B   Back" else "WASD  Walk    Arrows  Menu    Enter  OK    Backspace  Back",86,15,muted,false)
     end
 end
 
