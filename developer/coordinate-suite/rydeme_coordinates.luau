@@ -6,7 +6,7 @@ local U=require("rydeme/core/util")
 local Travel=require("coordinate_travel")
 local bridge=Bridge.new()
 local title="RydeME Coordinate Suite"
-local page=bridge:add_menu("rydeme_coordinates",title,"F2 opens the survey. Saved locations opens a dropdown. Press Right for Remove.")
+local page=bridge:add_menu("rydeme_coordinates",title,"F2 opens the suite. Enter or A opens dropdowns. In Database page, Left or Right jumps 10 pages.")
 local menu={cursor=1,blur=false}
 local categories={"Other","Airport","Hotel","Nightlife","Business","Shopping","Residential","Transport","Leisure"}
 local purposes={"Standard","Airport transfer","Hospitality","Nightlife","Business","Shopping","Residential commute","Transport connection","Leisure"}
@@ -629,7 +629,8 @@ end
 
 -- Only query Partner when opening a page, changing filters or retrying
 -- a warming index. Cache the result for menu drawing and navigation.
-local filters={"All","Airport","Hotel"}
+local routeFilters={"All","Airport","Hotel"}
+local filters={"All","Airport","Hotel","Hospitality","Inn","Motel","Resort","Nightlife","Business","Shopping","Residential","Transport","Leisure","Other"}
 function browser.load()
     browser.retry=nil
     local opts,entries={},{}
@@ -641,10 +642,7 @@ function browser.load()
     local function add(e)
         local r=e.record
         if not r or not r.name or not r.stop or browser.role and not suitable(e) then return end
-        local distance=if near then string.format("%.0fm  ",U.distance(near,r.stop)) else ""
-        local source=if e.key:match("^db_") then "DB " else "My "
         table.insert(entries,e)
-        table.insert(opts,distance..source..e.key:match("%d+$").."  "..r.name)
     end
     if browser.offset==0 then
         local saved={}
@@ -653,27 +651,71 @@ function browser.load()
             if e and Travel.valid(e.record.stop) and (not args.category or args.category==e.record.category)
                 and (e.record.name.." "..k):lower():find(browser.query:lower(),1,true) then table.insert(saved,e) end
         end
-        if near then table.sort(saved,function(a,b) return U.distance(near,a.record.stop)<U.distance(near,b.record.stop) end) end
         for _,e in saved do add(e) end
     end
     local ready=pageData and pageData.ready==true and type(pageData.items)=="table"
     browser.total=if ready then pageData.total else 0
+    browser.pages=math.max(1,math.ceil(browser.total/8))
     if ready then
+        -- The nine approved stops fit in two bounded bridge calls. Keep the
+        -- general catalogue paged, even when a filter returns very few rows.
+        if browser.role and browser.offset==0 and browser.pages==2 then
+            local more=db("locations",{query=args.query,near=near,category=args.category,eligible=true,offset=8})
+            if more and more.ready and more.total==browser.total then
+                for _,r in more.items do table.insert(pageData.items,r) end
+                browser.pages=1
+            end
+        end
         for _,r in pageData.items do
             if type(r.key)=="string" and r.key:match("^db_%d+$") then add({key=r.key,record=r}) end
         end
     elseif pageData and pageData.ready==false then
         browser.retry=vise.time.clock()+1
     end
+    if near then
+        table.sort(entries,function(a,b)
+            local x,y=U.distance(near,a.record.stop),U.distance(near,b.record.stop)
+            if x==y then return a.key<b.key end
+            return x<y
+        end)
+    end
+    for i,e in entries do
+        local r=e.record
+        local distance=if near then string.format("%.0fm  ",U.distance(near,r.stop)) else ""
+        local source=if e.key:match("^db_") then "DB " else "My "
+        opts[i]=distance..source..e.key:match("%d+$").."  "..r.name
+    end
     browser.options,browser.entries=opts,entries
-    browser.pages=math.max(1,math.ceil(browser.total/8))
+    browser.ready=ready
     status=if browser.retry then "Indexing locations..." elseif not ready then "DB unavailable / saved only"
         elseif #opts==0 then "No matches / change filters" else "My surveys + "..browser.total.." database stops"
     dirty=true
+    if browser.showAfterLoad and not browser.retry then browser.showResults() end
+end
+
+-- A route picker makes the selection directly. The general browser keeps
+-- inspection and its explicit actions, even for non-bookable database rows.
+function browser.showResults()
+    browser.showAfterLoad=false
+    local id=browser.role
+    if #browser.options==0 then
+        if browser.retry then browser.showAfterLoad=true end
+        return
+    end
+    local index=1
+    if id and booking[id] then
+        for i,e in browser.entries do
+            if e.key==booking[id].key then index=i break end
+        end
+    end
+    popup={id="results",index=index,options=browser.options,entries=browser.entries,
+        title=if id=="pickup" then "Choose pickup" elseif id=="drop" then "Choose destination"
+            elseif browser.progress then "UAT progress" else "Locations"}
 end
 function browser.open(role)
     browser.parent,browser.cursor=section,menu.cursor
     browser.progress=false
+    browser.showAfterLoad=role~=nil
     browser.role,browser.query,browser.near,browser.offset=role,"",nil,0
     local other=if role=="pickup" then booking.drop elseif role=="drop" then booking.pickup else nil
     browser.filter=if not other then 1 elseif other.record.category=="Hotel" then 2 else 3
@@ -731,12 +773,13 @@ for i=0,9 do table.insert(typeKeys,tostring(i)) end
 local function typeField()
     local e=editing
     local inp=vise.input
-    if inp.just_pressed("ESCAPE") then
+    if inp.just_pressed("ESCAPE") or (inp.pad_is_down and inp.pad_is_down("B")) then
         editing=nil
     elseif inp.just_pressed("RETURN") then
         if e.id=="search" then
             browser.query=Bridge.sanitize_text(e.text,36)
             browser.offset=0
+            browser.showAfterLoad=true
             browser.load()
         elseif e.id=="name" then
             survey.name=Bridge.sanitize_text(e.text,36)
@@ -950,8 +993,8 @@ localRow("toPickup","Teleport to pickup","Select the target, then confirm telepo
 localRow("results","Locations","Inspect a location or choose a route stop.")
 localRow("search","Search","Type a name. Ctrl+Back clears the search.")
 localRow("filter","Category","Filter saved and database locations.","choice")
-localRow("nearby","Nearby","Sort by distance from your current position.")
-localRow("dbPage","Database page","Browse 8 database stops per page.","choice")
+localRow("nearby","Nearby","Sort by distance from your current position.","choice")
+localRow("dbPage","Database page","Open the list and jump to any page.","choice")
 localRow("details","Result details","Boarding, unloading and seat timings.")
 localRow("repeatTrip","Repeat booking","Restore the route. Review before starting.")
 localRow("reverseTrip","Reverse booking","Swap stops. Reset pickup to Random.")
@@ -963,8 +1006,8 @@ rows.report={text="TEST RESULT"}
 rows.inspect={text="LOCATION"}
 rows.coverage={text="UAT PROGRESS"}
 local function updateBooking()
-    rows.pickup.value=if booking.pickup then booking.pickup.record.name else "Select  >"
-    rows.drop.value=if booking.drop then booking.drop.record.name else "Select  >"
+    rows.pickup.value=if booking.pickup then booking.pickup.record.name else "Select"
+    rows.drop.value=if booking.drop then booking.drop.record.name else "Select"
     rows.bookWait.value=booking.ids[booking.index]
     rows.bookCount.value=tostring(booking.count)
     rows.sendTest.value=if booking.active then "Active" elseif booking.count==1 then "1 rider" else booking.count.." riders"
@@ -972,11 +1015,11 @@ local function updateBooking()
     rows.setup.value=if booking.active then "Active" else "Shuttle  >"
     rows.bookLog.value=tostring(#logbook.recent)
     if section=="browse" then
-        rows.results.value=tostring(#browser.options).." shown  >"
+        rows.results.value=tostring(#browser.options).." shown"
         rows.search.value=if browser.query=="" then "Enter name" else browser.query
         rows.filter.value=filters[browser.filter]
         rows.nearby.value=if browser.near then "On" else "Off"
-        rows.dbPage.value=(browser.offset/8+1).." / "..browser.pages
+        rows.dbPage.value=if browser.ready then (browser.offset/8+1).." / "..browser.pages elseif browser.retry then "Loading" else "Unavailable"
     end
     if section=="result" then rows.details.value=booking.last.outcome end
 end
@@ -1080,7 +1123,23 @@ local function openList(id)
     local options,index={},1
     if id=="bookWait" then options,index=booking.labels,booking.index
     elseif id=="bookCount" then options,index=counts,booking.count
-    elseif id=="filter" then options,index=filters,browser.filter
+    elseif id=="filter" then options,index=if browser.role then routeFilters else filters,browser.filter
+    elseif id=="dbPage" then
+        if not browser.ready or browser.total==0 then status="No database matches" return end
+        index=browser.offset/8+1
+        for i=1,browser.pages do
+            local last=if browser.pages==1 then browser.total else math.min(i*8,browser.total)
+            options[i]=string.format("Page %d     /     Stops %d - %d",i,(i-1)*8+1,last)
+        end
+    elseif id=="nearby" then
+        options,index={"Off   /   Default order","On   /   Nearest first"},if browser.near then 2 else 1
+    elseif id=="search" then
+        options={"Type a name or ID"}
+        if browser.query~="" then table.insert(options,"Clear search") end
+        table.insert(options,"Show current results")
+    elseif rows[id].kind=="toggle" then
+        options=if rows[id].on then {"Off","On   /   Current"} else {"On","Off   /   Current"}
+        index=1
     elseif id=="anchor" or id=="wait" then
         local choose=id=="anchor"
         table.insert(options,if choose then "Random per group" else "Add here")
@@ -1237,36 +1296,52 @@ local function selectSite(p,action)
         local pick=action=="Select as pickup"
         local other=if pick then booking.drop else booking.pickup
         if other and other.record.category==e.record.category then other=nil end
-        if pick then configure(e,other,booking.count)
+        if pick then
+            local keep=sameSite(e,booking.pickup)
+            configure(e,other,booking.count,if keep then booking.ids[booking.index] else "Random")
         else configure(other,e,booking.count,booking.ids[booking.index]) end
         booking.open()
         if section=="booking" then menu.cursor=if not booking.pickup then 1 elseif not booking.drop then 2 else 3 end
     else popup=p.parent end
 end
 
-local function browseInput(id,dir)
-    if id=="results" then
-        if #browser.options==0 then browser.load() end
-        if #browser.options>0 then
-            popup={id=id,index=1,options=browser.options,entries=browser.entries}
-        end
-        return
-    elseif id=="search" then editing={id="search",text=browser.query} return
+local function applyBrowserChoice(id,index)
+    if id=="search" then
+        if index==1 then editing={id="search",text=browser.query} return end
+        if browser.query=="" or index==3 then browser.showResults() return end
+        browser.query=""
     elseif id=="nearby" then
-        if browser.near then browser.near=nil else
-            browser.near=sample()
-            if not browser.near then status="Position unavailable" return end
-        end
-    elseif id=="filter" then
-        if not dir then openList(id) return end
-        browser.filter=(browser.filter-1+dir)%#filters+1
+        if index==2 then
+            local near=sample()
+            if not near then status="Position unavailable" return end
+            browser.near=near
+        else browser.near=nil end
+    elseif id=="filter" then browser.filter=index
     elseif id=="dbPage" then
-        browser.offset=(browser.offset/8+(dir or 1))%browser.pages*8
+        browser.offset=(index-1)*8
+        browser.showAfterLoad=true
         browser.load()
         return
     end
     browser.offset=0
     browser.load()
+end
+
+local function browseInput(id,dir)
+    browser.showAfterLoad=false
+    if id=="results" then
+        if #browser.options==0 then browser.load() end
+        browser.showResults()
+    elseif not dir then openList(id)
+    elseif id=="dbPage" then
+        if not browser.ready or browser.pages<=1 then return end
+        browser.offset=(browser.offset/8+dir)%browser.pages*8
+        browser.load()
+    elseif id=="nearby" then applyBrowserChoice(id,if dir==1 then 2 else 1)
+    elseif id=="filter" then
+        local n=if browser.role then #routeFilters else #filters
+        applyBrowserChoice(id,(browser.filter-1+dir)%n+1)
+    end
 end
 
 local function bookingInput(r,dir)
@@ -1316,7 +1391,9 @@ local function listInput()
     end
     local d=if pressed("up") or pressed("left") then -1 elseif pressed("down") or pressed("right") then 1 else 0
     if d~=0 then
-        p.index=(p.index-1+d)%#p.options+1
+        if p.id=="dbPage" and #p.options>10 and (pressed("left") or pressed("right")) then
+            p.index=math.clamp(p.index+d*10,1,#p.options)
+        else p.index=(p.index-1+d)%#p.options+1 end
         p.remove=false
     elseif pressed("accept") then
         popup=nil
@@ -1324,11 +1401,15 @@ local function listInput()
         if p.id=="checklist" then return
         elseif p.id=="results" then
             local e=p.entries[p.index]
-            if browser.progress then popup={id="coverage",index=1,options=progressLines(e),parent=p}
+            if browser.role then
+                selectSite({entry=e,parent=p},if browser.role=="pickup" then "Select as pickup" else "Select as destination")
+            elseif browser.progress then popup={id="coverage",index=1,options=progressLines(e),parent=p}
             else inspect(e,p) end
         elseif p.id=="inspect" then selectSite(p,action)
         elseif p.id=="coverage" then popup=p.parent
-        elseif p.id=="filter" then browser.filter,browser.offset=p.index,0 browser.load()
+        elseif section=="browse" then applyBrowserChoice(p.id,p.index)
+        elseif rows[p.id].kind=="toggle" then
+            if p.index==1 then dispatch(p.id,not rows[p.id].on) end
         elseif p.items then openReport(p)
         elseif p.id=="report" then
             if action=="Set up repeat" or action=="Set up reverse" then restoreTrip(p.item,action=="Set up reverse")
@@ -1374,6 +1455,7 @@ function menu:update()
     end
     local step=if pressed("down") then 1 elseif pressed("up") then -1 else 0
     if step~=0 then
+        browser.showAfterLoad=false
         self.cursor=(self.cursor-1+step)%(#ids-1)+1
         if confirmation then confirmation,confirmUntil=nil,nil status="Cancelled" dirty=true end
         return true
@@ -1401,7 +1483,8 @@ function menu:update()
         if survey.tests.active then status="Clear passengers first"
         elseif Travel.active() then status="Cancel teleport first"
         else askRemoval(recordIndex) end
-    elseif not dir and (r.kind=="choice" or survey[r.id] and (r.id=="stop" or r.id=="wait" or r.id=="entrance") or history[r.id]) then
+    elseif r.kind=="toggle" and not dir then openList(r.id)
+    elseif not dir and (r.kind=="choice" or r.id=="stop" or r.id=="wait" or r.id=="entrance") then
         if not enabled then status="Enable survey first"
         elseif Travel.active() then travelStatus="Cancel teleport first"
         elseif survey.tests.active then status="Clear passengers first"
@@ -1416,7 +1499,7 @@ function menu:update()
 end
 
 local function guide()
-    if not enabled then return "Enable Survey in Coordinate Tools" end
+    if not enabled then return if section=="testing" then "Left   /   Enable Survey in Tools" else "Survey   /   Choose On to begin" end
     if section=="home" and menu.cursor==1 then return "Left / Right   Switch tabs" end
     if section=="booking" or section=="testing" then return "RydeVans / Simulation / No payout" end
     if section=="result" then
@@ -1566,7 +1649,11 @@ function menu:draw()
                 elseif pad then "Up / Down  Browse    A  Select    Right  Remove"
                 else "Up / Down  Browse    Enter  Select    Right  Remove"
         end
-        if p.id=="report" or p.id=="checklist" then
+        if p.id=="dbPage" and #p.options>10 then
+            hint=if pad then "Up/Down  1    Left/Right  10    A  Go    B  Back" else "Up/Down  1    Left/Right  10    Enter  Go    Esc  Back"
+        elseif p.id=="results" and browser.role then
+            hint=if pad then "A  Select stop     B  Search and filters" else "Enter  Select stop     Backspace  Search and filters"
+        elseif p.id=="report" or p.id=="checklist" then
             hint=if pad then "D-pad  Review     A  Select     B  Back" else "Arrows  Review     Enter  Select     Backspace  Back"
         end
         line(hint,13,16,muted,false)
@@ -1587,16 +1674,23 @@ function menu:draw()
         local value=r.value
         local tint=if active then ink else muted
         if r.kind=="link" then value=(if value then value.."   " else "")..">"
-        elseif r.id=="record" then
-            for i=0,4 do draw.rect(x+w-27+i,y+16+i,11-i*2,2,if active then ink else blue) end
-        elseif r.kind=="choice" then value="<  "..value.."  >"
         elseif r.kind=="toggle" then
             value=if r.on then "ON" else "OFF"
             if r.on and not active then tint=green end
         elseif value=="Set  >" and not active then tint=green end
         local width=math.min(w-48,measure(r.text,21,active)+12)
         line(r.text,12,21,fg,active,false,width)
-        local inset=if r.id=="record" then 24 else 0
+        local list=r.kind=="choice" or r.kind=="toggle" or r.id=="results" or r.id=="search"
+            or r.id=="pickup" or r.id=="drop" or r.id=="stop" or r.id=="wait" or r.id=="entrance"
+            or r.id=="bookLog" or r.id=="savedLog" or r.id=="directLog" or r.id=="checklist"
+        local inset=if list then 22 else 0
+        if list then
+            for i=0,2 do draw.rect(x+w-27+i*2,y+17+i*2,12-i*4,2,if active then ink else blue) end
+            if value then
+                value=value:gsub("%s*>%s*$","")
+                if value=="" then value=nil end
+            end
+        end
         if value then line(value,13,19,tint,active,true,w-width-32-inset,inset) end
         y+=39
     end
@@ -1608,7 +1702,7 @@ function menu:draw()
         while #text>0 and measure(text.."|",22)>w-34 do text=text:sub(2) end
         line(if editing.id=="name" then "LOCATION NAME" elseif editing.id=="search" then "SEARCH LOCATIONS" else "X, Y, GROUND Z, HEADING",13,17,blue,true)
         line(text.."|",39,22,white,false)
-        line(if editing.invalid then "Invalid / use -1976.6,-916.7,1.9,270" else "Enter   Apply       Esc   Cancel       Ctrl+Back   Clear",78,17,muted,false)
+        line(if editing.invalid then "Invalid / use -1976.6,-916.7,1.9,270" else "Enter   Apply    Esc / B   Cancel    Ctrl+Back   Clear",78,17,muted,false)
     else
         local help=if r.kind=="choice" and r.value and measure(r.value,19)>230 then r.value else r.help
         line(guide(),12,18,blue,true)
