@@ -417,16 +417,33 @@ local function checkBookings()
     check(staged.testRun_03.key==key and staged.testRun_03.point.id==r.tests.waitId,"bind draft after save")
     local real=api["rydeme.coordinates.v1"]
     local state={developer=false,active=false,reason="Developer required"}
-    local requests,polls={},0
+    local requests,polls,queries={},0,{}
+    local airport={key="db_5585",name="VCIA Central",category="Airport",schema=1,eligible=true,stop=r.stop,wait=r.wait}
+    local banner={key="db_6185",name="Banner",category="Hotel",schema=1,eligible=true,stop=r.stop,wait=r.wait}
+    local shop={key="db_17",name="Shop",category="Shopping",schema=1,eligible=false,stop=r.stop}
+    local warm=true
     api["rydeme.coordinates.v1"]=function(cmd,data)
-        if cmd=="bookingStatus" then
+        if cmd=="locations" then
+            table.insert(queries,data)
+            if warm then warm=false return {ready=false} end
+            local items={}
+            for _,e in {airport,banner,shop} do
+                if data.eligible and not e.eligible or data.category and data.category~=e.category then continue end
+                if not e.name:lower():find(data.query or "",1,true) then continue end
+                table.insert(items,e)
+            end
+            return {ready=true,items=items,total=#items}
+        elseif cmd=="location" then
+            for _,e in {airport,banner,shop} do if data.key==e.key then return e end end
+        elseif cmd=="bookingStatus" then
             polls+=1
             return state
         elseif cmd=="booking" then
             table.insert(requests,data)
-            state={active=true,developer=true,key=key,attempt="trip"..#requests,reason="Pending",
-                count=data.count,reference=data.reference,reverse=data.reverse,
-                waitId=if data.waitId=="Random" then "W3" else data.waitId}
+            local q=data.pickup.record.wait
+            state={active=true,developer=true,key=data.pickup.key,attempt="trip"..#requests,reason="Pending",
+                count=data.count,pickupKey=data.pickup.key,dropKey=data.drop.key,
+                waitId=if data.waitId=="Random" then q.id else data.waitId}
             return state
         end
         return real(cmd,data)
@@ -436,6 +453,7 @@ local function checkBookings()
     end
     local function finish(outcome)
         state.active,state.outcome,state.reason=false,outcome,"Test ended"
+        if outcome=="Completed" then state.boarded,state.exited,state.cleanup=state.count,state.count,true end
         state.riders={{id=1,seat=4,door=2,seconds=16.14,failure="Late entry"},{id=2,seat=0,door=0,seconds=3}}
         for i=1,9 do step() end
     end
@@ -458,69 +476,92 @@ local function checkBookings()
     staged[key]=hotel
     step("record") step("record")
     step("bookings") step()
-    check(texts["DEVELOPER TEST"] and texts["River Hotel 2 > VCIA Central"],"hotel reference")
-    press("accept")
+    check(texts["TEST BOOKING"] and texts["River Hotel 2"],"saved pickup to independent destination")
+    local function accept() press("accept") end
+    local function selectFirst()
+        accept() -- results
+        accept() -- inspect
+        accept() -- choose
+    end
+    accept()
+    for i=1,6 do step() end
+    check(texts["LOCATION BROWSER"] and #queries==2 and queries[2].category=="Airport","warm then cache")
+    move(1) accept() typeText("vcia") typeKey("RETURN")
+    check(queries[#queries].query=="vcia","physical search")
+    move(2) accept() check(queries[#queries].near,"nearby search")
+    move(-3) selectFirst()
+    check(texts["VCIA Central"] and texts["River Hotel 2"],"independent DB destination")
+    press("right") move(1) accept()
     check(texts["Random   /   1 in range"],"range and deck filter")
-    move(1) press("accept")
-    check(texts["Out of range"],"fixed rejected")
-    move(3) press("accept")
-    check(texts["OK   Developer"] and texts["OK   Enabled and unchanged"],"readiness checklist")
-    press("back") move(1) press("accept")
-    check(#requests==0,"blocked point never sent")
-    move(2) press("right")
-    move(2) press("accept") move(1) press("accept")
-    move(2)
+    move(1) accept()
+    move(1) accept() check(#requests==0,"fixed out of range")
+    move(-1) press("right") move(4) accept()
+    check(texts["OK   Developer"] and texts["OK   Enabled and unchanged"],"readiness")
+    press("back") move(-3)
     staged[key]=r
-    press("accept")
-    check(#requests==0 and texts["Location changed / reselect"],"stale record")
+    accept() check(#requests==0 and texts["Location changed / reselect"],"changed pickup")
     staged[key]=hotel
-    press("accept")
+    accept()
     local a=requests[1]
-    check(a.key==key and a.record==hotel and a.waitId=="W3" and a.count==1 and not a.reverse
-        and a.reference==5585,"fixed sparse ID and complete snapshot")
-    press("accept") step("availability") step("spawn") step("enable",false)
+    check(a.pickup.key==key and a.pickup.record==hotel and a.waitId=="W3" and a.count==1
+        and a.drop.key==airport.key,"saved to DB, fixed sparse ID")
+    accept() step("availability") step("spawn") step("enable",false)
     check(#requests==1 and not hotel.disabled and not staged.testRun_04,"busy lock")
     f2=true step() f2=false step()
-    finish("Failed")
-    local failed=staged.testRun_04
-    check(failed.attempt=="trip1" and failed.waitId=="W3" and failed.point.y==hotel.waitingPoints[2].y
-        and failed.riders[1].failure=="Late entry" and not staged.testRun_05,"terminal once with panel hidden")
+    finish("Completed")
+    local done=staged.testRun_04
+    check(done.attempt=="trip1" and done.waitId=="W3" and done.point.y==hotel.waitingPoints[2].y
+        and done.riders[1].failure=="Late entry" and not staged.testRun_05,"terminal once while hidden")
+    check(staged.uat_survey_0002.points.W3.state=="Passed" and staged.uat_db_5585.drop.state=="Passed","durable roles")
     local prior=polls
     for i=1,12 do step() end
     check(polls==prior,"no idle polling")
     f2=true step() f2=false step()
-    move(1) press("accept")
-    check(texts["W3   Pickup   x1   Failed"],"per-point history")
-    press("accept")
-    check(texts["Set up repeat / W3"] and texts["#1   Seat 4   Door 2   16.14s"],"seat timing detail")
-    move(4) check(texts["  #1  Late entry"],"rider failure")
-    move(-2) press("accept")
-    check(texts["VCIA Central > River Hotel 2"] and #requests==1,"reverse needs explicit start")
-    press("accept")
-    check(requests[2].reverse and requests[2].waitId=="W3","reverse fixed attempt")
+    check(texts["TRIP RESULT"],"result ready")
+    accept()
+    check(texts["Cleanup confirmed"],"cleanup evidence")
+    move(6)
+    check(texts["#1   Seat 4   Door 2   16.14s"] and texts["  #1  Late entry"],"timing and failure")
+    press("back") move(1) accept()
+    check(texts["<  W3  >"] and #requests==1,"repeat retained configuration")
+    move(1) accept()
+    check(texts["<  Random  >"] and #requests==1,"swap resets W")
+    move(-1) accept()
+    check(requests[2].pickup.key==airport.key and requests[2].drop.key==key,"DB to saved")
     finish("Cancelled")
     check(staged.testRun_05.outcome=="Cancelled" and not staged.testRun_06,"cancel distinct")
-    move(1) press("accept") press("accept") move(1) press("accept")
-    check(texts["<  Drop-off  >"] and #requests==2,"repeat restores parameters only")
+    move(2) accept()
+    check(texts["<  Random  >"] and #requests==2,"reverse needs explicit Start")
+    move(-4) accept()
+    accept() move(1) accept() accept()
+    move(2) accept()
+    check(requests[3].pickup.key==banner.key and requests[3].drop.key==airport.key,"DB to DB")
+    finish("Failed")
+    move(3) accept()
+    check(texts["Select  >"],"new booking empty")
+    local savedAirport=table.clone(airport)
+    savedAirport.key=nil
+    staged.survey_0001=savedAirport
+    accept() selectFirst()
+    accept() selectFirst()
+    move(2) accept()
+    check(requests[4].pickup.key==key and requests[4].drop.key=="survey_0001","saved to saved")
+    state.attempt="unrelated"
+    finish("Completed")
+    check(not staged.testRun_07,"mismatched result")
+    staged.survey_0001=nil
     press("back")
-    hotel=table.clone(hotel)
-    hotel.category="Airport"
-    staged[key]=hotel
-    step("record") step("record")
-    press("accept")
-    check(texts["River Hotel 2 > Banner"],"airport reference")
-    move(-1) press("accept")
-    check(texts["Old / W3   Drop   x1   Cancelled"],"old revision visible")
-    press("accept")
-    check(not texts["Set up repeat / W3"],"old revision cannot repeat")
-    press("back") press("back") move(-1) press("accept")
-    check(requests[3].reference==6185 and requests[3].waitId=="Random" and requests[3].count==5,"random airport request")
-    finish("Completed")
-    check(staged.testRun_06.waitId=="W3" and staged.testRun_06.outcome=="Completed" and not staged.testRun_07,"actual random result")
-    press("accept")
-    state.attempt="other"
-    finish("Completed")
-    check(not staged.testRun_07,"mismatched attempt ignored")
+    check(texts["RYDEME TESTING"],"testing tab")
+    press("left") check(texts["COORDINATE TOOLS"],"tools tab")
+    press("right") move(1) accept()
+    accept() move(3) accept()
+    check(texts["Browse only / no Shuttle route"] and not texts["Select as pickup"],"DB browse only")
+    press("back") press("back") press("back")
+    move(1) accept() accept() accept()
+    check(texts["Pickup W3   Passed  1/1"],"point progress")
+    press("back") press("back") press("back")
+    step("stop") check(json:find("Nearby"),"duplicate warning")
+    step("reset") step("reset")
     UI.close_all() step()
     api["rydeme.coordinates.v1"]=real
     staged[key]=r
