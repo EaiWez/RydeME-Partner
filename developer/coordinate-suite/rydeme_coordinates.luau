@@ -6,7 +6,7 @@ local U=require("rydeme/core/util")
 local Travel=require("coordinate_travel")
 local bridge=Bridge.new()
 local title="RydeME Coordinate Suite"
-local page=bridge:add_menu("rydeme_coordinates",title,"F2 opens the suite. Search Locations with Ctrl+F or /. Nearby shows map pins and world markers.")
+local page=bridge:add_menu("rydeme_coordinates",title,"F2 opens the suite. Search with Ctrl+F or /. Select pickup and destination directly from the list.")
 local menu={cursor=1,blur=false}
 local categories={"Other","Airport","Hotel","Nightlife","Business","Shopping","Residential","Transport","Leisure"}
 local purposes={"Standard","Airport transfer","Hospitality","Nightlife","Business","Shopping","Residential commute","Transport connection","Leisure"}
@@ -1714,8 +1714,15 @@ local function scrollBar(x,y,h,index,n,shown)
     draw.rect(x,y+(h-thumb)*(index-1)/(n-1),3,thumb,blue)
 end
 
--- The browser alone uses a persistent search strip and grouped rows.
-local function drawBrowser(line,x,y,w)
+local function panelLine(x,y,w,text,top,size,color,bold,right,width,inset)
+    writeText(text,if right then x+w-16-(inset or 0) else x+16,y+top,
+        {size=size,color=color,bold=bold,align=if right then "right" else "left",max_width=width or w-32,capline=true})
+end
+
+-- Each renderer advances its own row origin. Resolve text against the
+-- same current y as the row background, including nested sections.
+local function drawBrowser(x,y,w)
+    local function line(...) panelLine(x,y,w,...) end
     local p=popup
     local results=p and p.id=="results"
     local total=if results then p.total elseif not browser.role then #pages.browse-1 elseif browser.only then 5 else 7
@@ -1802,14 +1809,11 @@ local function drawPanel(self)
     updateBooking()
     local ids=pages[section]
     local x,y,w=32,38,444
-    local function line(text,top,size,color,bold,right,width,inset)
-        writeText(text,if right then x+w-16-(inset or 0) else x+16,y+top,
-            {size=size,color=color,bold=bold,align=if right then "right" else "left",max_width=width or w-32,capline=true})
-    end
     if section=="browse" and (not popup or popup.id=="results") then
-        drawBrowser(line,x,y,w)
+        drawBrowser(x,y,w)
         return
     end
+    local function line(...) panelLine(x,y,w,...) end
     draw.rect(x,y,w,50,{16,48,93,0.98})
     draw.rect(x,y+48,w,2,blue)
     if section=="home" or section=="testing" then

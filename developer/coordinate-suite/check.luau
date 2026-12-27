@@ -139,12 +139,50 @@ local mainTick=tick
 local f2=false
 vise.input.is_down=function(k) return (k=="F2" and f2) or keys[k]==true end
 local texts,peak={},0
-vise.observe=function(str) texts[str]=true end
+-- Capture the first rendered glyph of each label, including the fallback
+-- text path. Compare actual screen positions with each 444-wide row.
+local bands,labels,pendingLabel={},{}
+local originalRect,originalText=UI.draw.rect,UI.draw.text
+UI.draw.rect=function(x,y,w,h,color,...)
+    if x==32 and w==444 and h>=30 then
+        table.insert(bands,{y=y,h=h,active=color[1]==239})
+    end
+    return originalRect(x,y,w,h,color,...)
+end
+vise.observe=function(str) texts[str]=true pendingLabel=str end
+local function recordLabel(y)
+    if pendingLabel then
+        table.insert(labels,{name=pendingLabel,y=y,band=bands[#bands]})
+        pendingLabel=nil
+    end
+end
+UI.draw.text=function(str,x,y,...)
+    recordLabel(y)
+    return originalText(str,x,y,...)
+end
+local function checkLayout(title,results)
+    check(texts[title],"expected browser screen "..title)
+    local active,items,footer=0,0,0
+    for _,v in labels do
+        local b=v.band
+        if not b then continue end
+        check(v.y>=b.y and v.y<b.y+b.h,string.format("%s: %s at %.1f outside row %.1f..%.1f",
+            title,v.name,v.y,b.y,b.y+b.h))
+        if b.h==37 and not b.seen then
+            items+=1
+            if b.active then active+=1 end
+            b.seen=true
+        elseif b.h==61 then footer+=1 end
+    end
+    check(items>0 and items<=8 and footer==2,"rows and footer present")
+    if results then check(active==1,"one selected result label") end
+end
 local image=UI.draw.image
 local inter=0
 UI.draw.image=function(pic,x,y,w,h,c,uv)
     if pic.name=="rydeme_survey_inter" then
         check(uv[1]>=0 and uv[2]>=0 and uv[3]<=1 and uv[4]<=1 and w>0 and h>0,"Inter atlas bounds")
+        recordLabel(y)
         inter+=1
     end
     return image(pic,x,y,w,h,c,uv)
@@ -159,6 +197,7 @@ local function step(id,value)
     if id then click(id,value) end
     clock+=0.26
     table.clear(texts)
+    table.clear(bands) table.clear(labels) pendingLabel=nil
     client(0.05)
     peak=math.max(peak,UI.draw.count())
 end
@@ -484,6 +523,7 @@ local function checkBookings()
     accept()
     for i=1,6 do step() end
     check(texts["TEST  >  Choose destination"] and #queries==2 and queries[2].category=="Airport","warm then direct list")
+    checkLayout("TEST  >  Choose destination",true)
     press("back")
     move(-1) accept() check(texts["Type a name or ID"],"search dropdown")
     accept() typeText("vcia") typeKey("RETURN")
@@ -546,8 +586,8 @@ local function checkBookings()
     local savedAirport=table.clone(airport)
     savedAirport.key=nil
     staged.survey_0001=savedAirport
-    accept() check(texts["TEST  >  Choose pickup"],"direct saved pickup") accept()
-    accept() check(texts["TEST  >  Choose destination"],"direct saved drop") accept()
+    accept() checkLayout("TEST  >  Choose pickup",true) accept()
+    accept() checkLayout("TEST  >  Choose destination",true) accept()
     move(2) accept()
     check(requests[4].pickup.key==key and requests[4].drop.key=="survey_0001","saved to saved")
     state.attempt="unrelated"
@@ -589,14 +629,17 @@ local function checkBrowserFlow()
     pad("DPAD_RIGHT") pad("DPAD_DOWN") pad("A")
     check(texts["LOCATION BROWSER"],"pad opens browser")
     for i=1,112 do frame() step() end
+    checkLayout("BROWSE  >  LOCATIONS",false)
     check(texts["1 / 172"],"actual page count")
     check(texts["SEARCH ALL LOCATIONS"] and texts.CATEGORIES and texts.Hotel,"grouped browser")
     pad("A")
     check(texts["1  /  1373"],"saved and all DB records in one list")
     pad("DPAD_RIGHT") pad("DPAD_DOWN")
     check(texts["10  /  1373"],"cross former page boundary")
+    checkLayout("BROWSE  >  Locations",true)
     keys.CTRL=true typeKey("F") keys.CTRL=false
     check(texts["|"],"Ctrl+F opens search")
+    checkLayout("BROWSE  >  LOCATIONS",false)
     typeText("xyz") typeKey("ESCAPE")
     check(texts["10  /  1373"],"Esc restores cursor")
     pad("DPAD_LEFT") pad("DPAD_UP") pad("DPAD_UP")
@@ -644,7 +687,7 @@ local function checkBrowserFlow()
     step("markers",true) check(next(map),"master toggle restores pins")
     typeKey("BACK") typeKey("UP") typeKey("RETURN")
     check(texts["TEST BOOKING"] and global==0,"back to booking without touching GPS")
-    typeKey("RETURN") check(texts["TEST  >  Choose pickup"],"picker includes saved and DB")
+    typeKey("RETURN") checkLayout("TEST  >  Choose pickup",true)
     typeKey("BACK") typeKey("BACK")
     check(texts["TEST BOOKING"],"cancel leaves route intact")
     UI.close_all() step()
