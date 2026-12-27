@@ -219,14 +219,41 @@ local function detour()
     end
     Offer.respond(launch(),"decline")
     check(hits>0 and finished().outcome=="Cancelled","checked airport detour")
-    for _,bad in {{2401,8},{1900,300},{0,8}} do
+    for _,bad in {{2401,8,"2401 m"},{1900,300,"300 m"},{0,8,"empty"}} do
         length,gap=bad[1],bad[2]
         check(book().active,"start negative probe")
         local result=finished()
-        check(result.outcome=="Failed",tostring(length).."/"..gap.." "..result.outcome.." "..tostring(result.reason))
+        check(result.outcome=="Failed" and string.find(result.reason,bad[3],1,true),result.reason)
     end
+    -- Two distinct curbs 485 m apart. Recheck short and circuitous GPS legs both ways.
+    local prevStop,prevWait=saved.stop,saved.wait
+    saved.stop={x=stop.x+485,y=stop.y,z=stop.z,heading=0}
+    saved.wait={x=stop.x+485,y=stop.y+4,z=stop.z,heading=0}
+    for _,reverse in {false,true} do
+        data.pickup=if reverse then stagedHotel else gate
+        data.drop=if reverse then gate else stagedHotel
+        data.waitId=if reverse then "W1" else "W8"
+        point=data.pickup.record.stop
+        stop=data.drop.record.stop
+        for _,probe in {{1900,8},{470,33},{3100,8},{470,51,"51 m"},{0,0,"empty"},{99000,8,"99000 m"}} do
+            length,gap,hits=probe[1],probe[2],0
+            if probe[3] then
+                check(book().active,"probe destination")
+                local result=finished()
+                check(result.outcome=="Failed" and string.find(result.reason,probe[3],1,true),result.reason)
+            else
+                Offer.respond(launch(),"decline")
+                check(finished().outcome=="Cancelled","checked survey journey")
+            end
+            check(hits>0,"destination measured")
+        end
+    end
+    local commercial=Pick.contextChoice(point,{},"dest",1000,500,7000,nil,true)
+    check(commercial.o.lo==500 and commercial.o.ratio_max==2.2,"ordinary destination rules")
+    saved.stop,saved.wait=prevStop,prevWait
+    data.pickup,data.drop,data.waitId=gate,stagedHotel,"W8"
     vise.native.call=original
-    point=stop
+    point=second.stop
 end
 detour()
 launch()

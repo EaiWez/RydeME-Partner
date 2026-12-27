@@ -484,7 +484,11 @@ function M.tick(p,dt)
     p.probes+=c.attempts-before
     if not c.done then return end
     if leg=="extension" and (not c.result or not c.length) then complete(p) return end
-    if not c.result or not c.length then miss(p,leg..": no checked route") return end
+    if not c.result or not c.length then
+        local why=if p.survey then (c.rejection or "GPS unavailable. Retry on road") else "no checked route"
+        miss(p,leg..": "..why)
+        return
+    end
     p.routes+=1
     if leg=="extension" then extend(p,c)
     elseif leg=="dest" then

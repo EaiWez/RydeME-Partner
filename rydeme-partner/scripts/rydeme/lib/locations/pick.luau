@@ -429,6 +429,8 @@ export type Options = {
 }
 
 export type Choice = {
+    survey: boolean?,
+    rejection: string?,
     what: string,
     from: Point,
     from_m: number,
@@ -523,6 +525,7 @@ local function judge(c: Choice, pr: Probe): boolean
     local p = pr.p
     local straight = distance(p, c.from)
     if pr.state ~= "ok" then
+        if c.survey then c.rejection=string.format("GPS unavailable (%.0f m direct). Retry on road",straight) end
         log(string.format("%s candidate %s at %.0f %.0f: no route (%.1f km straight)", c.what, p.name, p.x, p.y,
             straight / 1000))
         return false
@@ -533,6 +536,7 @@ local function judge(c: Choice, pr: Probe): boolean
         if lanes > 0 then string.format(", %.0f m of it off the planner's roads", lanes) else ""))
     -- A route that loads empty goes nowhere (places off the road network).
     if pr.len <= 0 then
+        if c.survey then c.rejection=string.format("GPS empty (%.0f m direct). Try another curb",straight) end
         log(string.format("  empty route to %.1f %.1f %.1f from %.1f %.1f %.1f", p.x, p.y, p.z, c.start.x, c.start.y,
             c.start.z))
         return false
@@ -540,6 +544,10 @@ local function judge(c: Choice, pr: Probe): boolean
     -- A drop point is at the kerb: a route ending far off it stops at a track the planner cannot take.
     local end_max = math.min(c.o.end_max, DROP_END_MAX)
     if pr.end_gap < 0 or pr.end_gap > end_max then
+        if c.survey then
+            c.rejection=if pr.end_gap<0 then "GPS endpoint missing. Retry on road"
+                else string.format("GPS ends %.0f m away (max %.0f m). Change curb",pr.end_gap,end_max)
+        end
         return false
     end
     if straight > 200 and pr.len / straight > c.o.ratio_max then
@@ -547,6 +555,10 @@ local function judge(c: Choice, pr: Probe): boolean
     end
     if pr.len >= c.o.lo and pr.len <= c.o.hi then
         return true
+    end
+    if c.survey then
+        c.rejection=string.format("GPS %.0f m (max %.0f m). %s",pr.len,c.o.hi,
+            if c.what=="C pick" then "Move closer" else "Choose closer stops")
     end
     if pr.len < (c.o.len_min or 0) or pr.len > (c.o.len_max or math.huge) then
         return false
@@ -766,7 +778,14 @@ function M.contextChoice(from,lists,leg,wish,floor,limit,approach,shuttle: boole
             return if leg=="via" then math.min(max,g.maxRoute) else max
         end
     end
+    -- Explicit Developer routes already enforce distinct stops over 400 m apart.
+    -- Keep the road cap, positive GPS length and endpoint checks on both legs.
+    if survey and shuttle and drop then
+        o.lo=0
+        o.ratio_max=math.huge
+    end
     local c=choice("C "..leg,from,o)
+    c.survey=survey and shuttle
     c.attempts=0
     return c
 end
