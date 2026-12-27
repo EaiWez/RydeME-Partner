@@ -1,11 +1,131 @@
 # Airport passenger luggage — GTA VI / VISE 1.1.0 feasibility
 
-27 December 2026 · Research only · No implementation authorization
+27 December 2026 · Research only · Native-first continuation · No implementation authorization
 
 ## Conclusion
 
-GTA VI exposes luggage object archetypes and general carry, animation, door and vehicle-storage primitives. A visual-only suitcase is a plausible extension of RydeVans, but neither the exact airport taxi-rank interaction nor a complete callable load/unload sequence is identified. No native luggage trial has been performed. Start with an optional stationary visual prop in an isolated Developer experiment only after owner approval; do not make luggage a prerequisite for boarding or v0.6.1 release. Full animated handling is a separate research gate, not merely a prop attachment.
+The native-first continuation identifies a named Rockstar taxi-luggage loading dictionary, airport-bag locomotion assets and a stronger reverse-engineered vehicle-storage ABI. The exact ambient model, clip/scene mapping, carry config, cargo sockets and complete invocation remain unverified. Prioritize passive VCIA identification and native proof; defer if the engine contract cannot be recovered. No native test or game launch occurred.
 
+## Native-first investigation — continuation, 27 December 2026
+
+**Current recommendation: investigate Rockstar's authored taxi loading event and the reusable engine carry/storage tasks before considering any custom choreography.** Cosmetic alternatives in the original study below are historical comparison only; they are not the current development direction. No new passenger controller, no implementation authorization.
+
+### 0.1 Evidence status and breakthrough
+
+Read-only repository and public reverse-engineering research completed. The actual local VODKA/game process, extracted archives, local saves, installed VISE runtime and live VCIA observations are not accessible from this session. No game launch, native invocation, tracer activation or ambient mutation occurred. The previous 15-model catalogue was reused, not re-screened. **Zero exact ambient luggage model identities are newly certified**; this is an evidence gap, not a negative observation.
+
+New primary leads:
+
+- The 1.0.2.1 [DurtyFree animation dictionary dump](https://github.com/DurtyFree/gta-vi-data-dumps/blob/0c7751eb0e3a77bf7210c0adc2ef0124833d6d8b/animDicts.json) contains **a taxi-specific loading dictionary**, four airport-bag locomotion dictionaries, and differentiated vehicle storage dictionaries for sedans, SUVs, passenger vans and transit vans.
+- [rage.tools native RE](https://github.com/ragetools/vi-natives/tree/a8b349159fd28da7a86da203204b39dc5d92173c) documents a five-parameter carriable task and a pointer-based storage task. The latter resolves a target entity and optional item, then builds an entity-interaction task. This is stronger than a name-only match; it does not establish the full input structure or NPC success.
+- There may be **two distinct systems**: a scripted non-interactive taxi loading event (possibly synchronized roles and props) and the general carriable/vehicle-storage system. The dictionary name supports the first hypothesis, not its exact VCIA placement, event controller or cast. Do not conflate either system with the airport baggage-handler mission or player stash-bag inventory.
+
+### 0.2 Exact animation dictionary identifiers
+
+Parsed the pinned DurtyFree JSON (70,119 names; [dataset README](https://github.com/DurtyFree/gta-vi-data-dumps/blob/0c7751eb0e3a77bf7210c0adc2ef0124833d6d8b/README.md)). Filtered case-insensitively for luggage, suitcase, airport_bag and veh_storage; calculated lowercase JOAAT32 for exact strings using unsigned 32-bit Jenkins one-at-a-time arithmetic. There are 11 luggage/suitcase-name matches (ten seated-rummage/react dictionaries, one taxi-loading dictionary), four airport_bag matches and 959 veh_storage-name matches. These are dictionary names, not clip names, native playback observations or exhaustive asset coverage.
+
+| Exact dictionary | JOAAT32 | Evidence / interpretation |
+| --- | --- | --- |
+| `scripted@non_interactive_events@vehicle@taxi_load_luggage@load_2g` | `0x691C463D` | Highest-priority direct taxi-loading lead. The non-interactive-event namespace suggests authored coordination. Role count and meaning of 2g are unverified. |
+| `gameplay@interaction_prop@carry@special_loco@airport_bag@lh@idle` | `0xF0ACB0A5` | Airport-bag left-hand idle dictionary. |
+| `gameplay@interaction_prop@carry@special_loco@airport_bag@lh@walk` | `0x7E16626D` | Airport-bag left-hand walk dictionary. |
+| `gameplay@interaction_prop@carry@special_loco@airport_bag@rh@idle` | `0x5B3C07DC` | Airport-bag right-hand idle dictionary. |
+| `gameplay@interaction_prop@carry@special_loco@airport_bag@rh@walk` | `0x4072CD77` | Airport-bag right-hand walk dictionary. |
+| `gameplay@interaction_prop@carry@med_hard_case@default@lh` | `0x1D156773` | Generic hard-case carry alternative within Rockstar's assets; no airport usage established. |
+| `gameplay@interaction_prop@carry@med_hard_case@default@rh` | `0x27656883` | Same, right hand. |
+| `gameplay@interaction_ped@veh_storage@car@sedan@stow` | `0x48432494` | Generic sedan stow candidate. |
+| `gameplay@interaction_ped@veh_storage@car@sedan@remove` | `0xA35F25CA` | Generic sedan removal candidate. |
+| `gameplay@interaction_ped@veh_storage@quick_stow@van_passenger` | `0x46382B70` | Passenger-van stow candidate. |
+| `gameplay@interaction_ped@veh_storage@quick_remove@van_passenger` | `0xAA2E3E01` | Passenger-van removal candidate. |
+| `gameplay@interaction_ped@veh_storage@quick_stow@van_transit` | `0x284CF507` | Transit-van stow candidate. |
+| `gameplay@interaction_ped@veh_storage@quick_remove@van_transit` | `0x5F1E9F56` | Transit-van removal candidate. |
+| `gameplay@interaction_ped@veh_storage@quick_stow@van_transit@gate_open` | `0xB2D33401` | Gate-state variant. |
+| `gameplay@interaction_ped@veh_storage@quick_stow@van_transit@gate_closed` | `0xCB7D2ECC` | Gate-state variant. |
+| `gameplay@interaction_ped@veh_storage@quick_remove@van_transit@gate_open` | `0x602558F7` | Gate-state variant. |
+| `gameplay@interaction_ped@veh_storage@quick_remove@van_transit@gate_closed` | `0x7AAEB324` | Gate-state variant. |
+| `gameplay@interaction_prop@veh_storage@access@van_vertical@trunk@default@stand@unarmed@open@rh` | `0xB4EB85CB` | Generic vertical-van door opening candidate. |
+| `gameplay@interaction_prop@veh_storage@access@van_vertical@trunk@default@stand@unarmed@close@rh` | `0xF2C3C040` | Matching closing candidate. |
+
+The four airport_bag names are credible locomotion leads but do not prove that the bag has wheels or rolls. Exact taxi clip names/hashes, unloading event, rolling/handle animation, blend/root motion, prop tracks and synchronization markers remain unknown. No dictionary explicitly named taxi_unload_luggage or rolling suitcase was found in the inspected name list; generic storage-remove and other assets may implement the missing stages. No native playback or clip inspection was performed.
+
+**Next asset step (local, read-only):** inspect the named taxi dictionary in the installed game's asset metadata; enumerate clip hashes, actor/prop/vehicle tracks, event markers and root transforms; follow references from this exact name/hash into non-interactive-event definitions and scene registrations, then look for the relevant carry config, locomotion graph and VCIA placement. Correlate rather than assume that an animation dictionary is an AnimScene name. Use existing Kerosene/VISE catalogues and local archive inspection tools; do not distribute extracted assets.
+
+VISE [custom animation documentation](https://github.com/letilav0/VISE/blob/v1.1.0/docs/custom-animations.md) supports individual clips. Its [AnimGraph visualizer](https://github.com/letilav0/VISE/blob/v1.1.0/docs/anim-visualizer.md) describes owned or attached graphs, not an automatic ambient clip dumper; it can drive graphs and change poses, so it is **not** an approved passive observer. The [ViceHook scene bridge](https://github.com/letilav0/VISE/blob/v1.1.0/compat/vicehook/src/vh_anim_scene.cpp) includes scene binding/start/enter functions; this is evidence of scene-related infrastructure, not a supported RydeME Luau taxi-event replay API.
+
+### 0.3 Carriable configurations and ABI
+
+Sources: [TASK_CARRIABLE](https://github.com/ragetools/vi-natives/blob/a8b349159fd28da7a86da203204b39dc5d92173c/natives/TASK/TaskCarriable.md), [GTA VI native catalogue](https://gta6.gg/natives/0x0CA3380A0F4B08A6/), [VISE task shard](https://github.com/letilav0/VISE/blob/v1.1.0/docs/re-shards/graphics-script-tasks-1.0.2.1.md#L446-L453). The catalogue reports 530 static call references; not 530 verified live invocations. RDR3 correspondence corroborates the name and parameter types but not GTA VI luggage-specific behaviour or slot values.
+
+| Operation | Source-derived VISE ABI / candidate | Interpretation and limits |
+| --- | --- | --- |
+| TASK_CARRIABLE (0x0CA3380A0F4B08A6) | `h,u32,h,u32,i32->` (7 cells; derived) | Entity, carry-config hash, carrier ped, 32-bit slot token, flags. rage.tools types slot as Hash; gta6.gg/RDR3 label it int. Preserve raw bits; do not import horse slots or flag values. No luggage config/flag/slot or execution success certified. |
+| _REQUEST_CARRIABLE_CONFIG (0xB91E61D3008BA4FC) | `u32,h->` (handler unpack verified in VISE RE) | Request config for entity; exact entity role/lifetime in airport interaction still needs evidence. |
+| _HAS_REQUESTED_CARRIABLE_CONFIG_LOADED (0x7B5833A6470AD5C0) | `u32,h->b` (handler unpack verified) | Read readiness for config/entity. |
+| _REQUEST_CARRIABLE_ENTITY_MOVE_TO_SOCKET (0x7732FA1794976637) | `h,h,u32,i32,b->` (handler unpack verified) | Ped, entity, socket/slot hash, integer and bool. [RE](https://github.com/ragetools/vi-natives/blob/a8b349159fd28da7a86da203204b39dc5d92173c/natives/TASK/_RequestCarriableEntityMoveToSocket.md) describes existing carry-task lookup (0x12A), not arbitrary trunk attachment. Tail parameter semantics unknown. |
+| _REMOVE_TASK_CARRIABLE (0x754907DB6142CB6A) | `h->` (handler unpack verified) | [RE](https://github.com/ragetools/vi-natives/blob/a8b349159fd28da7a86da203204b39dc5d92173c/natives/TASK/_RemoveTaskCarriable.md) describes aborting carriable task 0x15C. Does not prove complete resource disposal or safe use on ambient entities. |
+| _GET_CURRENT_OPTIMAL_CARRY_CONFIG (0x1B73B694CB0FF758) | `h,i32->i32` (VISE shard; interpret raw result as u32 hash where appropriate) | [RE](https://github.com/ragetools/vi-natives/blob/a8b349159fd28da7a86da203204b39dc5d92173c/natives/ENTITY/_GetCurrentOptimalCarryConfig.md) describes a dynamic entity and slot < 3 selecting a config passed to TASK_CARRIABLE; candidate to resolve actual bag config after confirming this is side-effect-free and what each slot means. |
+| _GET_ENTITY_ATTACHED_AT_SLOT (0x198C46E39DEC3567) | `h,u32->h` (derived from mapped 3-cell input/2-cell result) | Read entity at named socket; [RE](https://github.com/ragetools/vi-natives/blob/a8b349159fd28da7a86da203204b39dc5d92173c/natives/ENTITY/_GetEntityAttachedAtSlot.md). |
+
+Confirmed named **human_left_hand** socket hash `0xC9843C43` from the [left-hand getter RE](https://github.com/ragetools/vi-natives/blob/a8b349159fd28da7a86da203204b39dc5d92173c/natives/ENTITY/_GetEntityAttachedToPedLeftHand.md); human_right_hand and human_duffle_back also appear in native research. These are character sockets, not verified taxi or van cargo sockets. Internal task numbers are not assumed to be GET_SCRIPT_TASK_STATUS identifiers. The [DurtyFree enums](https://github.com/DurtyFree/gta-vi-data-dumps/blob/0c7751eb0e3a77bf7210c0adc2ef0124833d6d8b/enums.json) contain CCarryingFlags flags such as CanBeCarriedOnFoot (bit index 1) and CanBeCarriedByHumanAI (8); these are distinct from TASK_CARRIABLE's last argument, whose flags remain unknown. The same dataset does not resolve the luggage-specific carry configuration.
+
+### 0.4 Storage task — exact ABI progress and critical remaining blocker
+
+`TASK::_TASK_VEHICLE_STORAGE_INTERACTION` / `0x485347F7F7732E64` / handler RVA `0x044CA2C0`.
+
+- [VISE binary-derived shard](https://github.com/letilav0/VISE/blob/v1.1.0/docs/re-shards/streaming-physics-ai-1.0.2.1.md#L824): unpack 16-byte entity handle plus one 64-bit cell; call implementation `0x1444D64C0`; return bool. Raw ABI is `h,u64->b`.
+- [rage.tools handler research](https://github.com/ragetools/vi-natives/blob/a8b349159fd28da7a86da203204b39dc5d92173c/natives/TASK/_TaskVehicleStorageInteraction.md) resolves the logical prototype as `BOOL (Ped, Any* data)` and reports 16 static call references. The callee resolves the target entity from data +0x10 and an optional item entity from +0x44, constructs SCRIPT_TASK_ENTITY_INTERACTION (0x31), and appears in scripts between boot-opening and closing operations.
+- Therefore the second cell is **a pointer to an interaction descriptor, not a vehicle handle, slot hash, or door number**. Full descriptor size, alignment, entity field layout, action/mode enum, socket/slot fields, flags, ownership, GC metadata and pointer retention lifetime have not been recovered. The reported offsets are RE leads, not a safe struct definition. Boolean acceptance does not establish that the item transferred. VISE's [buffer/script-struct ABI](https://github.com/letilav0/VISE/blob/v1.1.0/docs/luau-cookbook.md#pointer-buffers-buf--buffer) offers buf/sbuf marshaling, but neither is authorized for this unknown descriptor until these details and pointer lifetime are verified. Do not pass a guessed raw pointer, fabricate a descriptor or brute-force parameters.
+
+Storage observation candidates: [OBJECT::_HAS_PROP_STORAGE](https://github.com/ragetools/vi-natives/blob/a8b349159fd28da7a86da203204b39dc5d92173c/natives/OBJECT/_HasPropStorage.md) (0x99AA091336E23A77) and [OBJECT::_IS_PROP_STORAGE_BUSY](https://github.com/ragetools/vi-natives/blob/a8b349159fd28da7a86da203204b39dc5d92173c/natives/OBJECT/_IsPropStorageBusy.md) (0xFEF0D2BC94A9ADF9) both have h->b in the [VISE vehicle/object shard](https://github.com/letilav0/VISE/blob/v1.1.0/docs/re-shards/sweep-veh-obj-systems-1.0.2.1.md#L704-L713). Their component/queue semantics are medium-confidence; a true result does not certify suitable luggage storage. [ENTITY::_GET_STORED_ENTITIES_OF_ENTITY](https://github.com/ragetools/vi-natives/blob/a8b349159fd28da7a86da203204b39dc5d92173c/natives/ENTITY/_GetStoredEntitiesOfEntity.md) (0x4CE7928F8528FBC5) reportedly allocates a script array of stored entities; not a 16-byte object handle. Hold this getter until safe managed-array readback and ownership are verified. No boot socket names or usable capacity are established for any target vehicle.
+
+### 0.5 Passive VCIA observation and tracing plan (not executed)
+
+Start with an already-running, separately authorized idle free-roam session, **not** active RydeME gameplay. Observe the original event from a safe position without acquiring, recruiting, freezing, mission-claiming, retasking, attaching, spawning, deleting, opening doors, forcing scenarios, starting missions, or changing ambient actors. Do not launch/restart the game or install/enable tracing without authorization.
+
+Read-only candidates after local signature review:
+
+| Observation | Native and source-derived signature |
+| --- | --- |
+| Which object is held? | PED::_GET_FIRST_ENTITY_PED_IS_CARRYING (0xB0D3D66927F932D5), h->h; ENTITY::_GET_ENTITY_ATTACHED_TO_PED_LEFT_HAND (0xECDA45FE2912BC38), right hand (0x562E4C2A72A20A2F), both h->h. |
+| Where is the object attached? | ENTITY::GET_ENTITY_ATTACHED_TO (0x75A99B7EA928EC77), h->h; IS_ENTITY_ATTACHED_TO_ENTITY (0x6B68FAC1EAB5C3AD), h,h->b. |
+| Carry state | ENTITY::GET_CARRIABLE_ENTITY_STATE (0x3C9102249E6EBDF6), h->u32. _GET_CARRIABLE_ENTITY_LIST_FROM_PED (0x69BBC28AFCC0AD86) returns raw u64/managed data; do not treat it as a handle or use yet. |
+| Model and scenario | Read entity model using existing verified handle/model read path, preserve full MM3 key; TASK::_GET_SCENARIO_TYPE_OF_POINT_PED_IS_USING (0xAA78625DD2FA8E44) candidate h->i32 from RE, interpret as 32-bit type hash. Default 0x6C8555B7 may mean no resolved type. |
+| Cargo door and storage | VEHICLE::GET_VEHICLE_DOOR_ANGLE_RATIO (0x098A5D55219FEBD4), h,i32->f32; storage existence/busy candidates above. |
+| Authored scene | ANIMSCENE::IS_ENTITY_PLAYING_ANIM_SCENE (profile mapped); verify signature locally. _FIND_SCENE_FOR_ENTITY (0x9537FF710F2109A1) reportedly wraps a scene in a managed script object; no safe Luau decoding established. |
+
+ABI sources: [entity sweep](https://github.com/letilav0/VISE/blob/v1.1.0/docs/re-shards/sweep-ped-entity-player-1.0.2.1.md), [attachment handler RE](https://github.com/letilav0/VISE/blob/v1.1.0/docs/re-shards/streaming-physics-ai-1.0.2.1.md#L666-L680), [scenario getter RE](https://github.com/ragetools/vi-natives/blob/a8b349159fd28da7a86da203204b39dc5d92173c/natives/TASK/_GetScenarioTypeOfPointPedIsUsing.md), [scene finder](https://github.com/ragetools/vi-natives/blob/a8b349159fd28da7a86da203204b39dc5d92173c/natives/ANIMSCENE/_FindSceneForEntity.md). Several names remain inference-based; verify available handlers and signature before using any getter. Do not use unsafe list/managed-return APIs simply because they are mapped.
+
+The public event catalogue lists [EVENT_CARRIABLE_UPDATE_CARRY_STATE](https://github.com/ragetools/vi-natives/blob/a8b349159fd28da7a86da203204b39dc5d92173c/game-events/EVENT_CARRIABLE_UPDATE_CARRY_STATE.md) 0x48061112 (group 0, kind 301, 68-byte payload, seen during that project's runtime; not VCIA evidence), [EVENT_PICKUP_CARRIABLE](https://github.com/ragetools/vi-natives/blob/a8b349159fd28da7a86da203204b39dc5d92173c/game-events/EVENT_PICKUP_CARRIABLE.md) 0xD7092502, and [EVENT_PLACE_CARRIABLE_ONTO_PARENT](https://github.com/ragetools/vi-natives/blob/a8b349159fd28da7a86da203204b39dc5d92173c/game-events/EVENT_PLACE_CARRIABLE_ONTO_PARENT.md) 0x4086BF1A. The latter two are listed but not observed there; their payload sizes are unknown. They are optional investigation leads, not a reason to hook or consume gameplay events.
+
+**Tracer limits are decisive.** The [tagged tracer documentation](https://github.com/letilav0/VISE/blob/v1.1.0/docs/native-tracer.md) supports interpreter game-call and mod-call capture, requires game_hook_active, captures only mapped/discovered calls, and retains at most the first four raw input slots and one result slot per event (full arg_count still reported). TASK_CARRIABLE uses seven cells: object halves, config hash and only the first carrier half fit; remaining carrier half, slot and flags do not. The storage native's pointer value fits, but its pointed-to descriptor bytes do not. A default JSONL trace cannot recover a complete replayable call. No trace means the engine could have bypassed script natives; it is not evidence that an event never occurred. If tracing is authorized, collect named game calls (unnamed_only=false, game source on, mod source off where available) with a narrow allowlist, short observation windows, idle control, unique local output, and no sampling throttle during a short target window if performance permits. Disable on hitch, active booking or mission transition. The documented tracer control bridge is C/C++, not assumed to be a Luau API. Do not collect or publish process addresses, full raw descriptor contents, or other memory dumps. Inspect exact input layout offline first; any future additional instrumentation requires separate approval.
+
+Collect a suggested three naturally occurring complete loading cycles and three unloading cycles if observable, at lower VCIA terminals where the original behaviour occurs. If unloading is never seen, report observed cycles, duration and missing evidence, not a fabricated pass. For each cycle record location/curb, video or timestamped notes, actor/vehicle/bag identities and hashes, scenario/scene/carry evidence, door index/ratio, bag attachment parent or storage evidence, boarding/exit order, and whether the object disappeared/reappeared. Record whether the same bag persists as an entity versus engine-managed representation replacement; continuity may be logical rather than a constant handle. Resolve the observed model keys against the original section 1, preserving unknown hashes. Read only scoped entities at modest cadence, not all-world per-frame polling.
+
+### 0.6 Vapid Shuttle and future RydeTaxi compatibility
+
+| Vehicle | Evidence | Qualification |
+| --- | --- | --- |
+| Vapid Shuttle (shuttle, JOAAT32 0x875550CE) | [DurtyFree vehicle row](https://github.com/DurtyFree/gta-vi-data-dumps/blob/0c7751eb0e3a77bf7210c0adc2ef0124833d6d8b/vehicles.json): VC_VAN; Layout omitted and DoorJointInfo empty in this dump. Generic passenger/transit van storage dictionaries exist. | Unknown actual storage component, usable sockets, rear access, supported bag sizes and animation family. Existing four/five-passenger journeys do not certify storage. |
+| Stanier G2 taxi | [Taxi research](../taxi/compatibility.md) records candidate factory kit 0xC9034744 and three preset IDs. The taxi-loading dictionary and sedan stow/remove assets are strong leads. | First test vehicle only if the ambient observation confirms this exact body/variant. Never assume base model or taxi livery proves compatible cargo layout. |
+| Sojourn taxi (minivan) | Existing taxi research records candidate kit 0x000EFAC4 / preset 0x1E3584FF; passenger-van and transit-van dictionary families exist. | Separate body, door and storage qualification. Generic van class is insufficient. |
+
+Use the exact ambient taxi body as the positive reference first. Then inspect the Vapid Shuttle's actual cargo layout, storage component and gate geometry without assuming it uses a particular van family; compare both with the Sojourn. A passenger seat, cargo bench, accessible rear door and luggage slot are distinct capabilities. Existing [parked shuttle seat tests](README.md) and [Session 79](../../ai/0.6.1-next-session.md) remain valid for their tested passenger journeys only. For each body verify stopped approach, unobstructed rear space, door state, valid native storage slot, transfer in/out, occupied seat clearance and no conflict with progressive boarding. No larger capacity or taxi eligibility change is approved.
+
+### 0.7 Proposed native-only proof of concept — gated, not implementation
+
+1. **Passive observation and asset correlation:** identify the authored event, model, clip/graph names, configs, sockets, participants and observed stage order. Compare native trace and video; no changes to ambient actors. Deliver an evidence table with exact hashes and sources.
+2. **Static ABI gate:** locally inspect existing RE/binary metadata and the storage task's actual script call sites; recover full descriptor size, alignment, modes, offsets, entity field representation, any managed object requirements, lifetime, return semantics and safe teardown. Confirm carry config and slot/flags using a known compatible object. If the authored event is a registered scene, recover the proper scene identifier, roles, playback and ownership contract instead of guessing from the dictionary name. If VISE lacks a safe bridge for either path, stop and report the missing upstream capability.
+3. **Isolated proof after separate authorization:** one owned test ped, one identified suitcase, one exact reference taxi body in a quiet test area, no ordinary ride, no saves/inventory modifications. Use Rockstar's event/carry/storage mechanism, not manual attachments or custom clip sequencing as substitute evidence. Verify naturally acquired/held/rolled luggage, native load, independent carry/storage readbacks, door closes, natural entry and travel, stopped exit, native retrieval/unload and cleanup. If the native system replaces the visible object, account for the logical item and both handles. If the taxi event only supports loading, report partial success; do not claim unloading. First test known vehicle, then same procedure on Shuttle and Sojourn. A manually played loading animation alone fails this proof.
+4. **Lifecycle and integration gate:** only after native success, design a narrow optional adapter around the existing passenger controller, not a new dispatcher, ride coordinator or passenger state machine. Acquire luggage after verified passenger identity/appearance; keep individual readiness and seat reservations. Native task must finish safely or return a known abort disposition before that rider receives entry. Other riders continue existing progressive boarding unless actual rear geometry conflicts. Whole-party seated plus any new cargo departure guard only after owner approval. Never override active entry/exit, extend deadlines silently, double-settle or touch ambient actors. Test four/five riders with one bag before expanding. Keep current placement/appearance recovery, settlement and cleanup contracts. VISE tracked-object cancellation remains an unresolved gate from the prior compatibility review; use proven ownership/teardown or stop. No implementation now.
+
+**Go/no-go conclusion:** authored taxi loading has a named dictionary and reusable native task families have credible RE evidence. Complete native reproduction through VISE 1.1.0 is **not yet established**; the storage descriptor ABI, original event controller, exact airport model/config/socket mapping and native evidence are missing. Prefer native event replay if it is safely reusable outside its authored context; otherwise use only the verified general engine carry/storage mechanism if it proves equivalent for NPCs. If neither can be demonstrated, defer the feature. Do not revert to cosmetic implementation under this authorization.
+
+
+---
+
+## Original feasibility study (historical reference)
+
+The original visual-luggage recommendation is superseded by the owner's native-first research direction. Retain the catalogue, API map and safety evidence below; where this continuation supplies stronger information, use the updated findings. No cosmetic implementation is proposed or authorized.
 ## Evidence and baseline
 
 - Published RydeME develop inspected at [36ecc46](https://github.com/diskondire/RydeME-Partner/commit/36ecc46bdfabe2694d6256ae67566b3a38437582). The [Session 79 continuation](../../ai/0.6.1-next-session.md) reports working shared passenger lifecycle, Adaptive Placement V2, appearance recovery, progressive boarding and whole-party seat reservation, with physical luggage deferred. Actual unpushed local implementation, game files, live airport NPCs and installed VISE are not accessible in this review.
@@ -120,7 +240,7 @@ Use a separate prop record linked to booking ticket, rider identity, world gener
 
 Full handling adds a shared rear cargo interaction reservation and vehicle-specific staging geometry. Only the rider undertaking it may hold that cargo slot; other riders should continue their independent boarding where safe. Loading must finish or abort with the prop accounted for before that rider receives the natural entry task. Do not overwrite active enter/exit tasks or extend timeouts silently. Close only doors opened by this interaction, and only when safe and identity/state remain valid. No drive-away with unresolved rear interaction. Any new departure gate, dwell allowance or customer-facing delay requires owner approval and matched economics/UAT. Keep ordinary rides unchanged; no luggage capacity/seat changes or new payouts.
 
-## 6. Options and recommendation
+## 6. Original options and recommendation (historical; superseded)
 
 | Option | Visual result | Engineering assessment | Release recommendation |
 | --- | --- | --- | --- |
