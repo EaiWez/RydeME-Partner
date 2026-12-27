@@ -1258,7 +1258,7 @@ local function step(j: Job, dt: number)
         end
         if j.info.rideId=="RydeVans" and j.info.test and Profiles.dev() then Nav.priorityPickup() end
         if j.spot == nil or not j.door_done then
-            local saved=j.info.survey==true and (j.pickup :: any).slot==-1
+            local saved=j.info.survey==true and (j.pickup :: any).slot<0
             if saved then j.spot_cand,j.spotOwner=j.pickup.wait,"pickup spot" end
             local state = Spot.settle(j, distance(at, j.pickup),saved)
             if saved and state~="busy" then
@@ -1994,6 +1994,17 @@ local function step(j: Job, dt: number)
             for _,ped in Group.roster(j) do
                 if not Pilot.outside(ped) then remaining+=1 end
             end
+        end
+        if shift and shift.survey and (remaining==0 or j.timer>LEAVE_LIMIT) then
+            -- Only sample at handoff. Missing handles or a timeout cannot certify an exit.
+            local outside=0
+            for _,ped in Group.roster(j) do
+                if exists(ped) then
+                    local ok,inside=call("PED::IS_PED_SITTING_IN_VEHICLE","h,h->b",ped,cab)
+                    if ok and inside==false and Pilot.outside(ped) then outside+=1 end
+                end
+            end
+            shift.survey.exited=outside
         end
         if remaining==0 or j.timer > LEAVE_LIMIT then
             local sh = shift

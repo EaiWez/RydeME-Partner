@@ -7,7 +7,7 @@ export function overlay(source) {
     assert.equal(source.split(marker).length, 2, 'Incompatible Partner entry: ' + marker)
     source = source.replace(marker, body.replaceAll('\n', newline) + newline + marker)
   }
-  insert('App.init({', `-- Optional Coordinate Suite with travel gate. Absence or initialization failure must leave Partner usable.
+  insert('App.init({', `-- Optional Coordinate Suite with independent route tests. Absence or initialization failure must leave Partner usable.
 local surveyOK, coordinates = pcall(function()
     local test = require("coordinate_test")
     test.install(function()

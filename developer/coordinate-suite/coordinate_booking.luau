@@ -6,6 +6,7 @@ local Pick=require("rydeme/locations/pick")
 local Vans=require("rydeme/vans/control")
 local Cabs=require("rydeme/vehicles/cabs")
 local Travel=require("coordinate_travel")
+local Locations=require("coordinate_locations")
 local B={}
 local pending,active,serial=nil,nil,0
 local last={active=false,reason="Ready",developer=true}
@@ -45,14 +46,64 @@ local function snapshot(r,requested)
         end
     end
     if #eligible==0 then return end
+    stop.surveyName=r.name
     stop.name,stop.tag=r.name,if r.category=="Airport" then 1 else 2
     return {place=stop,points=eligible,signature=table.concat(signature,"\n")}
 end
 
+-- Saved keys are scoped to the Suite. DB slots always come from Partner;
+-- neither a caller-provided eligibility flag nor a caller-provided XYZ is trusted.
+local function endpoint(input,requested,localSlot)
+    if type(input)~="table" or type(input.key)~="string" then return end
+    local key=input.key
+    local a=snapshot(input.record,requested)
+    if not a then return end
+    a.key=key
+    if key:match("^survey_%d+$") then
+        a.slot=localSlot
+    else
+        local row=Locations.get(key)
+        if not row or not row.eligible then return end
+        local canonical=snapshot(row,requested)
+        if not canonical or canonical.signature~=a.signature then return end
+        a=canonical
+        a.slot,a.key=tonumber(key:sub(4)),key
+    end
+    local wait=table.remove(a.points,if localSlot==-1 then math.random(#a.points) else 1)
+    a.place.wait,a.place.front,a.waitId=wait,wait,wait.id
+    return a
+end
+
 local function currentCopy(a)
-    local r=vise.exports.call("rydeme.survey.read.v1",a.key)
+    local r
+    if a.slot>0 then
+        r=Locations.get(a.key)
+        if not r or not r.eligible then return false end
+    else
+        r=vise.exports.call("rydeme.survey.read.v1",a.key)
+    end
     local s=snapshot(r,a.waitId)
     return s and s.signature==a.signature
+end
+
+local function pair(data)
+    local pickup,drop=data.pickup,data.drop
+    -- Keep the original single-survey contract for an older panel during reload.
+    local legacy=not pickup and not drop
+    if legacy then
+        if type(data.reverse)~="boolean" or type(data.record)~="table"
+            or data.reference~=(if data.record.category=="Airport" then 6185 else 5585) then return end
+        local key="db_"..data.reference
+        local reference={key=key,record=Locations.get(key)}
+        pickup=if data.reverse then reference else data
+        drop=if data.reverse then data else reference
+    end
+    local src=endpoint(pickup,if legacy and data.reverse then "W1" else data.waitId,-1)
+    local dst=endpoint(drop,if legacy and data.reverse then data.waitId else "Random",-2)
+    if not src or not dst then return end
+    if src.place.tag==dst.place.tag then return nil,"Choose one Airport and one Hotel" end
+    if Pick.distance(src.place,dst.place)<=400 then return nil,"Choose stops over 400 m apart" end
+    return {pickup=src,drop=dst,legacy=legacy}
 end
 
 -- Passive samples only. An inferred door is the intended door, not proof of opening.
@@ -95,46 +146,49 @@ function B.request(data,cab,why)
     end
     if why then return reject(why) end
     if not Vans.enabled() or not cab then return reject("Enable RydeVans only and park the Shuttle") end
-    if type(data)~="table" or type(data.key)~="string" or not data.key:match("^survey_%d+$")
-        or type(data.reverse)~="boolean" or type(data.count)~="number" or data.count%1~=0
-        or data.count<1 or data.count>5 then return reject("Invalid booking request") end
-    local ok,a=pcall(snapshot,data.record,data.waitId)
-    if not ok or not a then return reject("Check saved stop and waiting point within 10 m") end
-    if data.reference~=(if a.place.tag==1 then 6185 else 5585) then return reject("Invalid reference stop") end
-    local wait=table.remove(a.points,math.random(#a.points))
-    a.place.wait,a.place.front=wait,wait
-    a.waitId,a.cab,a.key=wait.id,cab,data.key
-    a.reverse,a.reference,a.count=data.reverse,data.reference,data.count
+    if type(data)~="table" or type(data.count)~="number" or data.count%1~=0
+        or data.count<1 or data.count>5 then return reject("Choose 1 to 5 passengers") end
+    local ok,a,reason=pcall(pair,data)
+    if not ok or not a then return reject(reason or "Check endpoints and waiting point within 10 m") end
+    local src,dst=a.pickup,a.drop
+    a.cab,a.count=cab,data.count
+    local focus=if a.legacy and data.reverse then dst else src
     local epoch,generation=P.epoch,Stats.generation()
     serial+=1
     local result={attempt=string.format("%s/%d",tostring(Pick.session),serial),
-        developer=true,active=true,key=a.key,waitId=a.waitId,reverse=a.reverse,count=a.count,
-        reference=a.reference,riders={},reason="Checking saved location"}
+        developer=true,active=true,key=focus.key,waitId=focus.waitId,reverse=data.reverse,count=a.count,
+        pickupKey=src.key,dropKey=dst.key,requestedWaitId=data.waitId,boarded=0,
+        reference=data.reference,riders={},reason="Checking saved location"}
     function a.current()
         return Vans.enabled() and epoch==P.epoch and generation==Stats.generation()
     end
     function a.valid()
         if not a.current() or not Stats.current(generation) then return false end
-        local read,match=pcall(currentCopy,a)
+        local read,match=pcall(function() return currentCopy(src) and currentCopy(dst) end)
         return read and match==true
     end
     -- Only Random may change anchor, and only before Party or any actor exists.
     function a.retryWalk()
-        if a.reverse or #a.points==0 or not a.valid() then return end
-        local q=table.remove(a.points,math.random(#a.points))
-        U.log("Survey walk failed "..a.waitId..", trying "..q.id)
-        a.waitId,result.waitId=q.id,q.id
+        if #src.points==0 or not a.valid() then return end
+        local q=table.remove(src.points,math.random(#src.points))
+        U.log("Survey walk failed "..src.waitId..", trying "..q.id)
+        src.waitId,result.waitId=q.id,q.id
         return q
     end
     function a.observe(j,state)
         B.observe(result,j,state)
+        local boarded=0
+        for _,r in result.riders do if r.seconds then boarded+=1 end end
+        result.boarded=boarded
     end
     function a.finish(outcome,reason)
         if a.done then return end
         a.done=true
         result.active,result.outcome,result.reason=false,outcome,reason or outcome
+        result.exited=a.exited
         active,pending=nil,nil
-        U.log(string.format("Survey booking %s %s %s %s %s",result.attempt,a.key,a.waitId,outcome,result.reason))
+        U.log(string.format("Survey booking %s %s %s -> %s %s boarded=%d exited=%s %s",
+            result.attempt,src.key,src.waitId,dst.key,outcome,result.boarded,tostring(result.exited),result.reason))
     end
     last,active,pending=result,a,a
     return last

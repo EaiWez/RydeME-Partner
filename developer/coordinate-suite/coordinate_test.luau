@@ -1,6 +1,7 @@
 -- Direct previews never dispatch. Saved test offers enter the shared ride
 -- lifecycle through a separate, one-shot Developer gate.
 local Booking=require("coordinate_booking")
+local Locations=require("coordinate_locations")
 local startBooking
 local H = require("vise_helpers")
 local U = require("rydeme/core/util")
@@ -209,6 +210,7 @@ local function readiness()
 end
 
 function Test.tick(dt)
+    Locations.tick()
     if Booking.pending() then Booking.tick(startBooking,driver(),bookingBlock()) end
     if not job then return end
     local ok,err=pcall(advance,dt)
@@ -221,7 +223,9 @@ end
 function Test.install(available,launch)
     gate,startBooking=available,launch
     vise.exports.provide("rydeme.coordinates.v1",function(command,data)
-        if command=="bookingReadiness" then return readiness()
+        if command=="locations" then return Locations.page(data)
+        elseif command=="location" then return Locations.get(data and data.key)
+        elseif command=="bookingReadiness" then return readiness()
         elseif command=="bookingStatus" then return Booking.status()
         elseif command=="booking" then return Booking.request(data,driver(),bookingBlock())
         elseif command=="travelGate" then

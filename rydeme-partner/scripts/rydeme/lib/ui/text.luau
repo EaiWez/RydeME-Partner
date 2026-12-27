@@ -157,7 +157,7 @@ function M.distance(meters: number): string
 end
 
 type Point = { x: number, y: number, z: number }
-type Where = { x: number, y: number, z: number, area: number?, label: number?, long: number? }
+type Where = { surveyName: string?, x: number, y: number, z: number, area: number?, label: number?, long: number? }
 
 -- VISE's Luau has no utf8 library: ASCII by string.upper, Latin-1 letters (two bytes, C3 A0..BE) by hand.
 function M.capitals(words: string): string
@@ -194,6 +194,7 @@ end
 
 -- A place by its name label, nil without one.
 local function place_name(p: Where): string?
+    if p.surveyName then return p.surveyName end
     local name = if (p.label or 0) ~= 0 then M.words_of(p.label :: number) else nil
     return if name ~= nil then with_kind(name, p.label) else nil
 end

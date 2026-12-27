@@ -6,8 +6,9 @@ local saved={schema=2,name="Test Gate",category="Airport",
 local key="survey_0002"
 local data={key=key,record=saved,waitId="W3",reverse=false,reference=6185,count=5}
 local partnerTick=tick
+local second
 local get=vise.storage.get
-vise.storage.get=function(k) if k==key then return saved end return get(k) end
+vise.storage.get=function(k) if k==key then return saved elseif k=="survey_0007" then return second end return get(k) end
 vise.storage.keys=function() return {key} end
 vise.menu={poll_cmd=function() end,sync=function() return true end}
 loaders.rydeme_coordinates()
@@ -86,7 +87,7 @@ for _,n in {5,1,2,3,4,5} do
     waitFor(function() return j.phase=="ride" or not Ride.trip() end,"boarding")
     if j.phase~="ride" then print(table.concat(logs," | ",math.max(1,#logs-12))) end
     check(j.phase=="ride" and #requests==n,"exact boarding "..n.." "..status().reason)
-    check(j.dest.slot==(if data.reverse then -1 else 6185),"requested drop")
+    check(j.dest.slot==(if data.reverse then -2 else 6185),"requested drop")
     travel(j.pickup,j.dest)
     local r=finished()
     check(r.outcome=="Completed" and r.waitId=="W3" and #r.riders==n,"terminal details "..r.reason)
@@ -159,4 +160,69 @@ check(legacy.phase=="ride","legacy trip ready")
 travel(legacy.pickup,legacy.dest)
 check(finished().outcome=="Completed","legacy complete")
 cleaned()
-print("Developer survey booking tests passed")
+local function independentRoutes()
+-- Independent route workspace: actual R1 projection and both saved exports.
+local function page(q) return command("locations",q) end
+check(not page({}).ready,"deferred catalogue")
+waitFor(function() return page({}).ready end,"catalogue warmup",100)
+local first=page({})
+check(first.total==1372 and #first.items==8,"all DB records")
+check(first.items[1].key~=page({offset=8}).items[1].key,"paged")
+local all=page({eligible=true})
+check(all.total==9,"qualified stops only "..all.total)
+check(page({eligible=true,category="Airport"}).total==3,"three terminals")
+check(page({eligible=true,category="Hotel"}).total==6,"six hotels")
+check(page({query="banner",eligible=true}).total==1,"case insensitive")
+local function db(slot)
+    local k="db_"..slot
+    return {key=k,record=command("location",{key=k})}
+end
+local central,banner=db(5585),db(6185)
+check(page({near=central.record.stop}).items[1].distance==0,"nearest")
+check(not db(5593).record.eligible and not db(5586).record,"upper terminal and slot alignment")
+check(central.record.wait.id=="W1" and central.record.eligible,"DB wait")
+local stagedHotel={key=key,record=saved}
+second={schema=2,category="Airport",name="Another saved gate",stop=table.clone(central.record.stop),
+    waitingPoints={table.clone(central.record.wait)}}
+second.waitingPoints[1].id="W8"
+second.wait=second.waitingPoints[1]
+local gate={key="survey_0007",record=second}
+data={pickup=gate,drop=central,count=5,waitId="Random"}
+check(not book().active,"same role")
+data.drop=stagedHotel
+data.waitId="W1"
+check(not book().active,"wrong pickup wait")
+data.waitId="W8"
+launch()
+saved.stop.y+=2
+Offer.respond(Offer.peek(),"accept")
+check(finished().outcome=="Failed","destination edited before acceptance")
+saved.stop.y-=2
+data.pickup=central
+data.waitId="W1"
+central.record.stop.x+=1
+check(not book().active,"stale DB geometry")
+central=db(5585)
+data.pickup=db(5593)
+data.pickup.record.eligible=true
+check(not book().active,"forged eligibility")
+for _,route in {{central,banner},{banner,gate},{gate,stagedHotel},{stagedHotel,central}} do
+    data.pickup,data.drop=route[1],route[2]
+    point=data.pickup.record.stop
+    data.waitId=if data.pickup==gate then "W8" else "Random"
+    launch()
+    local j=accept(5)
+    check(j.pickup.slot~=j.choice.result.slot,"distinct slots")
+    check(Pick.distance(j.pickup,point)<0.01 and Pick.distance(j.choice.result,data.drop.record.stop)<0.01,"both curbs")
+    waitFor(function() return j.phase=="ride" or not Ride.trip() end,"independent boarding")
+    check(j.phase=="ride","independent trip")
+    travel(j.pickup,j.dest)
+    local report=finished()
+    check(report.pickupKey==data.pickup.key and report.dropKey==data.drop.key and report.outcome=="Completed","pair identity")
+    check(report.waitId==(if data.pickup==gate then "W8" else "W1"),"effective waiting point")
+    check(report.boarded==5 and report.exited==5,"boarding and exit evidence")
+    cleaned()
+end
+print("Developer survey booking tests passed: 1372 records, 9 eligible, all four pairings")
+end
+independentRoutes()

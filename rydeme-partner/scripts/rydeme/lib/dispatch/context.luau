@@ -154,6 +154,15 @@ local function vanStop(slot,tag,d)
     return tag==2 and table.find(hotels,slot) and pools.stays[slot]=="Hotel" and d.gate and d.gate_m>0
 end
 
+-- The browser and planner share the same Shuttle allowlist and role guards.
+function M.surveyStop(slot)
+    if not table.find(vanStops,slot) then return end
+    local row,tag=M.resolve(slot)
+    if not row then return end
+    local d=Pick.contextPlace(row,true,true)
+    if d and vanStop(slot,tag,d) then return d,tag end
+end
+
 function M.new(from,hour,donor,kind,lo,hi,wish,airport,last,previousPickup,previousDrop)
     local t = if hour>=6 and hour<11 then 1 elseif hour>=11 and hour<17 then 2
         elseif hour>=17 and hour<22 then 3 else 4
@@ -226,7 +235,7 @@ function M.survey(p,request)
         return
     end
     p.survey=request
-    begin(p,"pick",p.cab,{if request.reverse then request.reference else -1})
+    begin(p,"pick",p.cab,{request.pickup.slot})
 end
 
 local function miss(p,why)
@@ -268,7 +277,12 @@ end
 
 local function add(p,slot)
     if p.leg=="pick" and p.skipped and p.skipped[slot] then return end
-    local staged=p.survey and slot==-1 and p.survey.place
+    local staged
+    if p.survey then
+        local endpoint=if p.leg=="pick" then p.survey.pickup else p.survey.drop
+        if endpoint.slot~=slot then M.cancel(p,"survey endpoint changed") return end
+        if slot<0 then staged=endpoint.place end
+    end
     local row,tag,x,y
     if staged then
         tag,x,y=staged.tag,staged.x,staged.y
@@ -497,7 +511,7 @@ function M.tick(p,dt)
             local outbound=c.result.tag==1
             p.origin=if outbound then "airport_transfer" else "hospitality"
             p.target=if outbound then "hospitality" else "airport_transfer"
-            begin(p,"dest",c.result,if p.survey then {if p.survey.reverse then -1 else p.survey.reference} elseif outbound then hotels else terminals)
+            begin(p,"dest",c.result,if p.survey then {p.survey.drop.slot} elseif outbound then hotels else terminals)
         else
             begin(p,"dest",c.result,if p.testTarget then {p.testTarget} else pools[p.target])
         end

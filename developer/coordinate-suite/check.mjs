@@ -41,7 +41,7 @@ local experiment,firstUse,freshProfile=true,false,false
   }
   for (const f of fs.readdirSync(live+'lib').filter(x=>/^(ui_kit.*|menu_bridge)\.luau$/.test(x))) add(f.slice(0,-5),read(live+'lib/'+f))
   add('travel_helpers',read(live+'lib/vise_helpers.luau'))
-  for (const k of ['coordinate_travel','coordinate_booking','coordinate_test','rydeme_coordinates']) {
+  for (const k of ['coordinate_travel','coordinate_locations','coordinate_booking','coordinate_test','rydeme_coordinates']) {
     const path=live+(k==='rydeme_coordinates'?'':'lib/')+k+'.luau'
     const source=label==='installed' && process.argv.includes('--verify-live') ? read(path) : own(k+'.luau')
     if(source!==own(k+'.luau')) throw Error('Add-on drift: '+path)
