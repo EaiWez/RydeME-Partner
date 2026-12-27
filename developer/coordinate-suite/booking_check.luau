@@ -197,7 +197,7 @@ data.waitId="W8"
 local function nodeTests()
     local original=vise.native.call
     local stop=second.stop
-    -- An alternate start seven metres down must not certify the upper deck.
+    -- Developer and ordinary bookings use the same origin search.
     vise.native.call=function(name,sig,x,...)
         if name=="PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING" then
             local y,z,out=...
@@ -210,14 +210,22 @@ local function nodeTests()
     end
     local upper=Pick.contextChoice(stop,{},"pick",0,0,0,nil,true,true)
     local ordinary=Pick.contextChoice(stop,{},"pick",0,0,0,nil,true)
-    check(#upper.starts==1 and upper.start.z==stop.z,"exclude lower deck starts")
+    check(#upper.starts==#ordinary.starts and upper.start.z==ordinary.start.z,"restore original origin search")
     check(#ordinary.starts>1 and ordinary.start.z<stop.z-6,"ordinary search unchanged")
     local dx,dz,endZ,empty=5,0.1,0,false
     local direct,retries,start=0,0,nil
+    local recover=false
     local function near(x,y,q) return math.abs(x-q.x)<0.2 and math.abs(y-q.y)<0.2 end
     vise.native.call=function(name,sig,h,...)
         if name=="PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING" then
             local y,z,out=...
+            if recover and math.abs(h-point.x)<45 and math.abs(y-point.y)<45 then
+                local alt=not near(h,y,point)
+                buffer.writef32(out,0,point.x+(if alt then 18 else 0))
+                buffer.writef32(out,4,point.y)
+                buffer.writef32(out,8,point.z-(if alt then 6.4 else 0))
+                return true
+            end
             if near(h,y,stop) then
                 buffer.writef32(out,0,h+dx)
                 buffer.writef32(out,4,y)
@@ -235,7 +243,7 @@ local function nodeTests()
             end
         end
         local r=roads[h]
-        if r and (near(r.u,r.v,stop) or (empty and near(r.u-dx,r.v,stop))) then
+        if r and (near(r.u,r.v,stop) or ((empty or (recover and r.z>point.z-1)) and near(r.u-dx,r.v,stop))) then
             if name=="PATH::SIMULATED_ROUTE_GET_ETA" then return 0 end
             if name=="PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION" then return end
         elseif r and near(r.u-dx,r.v,stop) and name=="PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION" then
@@ -263,6 +271,14 @@ local function nodeTests()
         check(finished().outcome=="Completed","node settlement")
         cleaned()
     end
+    -- Session 89: upper origin fails twice, lower alternate reaches only the same-level target node.
+    data.pickup,data.drop,data.waitId=gate,stagedHotel,"W8"
+    point={x=stop.x+500,y=stop.y,z=8.9}
+    recover,direct,retries=true,0,0
+    Offer.respond(launch(),"decline")
+    check(finished().outcome=="Cancelled" and direct==2 and retries==2 and start.z<3,"lower start plus target retry")
+    recover=false
+    data.pickup,data.drop,data.waitId=stagedHotel,gate,"W1"
     for _,case in {{5,-7,0,false},{26,0,0,false},{5,0,-7,false},{5,0,0,true}} do
         dx,dz,endZ,empty=case[1],case[2],case[3],case[4]
         direct,retries=0,0

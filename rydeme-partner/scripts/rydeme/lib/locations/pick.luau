@@ -69,12 +69,12 @@ local function add_start(out: { Point }, q: Point?)
     table.insert(out, q)
 end
 
-local function ring_starts(out: { Point }, from: Point, radius: number, survey: boolean?)
+local function ring_starts(out: { Point }, from: Point, radius: number)
     local ring: { Point } = {}
     for i = 0, START_DIRS - 1 do
         local a = i / START_DIRS * 2 * math.pi
         local q = closest_node({ x = from.x + radius * math.cos(a), y = from.y + radius * math.sin(a), z = from.z })
-        if q ~= nil and (not survey or math.abs(q.z-from.z)<2) then
+        if q ~= nil then
             table.insert(ring, q)
         end
     end
@@ -86,12 +86,10 @@ local function ring_starts(out: { Point }, from: Point, radius: number, survey: 
     end
 end
 
-local function start_nodes(from: Point, survey: boolean?): { Point }
+local function start_nodes(from: Point): { Point }
     local out: { Point } = {}
-    local first=closest_node(from)
-    if survey and (not first or math.abs(first.z-from.z)>=2) then first=from end
-    add_start(out, first)
-    ring_starts(out, from, START_RINGS[1], survey)
+    add_start(out, closest_node(from))
+    ring_starts(out, from, START_RINGS[1])
     if #out == 0 then
         table.insert(out, from)
     end
@@ -462,10 +460,10 @@ export type Choice = {
     done: boolean,
 }
 
-local function choice(what: string, from: Point, o: Options, survey: boolean?): Choice
+local function choice(what: string, from: Point, o: Options): Choice
     -- No route plans from a lane or lot: its gate.
     local gate = (from :: any).gate
-    local starts = start_nodes(gate or from, survey)
+    local starts = start_nodes(gate or from)
     return { what = what, from = from, from_m = if gate ~= nil then (from :: any).gate_m or 0 else 0, start = starts[1], starts = starts, start_i = 1, ring_i = 1, start_ok = false,
         start_empty = {}, retried = {}, o = o, round = 0, list = {}, next_i = 1, probes = {}, best = nil, best_len = 0,
         seen = {}, result = nil, length = nil, done = false }
@@ -604,7 +602,7 @@ local function empty_route(c: Choice, p: Place): boolean
     while c.start_i >= #c.starts and c.ring_i < #START_RINGS do
         c.ring_i += 1
         local had = #c.starts
-        ring_starts(c.starts, c.from, START_RINGS[c.ring_i], c.survey)
+        ring_starts(c.starts, c.from, START_RINGS[c.ring_i])
         log(string.format("  starts used up: ring of %d m adds %d", START_RINGS[c.ring_i], #c.starts - had))
     end
     if c.start_i >= #c.starts then
@@ -823,7 +821,7 @@ function M.contextChoice(from,lists,leg,wish,floor,limit,approach,shuttle: boole
         o.lo=0
         o.ratio_max=math.huge
     end
-    local c=choice("C "..leg,from,o,survey and shuttle)
+    local c=choice("C "..leg,from,o)
     c.survey=survey and shuttle
     c.attempts=0
     return c
