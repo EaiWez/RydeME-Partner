@@ -1,0 +1,71 @@
+import fs from 'node:fs'
+import {execFileSync} from 'node:child_process'
+import {fileURLToPath,pathToFileURL} from 'node:url'
+import {createRequire} from 'node:module'
+import {overlay} from './overlay.mjs'
+import {modules} from '../../rydeme-partner/tests/modules.mjs'
+const shared = fileURLToPath(new URL('../../rydeme-partner/',import.meta.url))
+const {LuauState} = await import(pathToFileURL(createRequire(shared+'package.json').resolve('luau-web')))
+process.chdir(shared)
+const read = f => fs.readFileSync(f,'utf8')
+const own = f => read('../developer/coordinate-suite/'+f)
+const live = (process.argv[2] || 'L:/VODKA')+'/scripts/'
+const installed = f => read(live+f.replace('scripts/','').replace('rydeme/lib/','lib/rydeme/'))
+const git=(...args)=>execFileSync('git',args,{encoding:'utf8',maxBuffer:8e6})
+const dev1='9fb2af8f9cd721d74b3bba5ff898199624816d06'
+const changes=new Set(git('diff','--relative','--name-only',dev1,'HEAD','--','scripts/').trim().split(/\r?\n/))
+const previous=f=>changes.has(f) ? git('show',dev1+':rydeme-partner/'+f) : read(f)
+for (const [label,load] of [['checkout',read],['installed',installed],['dev.1',previous]]) {
+  const files = modules()
+  files.set('rdyeme_partner','scripts/rdyeme_partner.luau')
+  let code = `local vise,loaders,loaded={},{},{}
+local function require(k)
+    if loaded[k]==nil then loaded[k]=assert(loaders[k],k)() end
+    return loaded[k]
+end
+local experiment,firstUse,freshProfile=true,false,false
+`
+  const add=(k,s)=>{code+='loaders['+JSON.stringify(k)+']=function()\n'+s+'\nend\n'}
+  for (const [k,f] of files) {
+    if(label==='dev.1' && k==='rydeme/vans/diagnostics') continue
+    if(label==='installed' && !fs.existsSync(live+f.replace('scripts/','').replace('rydeme/lib/','lib/rydeme/'))) {
+      if(k==='rydeme/vans/diagnostics') continue
+      throw Error(f)
+    }
+    const src=load(f)
+    add(k,k==='rdyeme_partner' && !src.includes('require("coordinate_test")') ? overlay(src) : src)
+  }
+  for (const f of fs.readdirSync(live+'lib').filter(x=>/^(ui_kit.*|menu_bridge)\.luau$/.test(x))) add(f.slice(0,-5),read(live+'lib/'+f))
+  for (const k of ['coordinate_test','rydeme_coordinates']) {
+    const path=live+(k==='coordinate_test'?'lib/':'')+k+'.luau'
+    const source=label==='installed' && fs.existsSync(path) ? read(path) : own(k+'.luau')
+    if(source!==own(k+'.luau')) throw Error('Add-on drift: '+path)
+    add(k,source)
+  }
+  // Real VISE menu bridge and UI kit. Reuse the shared synthetic Shuttle world,
+  // including actual navigation, manager, walk, seat, ownership and exit code.
+  const world=read('tests/world.luau').replace(/local Pick=stub[\s\S]*?loaded\["rydeme\/locations\/pick"\]=Pick/,'')
+      .replace('local Ride=require','local chooseRoad=Pick.choose_tick\nlocal Ride=require')
+  const vans=read('tests/vans061.luau').split('check(V.enabled(),"van filter")')[0]
+  const base=code
+  for (const strict of [false,true]) {
+    code=base+[
+      strict ? '' : 'do local c=require("rydeme/core/config") c.wardrobePilot=false c.wardrobeTest34=false c.wardrobeExpansion="" end',
+      read('tests/mock.luau'),
+      'local api={} vise.exports={provide=function(k,v) api[k]=v end,call=function(k,...) return assert(api[k],k)(...) end} vise.gameui.mission_flag=function() return false end',
+      read('tests/context/roads.luau'),world,read('tests/passengers.luau'),vans,
+      strict ? own('check.luau').split('local beforeWrites')[0] +
+        '\ndo\nlocal originalCoords=loaded.vise_helpers.entity_coords\n'+
+        read('tests/wardrobe.luau').split('local function job()')[0] +
+        own('strict.luau')+'\nend' : own('check.luau')
+    ].join('\n')
+    const vm=await LuauState.createAsync()
+    try {
+      const [json] = await vm.loadstring(code,label,true)()
+      if(strict) {console.log(label,json); continue}
+      const row=JSON.parse(json)
+      if(row.name!=='River Hotel'||row.count!==5||row.category!=='Hotel'||row.tests.seated!==5||row.tests.board!=='passed') throw Error(json)
+      console.log(label,'passed',json)
+    } finally {vm.destroy()}
+  }
+}
