@@ -8,8 +8,10 @@ import { createHash } from 'node:crypto'
 const baseline = process.argv.includes('--baseline')
 const glyph = 'rdyeme_glyphs', label = 'rdyeme_labels'
 // Verified against label-local glyph replay. Pin UVs as well as submission counts.
+// dev.2 changes only the version text in these existing scenes. Verified
+// against the dev.1 renderer with only its version string changed.
 const optimized = {
-  phone: 'f813ecf70423f6e655c79617e78f2c9e23823f5d6b704f04b4e8a38b16ea928c',
+  phone: '3e782dd3f50b58482a65dbe7997c84702ada7a33c4178062d2b1df827c7fd76b',
   hud: '615d2e93bdc1f6b71bed3dfd1315b43c32f40ec3921120576e040b189d0d5dc0'
 }
 const reference = {
@@ -79,7 +81,7 @@ for (const mode of Object.keys(reference)) {
   const expected = { ...reference[mode] }
   if (!baseline && mode==='phone') Object.assign(expected, {
     sprites: 16187, glyphs: 13033,
-    hash: '15d0e429c37e5237e1d8ff458b58cff696239bb6d8a6a88865987dcb3fb4e268'
+    hash: '813efe7bd097e4fa8104658867fb8263fd9d5dbad0c174d082a1c95afd2e719e'
   })
   assert.deepEqual(audited.summary, expected, mode+' reference geometry drifted')
   if (audited !== original) {
