@@ -71,6 +71,7 @@ lib/rydeme/ui/prompt.luau
 lib/rydeme/ui/screen.luau
 lib/rydeme/ui/text.luau
 lib/rydeme/vans/control.luau
+lib/rydeme/vans/diagnostics.luau
 lib/rydeme/vehicles/cabs.luau
 lib/rydeme/vehicles/seat.luau
 lib/rydeme/vehicles/vehicle_db.luau
