@@ -6,7 +6,7 @@ local U=require("rydeme/core/util")
 local Travel=require("coordinate_travel")
 local bridge=Bridge.new()
 local title="RydeME Coordinate Suite"
-local page=bridge:add_menu("rydeme_coordinates",title,"F2 opens the suite. Enter or A opens dropdowns. In Database page, Left or Right jumps 10 pages.")
+local page=bridge:add_menu("rydeme_coordinates",title,"F2 opens the suite. Search Locations with Ctrl+F or /. Nearby shows map pins and world markers.")
 local menu={cursor=1,blur=false}
 local categories={"Other","Airport","Hotel","Nightlife","Business","Shopping","Residential","Transport","Leisure"}
 local purposes={"Standard","Airport transfer","Hospitality","Nightlife","Business","Shopping","Residential commute","Transport connection","Leisure"}
@@ -627,99 +627,189 @@ local function cycleTarget(delta)
     travelStatus=if #choices==1 then "Preset only" else "Destination selected"
 end
 
--- Only query Partner when opening a page, changing filters or retrying
--- a warming index. Cache the result for menu drawing and navigation.
-local routeFilters={"All","Airport","Hotel"}
+-- Page fetches are driven by navigation. Cache counts separately so an
+-- open, idle browser has no continuing database work.
 local filters={"All","Airport","Hotel","Hospitality","Inn","Motel","Resort","Nightlife","Business","Shopping","Residential","Transport","Leisure","Other"}
-function browser.load()
-    browser.retry=nil
-    local opts,entries={},{}
-    local near=browser.near
-    local cat=filters[browser.filter]
-    local args={query=browser.query,category=if cat=="All" then nil else cat,near=near,
-        eligible=if browser.role then true else nil,offset=browser.offset}
-    local pageData=db("locations",args)
+local listRows=8
+browser.totals={}
+local function firstRow(index,n)
+    return math.clamp(index-3,1,math.max(1,n-listRows+1))
+end
+
+-- Keep a small window of DB pages. Moving the highlight inside a cached
+-- page never calls Partner. Drawing never reads the database.
+local function dbEntry(i)
+    if i<1 or i>browser.total then return nil end
+    local offset=math.floor((i-1)/8)*8
+    local pageData=browser.cache[offset]
+    if not pageData then
+        local args=table.clone(browser.args)
+        args.offset=offset
+        local page=db("locations",args)
+        if not page or not page.ready or page.total~=browser.total then return nil end
+        pageData=page.items
+        if #browser.queue>=6 then browser.cache[table.remove(browser.queue,1)]=nil end
+        browser.cache[offset]=pageData
+        table.insert(browser.queue,offset)
+    end
+    local r=pageData[i-offset]
+    if r and type(r.key)=="string" and r.key:match("^db_%d+$") then return {key=r.key,record=r,db=i} end
+end
+
+local function distance(e)
+    return U.distance(browser.near,e.record.stop)
+end
+local function savedFirst(s,d)
+    return s and (not d or not browser.near or distance(s)<=distance(d))
+end
+
+-- Locate the split between saved and DB stops before the first visible
+-- row. A jump to the end of Nearby never has to walk all previous pages.
+local function window(start,n)
+    local saved=browser.saved
+    local skip=start-1
+    local low,high=math.max(0,skip-browser.total),math.min(skip,#saved)
+    if not browser.near then low=high end
+    while low<high do
+        local middle=math.ceil((low+high)/2)
+        if savedFirst(saved[middle],dbEntry(skip-middle+1)) then low=middle else high=middle-1 end
+    end
+    local si,di=low+1,skip-low+1
+    local entries={}
+    for i=start,math.min(start+n-1,browser.size) do
+        local s,d=saved[si],dbEntry(di)
+        if savedFirst(s,d) then entries[i]=s si+=1 else entries[i]=d di+=1 end
+    end
+    return entries
+end
+
+local function previewNearby(focus)
+    browser.preview={}
+    browser.focusKey=focus and focus.key
+    if not browser.near then return end
     local function add(e)
+        if e and Travel.valid(e.record.stop) and distance(e)<=200 then table.insert(browser.preview,e) end
+    end
+    add(focus)
+    for _,e in ipairs(browser.closest) do
+        if #browser.preview>=4 then break end
+        if not focus or focus.key~=e.key then add(e) end
+    end
+    dirty=true
+end
+
+local function moveResult(p,index)
+    p.index=index
+    browser.cursorIndex=index
+    local first=firstRow(index,p.total)
+    if first~=p.first then
+        p.first=first
+        p.entries=window(first,listRows)
+        p.options={}
+        for i,e in p.entries do
+            local dist=if browser.near then string.format("%.0fm  ",distance(e)) else ""
+            local source=if e.db then "DB " else "My "
+            p.options[i]=dist..source..e.key:match("%d+$").."  "..e.record.name
+        end
+    end
+    local e=p.entries[index]
+    if e then browser.offset=if e.db then math.floor((e.db-1)/8)*8 else 0 end
+    previewNearby(e)
+end
+
+function browser.showResults()
+    browser.showAfterLoad=false
+    local id=browser.role
+    if browser.retry then browser.showAfterLoad=true return end
+    if browser.size==0 then status="No matches / change filters" return end
+    local index=browser.cursorIndex
+    if not index and id and booking[id] then
+        for i,e in window(1,math.min(browser.size,16)) do
+            if e.key==booking[id].key then index=i break end
+        end
+    end
+    popup={id="results",total=browser.size,title=if id=="pickup" then "Choose pickup" elseif id=="drop" then "Choose destination"
+        elseif browser.progress then "UAT progress" elseif browser.mine then "My locations"
+        elseif browser.filter>1 then filters[browser.filter] else "Locations"}
+    moveResult(popup,index or 1)
+end
+
+function browser.load()
+    browser.retry,browser.cursorIndex,browser.countsDone=nil,nil,false
+    browser.offset=0
+    local group=(if browser.role then "eligible:" else "all:")..browser.query
+    if browser.group~=group then
+        browser.group=group
+        table.clear(browser.totals)
+    end
+    local cat=filters[browser.filter]
+    local args={query=browser.query,category=if cat=="All" then nil else cat,near=browser.near,
+        eligible=if browser.role then true else nil,offset=0}
+    local pageData=db("locations",args)
+    local saved,counts={},{}
+    for _,k in records do
+        local e=endpoint(k)
+        if not e or not Travel.valid(e.record.stop) or browser.role and not suitable(e) then continue end
         local r=e.record
-        if not r or not r.name or not r.stop or browser.role and not suitable(e) then return end
-        table.insert(entries,e)
+        if not (r.name.." "..k):lower():find(browser.query:lower(),1,true) then continue end
+        if browser.only and r.category~=browser.only then continue end
+        counts[r.category or "Other"]=(counts[r.category or "Other"] or 0)+1
+        if not args.category or args.category==r.category then table.insert(saved,e) end
     end
-    if browser.offset==0 then
-        local saved={}
-        for _,k in records do
-            local e=endpoint(k)
-            if e and Travel.valid(e.record.stop) and (not args.category or args.category==e.record.category)
-                and (e.record.name.." "..k):lower():find(browser.query:lower(),1,true) then table.insert(saved,e) end
-        end
-        for _,e in saved do add(e) end
-    end
-    local ready=pageData and pageData.ready==true and type(pageData.items)=="table"
-    browser.total=if ready then pageData.total else 0
-    browser.pages=math.max(1,math.ceil(browser.total/8))
-    if ready then
-        -- The nine approved stops fit in two bounded bridge calls. Keep the
-        -- general catalogue paged, even when a filter returns very few rows.
-        if browser.role and browser.offset==0 and browser.pages==2 then
-            local more=db("locations",{query=args.query,near=near,category=args.category,eligible=true,offset=8})
-            if more and more.ready and more.total==browser.total then
-                for _,r in more.items do table.insert(pageData.items,r) end
-                browser.pages=1
-            end
-        end
-        for _,r in pageData.items do
-            if type(r.key)=="string" and r.key:match("^db_%d+$") then add({key=r.key,record=r}) end
-        end
-    elseif pageData and pageData.ready==false then
-        browser.retry=vise.time.clock()+1
-    end
-    if near then
-        table.sort(entries,function(a,b)
-            local x,y=U.distance(near,a.record.stop),U.distance(near,b.record.stop)
+    if browser.near then
+        table.sort(saved,function(a,b)
+            local x,y=distance(a),distance(b)
             if x==y then return a.key<b.key end
             return x<y
         end)
     end
-    for i,e in entries do
-        local r=e.record
-        local distance=if near then string.format("%.0fm  ",U.distance(near,r.stop)) else ""
-        local source=if e.key:match("^db_") then "DB " else "My "
-        opts[i]=distance..source..e.key:match("%d+$").."  "..r.name
-    end
-    browser.options,browser.entries=opts,entries
+    local ready=pageData and pageData.ready==true and type(pageData.items)=="table"
+    browser.saved,browser.savedCounts,browser.args=saved,counts,args
+    browser.savedCount=0
+    for _,count in counts do browser.savedCount+=count end
+    browser.fullTotal=browser.savedCount+(if ready then pageData.total else 0)
+    if ready then browser.totals[browser.filter]=pageData.total end
     browser.ready=ready
+    browser.total=if ready and not browser.mine then pageData.total else 0
+    browser.pages=math.max(1,math.ceil(browser.total/8))
+    browser.size=#saved+browser.total
+    browser.cache,browser.queue={},{}
+    if ready then
+        browser.cache[0]=pageData.items
+        browser.queue[1]=0
+    elseif pageData and pageData.ready==false and not browser.mine then browser.retry=vise.time.clock()+1 end
+    browser.closest=if browser.near then window(1,4) else {}
+    previewNearby(browser.closest[1])
     status=if browser.retry then "Indexing locations..." elseif not ready then "DB unavailable / saved only"
-        elseif #opts==0 then "No matches / change filters" else "My surveys + "..browser.total.." database stops"
+        elseif browser.size==0 then "No matches / change filters" else #saved.." saved + "..browser.total.." database stops"
     dirty=true
     if browser.showAfterLoad and not browser.retry then browser.showResults() end
 end
 
--- A route picker makes the selection directly. The general browser keeps
--- inspection and its explicit actions, even for non-bookable database rows.
-function browser.showResults()
-    browser.showAfterLoad=false
-    local id=browser.role
-    if #browser.options==0 then
-        if browser.retry then browser.showAfterLoad=true end
+-- Fill category totals once per query, one request at a time while visible.
+-- Never build the whole catalogue in the menu VM.
+function browser.countNext()
+    if browser.retry or not browser.ready or browser.only or browser.countsDone then return end
+    local categoryTotals=browser.totals
+    for i=1,if browser.role then 3 else #filters do
+        if categoryTotals[i] then continue end
+        local data=db("locations",{query=browser.query,category=if i>1 then filters[i] else nil,
+            eligible=if browser.role then true else nil,offset=0})
+        if data and data.ready then categoryTotals[i]=data.total else browser.countsDone=true end
         return
     end
-    local index=1
-    if id and booking[id] then
-        for i,e in browser.entries do
-            if e.key==booking[id].key then index=i break end
-        end
-    end
-    popup={id="results",index=index,options=browser.options,entries=browser.entries,
-        title=if id=="pickup" then "Choose pickup" elseif id=="drop" then "Choose destination"
-            elseif browser.progress then "UAT progress" else "Locations"}
+    browser.countsDone=true
 end
+
 function browser.open(role)
     browser.parent,browser.cursor=section,menu.cursor
-    browser.progress=false
+    browser.progress,browser.mine=false,false
     browser.showAfterLoad=role~=nil
-    browser.role,browser.query,browser.near,browser.offset=role,"",nil,0
+    browser.role,browser.query,browser.near=role,"",nil
     local other=if role=="pickup" then booking.drop elseif role=="drop" then booking.pickup else nil
-    browser.filter=if not other then 1 elseif other.record.category=="Hotel" then 2 else 3
-    go("browse")
+    browser.only=if not other then nil elseif other.record.category=="Hotel" then "Airport" else "Hotel"
+    browser.filter=if browser.only then table.find(filters,browser.only) else 1
+    go("browse",2)
     browser.load()
 end
 function browser.warn(q)
@@ -774,6 +864,7 @@ local function typeField()
     local e=editing
     local inp=vise.input
     if inp.just_pressed("ESCAPE") or (inp.pad_is_down and inp.pad_is_down("B")) then
+        popup=e.previous
         editing=nil
     elseif inp.just_pressed("RETURN") then
         if e.id=="search" then
@@ -918,7 +1009,7 @@ local pages={
     saved={"SAVED LOCATIONS","record","bookings","retest","visit","edit","availability","remove","restore","savedLog"},
     testing={"RYDEME TESTING","setup","browse","progress","bookLog","checklist"},
     booking={"TEST BOOKING","pickup","drop","bookCount","bookWait","sendTest","swap","toPickup","checklist"},
-    browse={"LOCATION BROWSER","results","search","filter","nearby","dbPage"},
+    browse={"LOCATION BROWSER","search","results","mine","nearby","dbPage"},
     result={"TRIP RESULT","details","repeatTrip","reverseTrip","newTrip"},
     travel={"TELEPORT","destination","custom","travelAction"},
 }
@@ -992,7 +1083,11 @@ localRow("swap","Swap route","Swap endpoints. Reset pickup to Random.")
 localRow("toPickup","Teleport to pickup","Select the target, then confirm teleport.")
 localRow("results","Locations","Inspect a location or choose a route stop.")
 localRow("search","Search","Type a name. Ctrl+Back clears the search.")
-localRow("filter","Category","Filter saved and database locations.","choice")
+localRow("mine","My locations","Inspect your saved stops.")
+for i=2,#filters do
+    localRow("cat"..i,filters[i],"Browse "..filters[i].." locations.")
+    table.insert(pages.browse,"cat"..i)
+end
 localRow("nearby","Nearby","Sort by distance from your current position.","choice")
 localRow("dbPage","Database page","Open the list and jump to any page.","choice")
 localRow("details","Result details","Boarding, unloading and seat timings.")
@@ -1015,9 +1110,8 @@ local function updateBooking()
     rows.setup.value=if booking.active then "Active" else "Shuttle  >"
     rows.bookLog.value=tostring(#logbook.recent)
     if section=="browse" then
-        rows.results.value=tostring(#browser.options).." shown"
+        rows.results.value=tostring(browser.size)
         rows.search.value=if browser.query=="" then "Enter name" else browser.query
-        rows.filter.value=filters[browser.filter]
         rows.nearby.value=if browser.near then "On" else "Off"
         rows.dbPage.value=if browser.ready then (browser.offset/8+1).." / "..browser.pages elseif browser.retry then "Loading" else "Unavailable"
     end
@@ -1123,12 +1217,11 @@ local function openList(id)
     local options,index={},1
     if id=="bookWait" then options,index=booking.labels,booking.index
     elseif id=="bookCount" then options,index=counts,booking.count
-    elseif id=="filter" then options,index=if browser.role then routeFilters else filters,browser.filter
     elseif id=="dbPage" then
         if not browser.ready or browser.total==0 then status="No database matches" return end
         index=browser.offset/8+1
         for i=1,browser.pages do
-            local last=if browser.pages==1 then browser.total else math.min(i*8,browser.total)
+            local last=math.min(i*8,browser.total)
             options[i]=string.format("Page %d     /     Stops %d - %d",i,(i-1)*8+1,last)
         end
     elseif id=="nearby" then
@@ -1316,32 +1409,39 @@ local function applyBrowserChoice(id,index)
             if not near then status="Position unavailable" return end
             browser.near=near
         else browser.near=nil end
-    elseif id=="filter" then browser.filter=index
     elseif id=="dbPage" then
-        browser.offset=(index-1)*8
-        browser.showAfterLoad=true
-        browser.load()
+        local firstDB=(index-1)*8+1
+        local first=dbEntry(firstDB)
+        if not first then status="No database matches" return end
+        local pos=firstDB
+        for _,s in browser.saved do
+            if not savedFirst(s,first) then break end
+            pos+=1
+        end
+        browser.cursorIndex=pos
+        browser.showResults()
         return
     end
-    browser.offset=0
     browser.load()
 end
 
 local function browseInput(id,dir)
     browser.showAfterLoad=false
-    if id=="results" then
-        if #browser.options==0 then browser.load() end
-        browser.showResults()
+    if id=="results" or id=="mine" or id:match("^cat%d+$") then
+        local filter=tonumber(id:sub(4)) or (if browser.only then table.find(filters,browser.only) else 1)
+        if filter==browser.filter and browser.mine==(id=="mine") and browser.size>0 then
+            browser.showResults()
+        else
+            browser.mine=id=="mine"
+            browser.filter=filter
+            browser.showAfterLoad=true
+            browser.load()
+        end
     elseif not dir then openList(id)
     elseif id=="dbPage" then
         if not browser.ready or browser.pages<=1 then return end
-        browser.offset=(browser.offset/8+dir)%browser.pages*8
-        browser.load()
-    elseif id=="nearby" then applyBrowserChoice(id,if dir==1 then 2 else 1)
-    elseif id=="filter" then
-        local n=if browser.role then #routeFilters else #filters
-        applyBrowserChoice(id,(browser.filter-1+dir)%n+1)
-    end
+        applyBrowserChoice(id,(browser.offset/8+dir)%browser.pages+1)
+    elseif id=="nearby" then applyBrowserChoice(id,if dir==1 then 2 else 1) end
 end
 
 local function bookingInput(r,dir)
@@ -1391,6 +1491,14 @@ local function listInput()
     end
     local d=if pressed("up") or pressed("left") then -1 elseif pressed("down") or pressed("right") then 1 else 0
     if d~=0 then
+        if p.id=="results" then
+            local index=(p.index-1+d)%p.total+1
+            if pressed("left") or pressed("right") then
+                index=math.clamp(p.index+d*listRows,1,p.total)
+            end
+            moveResult(p,index)
+            return
+        end
         if p.id=="dbPage" and #p.options>10 and (pressed("left") or pressed("right")) then
             p.index=math.clamp(p.index+d*10,1,#p.options)
         else p.index=(p.index-1+d)%#p.options+1 end
@@ -1401,6 +1509,7 @@ local function listInput()
         if p.id=="checklist" then return
         elseif p.id=="results" then
             local e=p.entries[p.index]
+            if not e then status="Catalogue changed / re-open" return end
             if browser.role then
                 selectSite({entry=e,parent=p},if browser.role=="pickup" then "Select as pickup" else "Select as destination")
             elseif browser.progress then popup={id="coverage",index=1,options=progressLines(e),parent=p}
@@ -1442,9 +1551,16 @@ function menu:_closed()
 end
 function menu:update()
     if editing then typeField() return true end
+    if section=="browse" and (not popup or popup.id=="results") and
+        (vise.input.just_pressed("SLASH") or (vise.input.is_down("CTRL") and vise.input.just_pressed("F"))) then
+        editing={id="search",text="",previous=popup}
+        popup=nil
+        browser.showAfterLoad=false
+        return true
+    end
     if popup then listInput() return true end
     local ids=pages[section]
-    if pressed("back") then
+    if pressed("back") or vise.input.just_pressed("ESCAPE") then
         if section=="home" or section=="testing" then return false end
         if confirmation then status="Cancelled" end
         if section=="booking" or section=="result" then go("testing")
@@ -1456,7 +1572,8 @@ function menu:update()
     local step=if pressed("down") then 1 elseif pressed("up") then -1 else 0
     if step~=0 then
         browser.showAfterLoad=false
-        self.cursor=(self.cursor-1+step)%(#ids-1)+1
+        local n=if section=="browse" and browser.role then (if browser.only then 5 else 7) else #ids-1
+        self.cursor=(self.cursor-1+step)%n+1
         if confirmation then confirmation,confirmUntil=nil,nil status="Cancelled" dirty=true end
         return true
     end
@@ -1590,13 +1707,108 @@ local function writeText(text,x,y,o)
     if o.capline then y-=size*0.24 end
     layout(text,f,size/f.px,x,y,o.color)
 end
-function menu:draw()
+local function scrollBar(x,y,h,index,n,shown)
+    if n<=shown then return end
+    local thumb=math.max(14,h*shown/n)
+    draw.rect(x,y,3,h,{36,58,88,1})
+    draw.rect(x,y+(h-thumb)*(index-1)/(n-1),3,thumb,blue)
+end
+
+-- The browser alone uses a persistent search strip and grouped rows.
+local function drawBrowser(line,x,y,w)
+    local p=popup
+    local results=p and p.id=="results"
+    local total=if results then p.total elseif not browser.role then #pages.browse-1 elseif browser.only then 5 else 7
+    local index=if results then p.index else menu.cursor
+    local pad=UI.input.device()=="pad"
+    for i=0,7 do draw.rect(x,y+i*8,w,8,{14+i,42+i*4,84+i*7,1}) end
+    draw.rect(x,y+62,w,2,blue)
+    line("RydeME",20,30,white,true)
+    line("LOCATION BROWSER",25,16,white,true,true)
+    y+=64
+    draw.rect(x,y,w,36,ink)
+    draw.rect(x,y,4,36,blue)
+    local crumb=if browser.progress then "PROGRESS" elseif browser.role=="pickup" then "PICKUP"
+        elseif browser.role then "DESTINATION" else "BROWSE"
+    line(if results and browser.role then "TEST  >  "..p.title else crumb.."  >  "..(if results then p.title else "LOCATIONS"),11,16,blue,true,false,w-151)
+    line(index.."  /  "..total,11,16,white,true,true)
+    y+=36
+    local focus=editing or (not results and index==1)
+    draw.rect(x,y,w,34,if focus then white else {17,25,38,1})
+    local query=if editing then editing.text.."|" elseif browser.query~="" then browser.query else "Search catalog..."
+    line(query,10,17,if focus then ink else muted,false,false,w-146)
+    line(if editing then "Enter / Esc" else "/  or  Ctrl+F",11,15,if focus then ink else muted,true,true)
+    y+=34
+    local function heading(text)
+        draw.rect(x,y,w,30,ink)
+        line(text,9,14,blue,true)
+        local left=math.ceil(measure(text,14,true))+27
+        draw.rect(x+left,y+15,w-left-14,1,{46,82,125,1})
+        y+=30
+    end
+    local function item(active,label,value,i)
+        draw.rect(x,y,w,37,if active then white elseif i%2==0 then {15,21,31,0.98} else {20,28,39,0.98})
+        if active then draw.rect(x,y,4,37,blue) end
+        local right=if value then math.max(50,measure(value,16,true)+17) else 0
+        line(label,11,18,if active then ink else white,active,false,w-right-36)
+        if value then line(value,12,16,if active then ink else muted,true,true) end
+        y+=37
+    end
+    local top=y
+    if results then
+        for i=p.first,math.min(p.total,p.first+listRows-1) do
+            item(i==index,p.options[i] or "Unavailable",nil,i)
+        end
+        scrollBar(x+w-5,top,y-top,index,total,listRows)
+    else
+        local first=math.clamp(index-3,2,math.max(2,total-listRows+1))
+        for i=first,math.min(first+listRows-1,total) do
+            if i==first or i==6 then heading(if i<6 then "SEARCH ALL LOCATIONS" else "CATEGORIES") end
+            local id=pages.browse[i+1]
+            local label,value=rows[id].text,rows[id].value
+            if i==2 or i>=6 then
+                local n=if i==2 then 1 else i-4
+                local saved=if n==1 then browser.savedCount else browser.savedCounts[filters[n]] or 0
+                local count=if browser.only then browser.fullTotal elseif browser.totals[n] then browser.totals[n]+saved else nil
+                label=if i==2 then browser.only or "All locations" else filters[n]
+                value=(if count then tostring(count) else "...").."   >"
+            elseif id=="mine" then value=browser.savedCount.."   >"
+            elseif id=="dbPage" then label="Jump to DB page" end
+            item(i==index,label,value,i)
+        end
+        scrollBar(x+w-5,top,y-top,math.max(1,index-1),total-1,listRows)
+    end
+    draw.rect(x,y,w,2,blue)
+    draw.rect(x,y+2,w,61,ink)
+    local hint=if editing then "Enter  Search     Esc / B  Cancel"
+        elseif results then (if pad then "Left / Right  Jump 8    A  Select    B  Back" else "Left / Right  Jump 8    Enter  Select    Esc  Back")
+        elseif pad then "D-pad  Move    A  Select    B  Back" else "Arrows  Move    Enter  Select    Backspace  Back"
+    local note=if browser.retry then "Indexing locations..." elseif not browser.ready then "Database unavailable"
+        elseif browser.size==0 then "No matches / Ctrl+F to search again"
+        elseif browser.near and not markers then "Enable Point markers in Capture points"
+        elseif browser.near then (if #browser.preview==0 then "No nearby stops within 200 m"
+            elseif browser.preview[1].key~=browser.focusKey then "Focus over 200 m / white pins nearby"
+            else "Yellow focus / white nearby  |  200 m")
+        elseif results then "Up / Down  Scroll all matches"
+        elseif index==1 then "Search by name or ID"
+        elseif index==4 then "Nearby shows stops on the map and in world"
+        elseif index==5 then "Jump within the filtered database"
+        else "Choose a list or search with Ctrl+F"
+    line(note,11,16,white,false)
+    line(hint,36,15,muted,false)
+end
+
+local function drawPanel(self)
     updateBooking()
     local ids=pages[section]
     local x,y,w=32,38,444
     local function line(text,top,size,color,bold,right,width,inset)
         writeText(text,if right then x+w-16-(inset or 0) else x+16,y+top,
             {size=size,color=color,bold=bold,align=if right then "right" else "left",max_width=width or w-32,capline=true})
+    end
+    if section=="browse" and (not popup or popup.id=="results") then
+        drawBrowser(line,x,y,w)
+        return
     end
     draw.rect(x,y,w,50,{16,48,93,0.98})
     draw.rect(x,y+48,w,2,blue)
@@ -1620,14 +1832,15 @@ function menu:draw()
             line(p.key,70,16,muted,false)
             y+=95
         end
-        local first=math.clamp(p.index-2,1,math.max(1,#p.options-4))
+        local first=firstRow(p.index,#p.options)
         if p.id~="remove" then
             draw.rect(x,y,w,38,ink)
             line(if p.id=="record" then "SAVED LOCATIONS" else p.title or rows[p.id].text,12,20,blue,true,false,w-115)
             line(p.index.."  /  "..#p.options,13,17,muted,true,true)
             y+=38
         end
-        for i=first,math.min(first+4,#p.options) do
+        local listTop=y
+        for i=first,math.min(first+listRows-1,#p.options) do
             local active=p.index==i
             draw.rect(x,y,w,37,if active then white else {18,28,43,0.98})
             draw.rect(x,y,4,37,if active then blue else ink)
@@ -1641,9 +1854,10 @@ function menu:draw()
             end
             y+=37
         end
+        scrollBar(x+w-5,listTop,y-listTop,p.index,#p.options,listRows)
         draw.rect(x,y,w,39,ink)
         local pad=UI.input.device()=="pad"
-        local hint=if pad then "D-pad  Navigate     A  Apply     B  Cancel" else "Arrows  Navigate     Enter  Apply     Backspace  Cancel"
+        local hint=if pad then "D-pad  Move     A  Apply     B  Cancel" else "Arrows  Move     Enter  Apply     Esc  Cancel"
         if p.id=="record" then
             hint=if p.remove then (if pad then "Left  Select     A  Review removal     B  Back" else "Left  Select     Enter  Review removal     Esc  Back")
                 elseif pad then "Up / Down  Browse    A  Select    Right  Remove"
@@ -1651,8 +1865,6 @@ function menu:draw()
         end
         if p.id=="dbPage" and #p.options>10 then
             hint=if pad then "Up/Down  1    Left/Right  10    A  Go    B  Back" else "Up/Down  1    Left/Right  10    Enter  Go    Esc  Back"
-        elseif p.id=="results" and browser.role then
-            hint=if pad then "A  Select stop     B  Search and filters" else "Enter  Select stop     Backspace  Search and filters"
         elseif p.id=="report" or p.id=="checklist" then
             hint=if pad then "D-pad  Review     A  Select     B  Back" else "Arrows  Review     Enter  Select     Backspace  Back"
         end
@@ -1663,8 +1875,8 @@ function menu:draw()
     line(ids[1],12,18,blue,true)
     line(self.cursor.."  /  "..(#ids-1),12,17,muted,true,true)
     y+=37
-    local first=math.clamp(self.cursor-3,2,math.max(2,#ids-6))
-    for i=first,math.min(#ids,first+6) do
+    local first=firstRow(self.cursor,#ids-1)+1
+    for i=first,math.min(#ids,first+listRows-1) do
         local r=rows[ids[i]]
         local active=i-1==self.cursor
         local bg=if active then white elseif i%2==0 then {16,24,36,0.97} else {21,30,43,0.97}
@@ -1710,7 +1922,7 @@ function menu:draw()
         line(if section=="travel" then target.label else warning or status,37,18,white,false)
         line(help,62,17,muted,false)
         local pad=UI.input.device()=="pad"
-        line(if pad then "Stick   Walk     D-pad   Menu     A   Select     B   Back" else "WASD  Walk    Arrows  Menu    Enter  OK    Backspace  Back",86,15,muted,false)
+        line(if pad then "Stick   Walk     D-pad   Menu     A   Select     B   Back" else "WASD  Walk    Arrows  Move    Enter  OK    Esc  Back",86,15,muted,false)
     end
 end
 
@@ -1721,6 +1933,7 @@ local pins={}
 local function visiblePoints()
     if not enabled or not markers then return nil end
     if booking.active then return nil end
+    if UI.busy() and section=="browse" and browser.near then return {nearby=browser.preview} end
     if UI.busy() and section=="booking" then return booking.pickup and booking.pickup.record end
     if UI.busy() and section=="saved" then
         if selected and not selected.disabled then return selected end
@@ -1743,14 +1956,25 @@ end
 local function syncMap(points)
     local generation
     local wanted={}
-    if points then
+    if points and points.nearby then
+        for i,e in points.nearby do wanted[e.key]=e.record.stop end
+    elseif points then
         wanted.stop,wanted.entrance=points.stop,points.entrance
         for _,q in waiting(points) do wanted[q.id]=q end
     end
     for id in wanted do pins[id]=pins[id] or {} end
     for id,pin in pins do
         local q=wanted[id]
-        if q==pin.point then continue end
+        local color=if points and points.nearby then
+            (if browser.focusKey==id then colors.wait else colors.entrance)
+            else colors[id] or colors.wait
+        if q==pin.point then
+            if pin.handle and pin.color~=color and q then
+                U.call("MAP::_BLIP_OVERRIDE_COLOUR","i32,b,u32->b",pin.handle,true,color)
+                pin.color=color
+            end
+            continue
+        end
         if generation==nil then
             local ok,g=pcall(vise.gameui.save_get,"Ober Pro Stats")
             if not ok or type(g)~="number" then return end
@@ -1759,12 +1983,47 @@ local function syncMap(points)
         removeOwned(pin,generation)
         pin.point,pin.generation=q,generation
         if not q or not Travel.valid(q) then pins[id]=nil continue end
-        local color=colors[id] or colors.wait
+        pin.color=color
         local ok,id=U.call("MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",0x85C4987B,q.x,q.y,q.z)
         if not ok or type(id)~="number" or id==0 then continue end
         pin.handle=id
         U.call("MAP::_BLIP_OVERRIDE_COLOUR","i32,b,u32->b",id,true,color)
         U.call("HUD::SET_BLIP_SCALE","i32,f32->b",id,0.75)
+    end
+end
+-- Projection is limited to four browser stops. Draw the menu first so
+-- world pins never displace controls under VISE's shared sprite budget.
+function menu:draw()
+    drawPanel(self)
+    if section~="browse" or not browser.near or not enabled or not markers or booking.active
+        or editing or not UI.hooks.world_to_screen then return end
+    local width,height=draw.width(),draw.height()
+    local seen={}
+    for i,e in browser.preview do
+        if draw.count()>342 then break end
+        local q=e.record.stop
+        local sx,sy=UI.hooks.world_to_screen(q.x,q.y,(q.groundZ or q.z)+1.2)
+        if not sx or not sy or sx<=0 or sy<=0 or sx>=1 or sy>=1 then continue end
+        local x,y=sx*width,sy*height
+        if x<492 and y<630 then continue end
+        local blocked=false
+        for _,pt in seen do
+            if math.abs(pt.x-x)<32 and math.abs(pt.y-y)<42 then blocked=true break end
+        end
+        if blocked then continue end
+        table.insert(seen,{x=x,y=y})
+        local focus=e.key==browser.focusKey
+        local color=if focus then amber else white
+        draw.rect(x-3,y-14,6,15,ink)
+        draw.rect(x-1,y-13,2,13,color)
+        draw.rect(x-8,y-25,16,15,ink)
+        draw.rect(x-6,y-23,12,11,color)
+        draw.rect(x-2,y-20,4,5,ink)
+        if focus and draw.count()<303 then
+            local left=math.clamp(x-112,8,width-232)
+            draw.rect(left,y-55,224,27,ink)
+            writeText(e.record.name,left+8,y-48,{size=16,color=color,bold=true,max_width=208,capline=true})
+        end
     end
 end
 UI.hud(function()
@@ -1813,8 +2072,10 @@ vise.on_tick(function(dt)
             dirty=true
         else browser.pendingStop=nil end
     end
-    if enabled and section=="browse" and UI.busy() and not popup and not editing
-        and browser.retry and now>=browser.retry then browser.load() end
+    if enabled and section=="browse" and UI.busy() and not popup and not editing then
+        if browser.retry and now>=browser.retry then browser.load()
+        elseif not browser.retry then browser.countNext() end
+    end
     if survey.tests.active and now>=nextTest then
         nextTest=now+0.25
         local previous,t=status,survey.tests
