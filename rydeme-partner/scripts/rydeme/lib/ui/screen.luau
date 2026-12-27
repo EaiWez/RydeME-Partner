@@ -996,7 +996,7 @@ local function requestCard(info,remaining,a)
     glyph("car",91,265,38,accent,a)
     label(122,265,if info.rideId then Config.rideName(info.rideId) else info.title,29,252,accent,a,if info.rideId then "request" else nil)
     local n=info.pax or 1
-    right(265,if info.via then "RydePool, "..n.." riders" elseif n>1 then "Group of "..n else "Solo, 1 rider",23,244,GREY,a)
+    right(265,if info.party then info.party.." / "..n.." riders" elseif info.via then "RydePool, "..n.." riders" elseif n>1 then "Group of "..n else "Solo, 1 rider",23,244,GREY,a)
     local note=info.note or ""
     local test=info.test or string.sub(note,1,16)=="TEST / No payout"
     if test then note=string.gsub(note,"^TEST / No payout */? *","") end

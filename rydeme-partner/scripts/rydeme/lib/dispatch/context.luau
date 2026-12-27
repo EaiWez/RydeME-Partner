@@ -155,6 +155,8 @@ local function vanStop(slot,tag,d)
 end
 
 function M.new(from,hour,donor,kind,lo,hi,wish,airport,last,previousPickup,previousDrop)
+    local t = if hour>=6 and hour<11 then 1 elseif hour>=11 and hour<17 then 2
+        elseif hour>=17 and hour<22 then 3 else 4
     if airport and airport~="Off" then
         local p={id=1,purpose=rules[1][1],airport=airport,
             returning=false,donor=donor,kind=kind,lo=lo,hi=hi,wish=wish,
@@ -164,6 +166,7 @@ function M.new(from,hour,donor,kind,lo,hi,wish,airport,last,previousPickup,previ
                 M.cancel(p,"invalid RydeVans session")
                 return p
             end
+            p.period=t
             p.previousPickup,p.previousDrop=previousPickup,previousDrop
             -- A cab parked near its own gate needs a real approach probe
             -- unless it is already within the same-level arrival radius.
@@ -185,8 +188,6 @@ function M.new(from,hour,donor,kind,lo,hi,wish,airport,last,previousPickup,previ
         end
         return p
     end
-    local t = if hour>=6 and hour<11 then 1 elseif hour>=11 and hour<17 then 2
-        elseif hour>=17 and hour<22 then 3 else 4
     local profiles=require("rydeme/career/profiles")
     local purpose=profiles.value(8)
     local forced=nil
@@ -305,10 +306,16 @@ local function add(p,slot)
     end
     local list = p.lists[round]
     if vans then
-        -- Random order within each approach band and across all opposite
-        -- stops. Retain the last pair (either direction) only as a fallback.
+        -- One draw per completed transfer, shared by all probes. Favor a
+        -- nearby return within its approach band (65%), including a chance
+        -- to promote the exact reverse (30%). Never bypass checked routes.
+        local prior=p.completed
         d.rank=math.random()
         if not drop and atCurb(p.from,d) then
+            d.rank=-1
+        elseif not drop and prior and prior.roll<0.65 and slot==prior.to then
+            d.rank=-0.5
+        elseif drop and prior and prior.roll<0.30 and p.pick.result.slot==prior.to and slot==prior.from then
             d.rank=-1
         elseif drop and ((p.pick.result.slot==p.previousDrop and slot==p.previousPickup)
             or (p.pick.result.slot==p.previousPickup and slot==p.previousDrop)) then

@@ -65,7 +65,6 @@ local Doors=require("rydeme/locations/doors")
 local cache:any=nil
 local Vans=require("rydeme/vans/control")
 local normal={0,1,2}
-local shuttle={0,1,2,3,4}
 local alternate={0,6,5}
 local seatBones={0xA5E7C55C,0x0DB45630,0x8C981385}
 local function bone(veh:string, hash:number):boolean
@@ -75,7 +74,8 @@ end
 
 local function geometry(veh:string,model:string,class:number,seats:number,doors:number):any
     if class==8 or class==13 then cache=nil return nil end
-    local expanded=model==Vans.model and Vans.enabled()
+    local spec=if Vans.enabled() then Vans.vehicle(model) else nil
+    local expanded=spec~=nil
     local last=cache
     if last and last.expanded==expanded and last.veh==veh and last.model==model and last.class==class and last.count==seats
         and last.doors==doors and U.clock>=last.at and U.clock-last.at<1 then return last.result end
@@ -86,9 +86,13 @@ local function geometry(veh:string,model:string,class:number,seats:number,doors:
     local ids=if got and type(layout)=="number" and bit32.band(layout,0xFFFFFFFF)==0xA3F915B9 then alternate else normal
     -- Only the verified Shuttle layout exposes two more Group seats.
     -- Each must have a live entry point, a door and non-warp access.
-    if expanded and seats>=5 and total>=6 and got and type(layout)=="number"
-        and bit32.band(layout,0xFFFFFFFF)==0xE67690A6 then ids=shuttle end
-    local result:any={ids=ids,side={},ahead={},capacity=math.min(seats,math.max(0,total-1))}
+    if spec and class==spec.class and doors==spec.doors and seats>=#spec.ids and total>#spec.ids
+        and got and type(layout)=="number" and bit32.band(layout,0xFFFFFFFF)==spec.layout then
+        ids=spec.ids
+    else
+        spec=nil
+    end
+    local result:any={ids=ids,van=spec,side={},ahead={},capacity=math.min(seats,math.max(0,total-1))}
     cache.result=result
     if total<2 or seats==0 then return result end
     local ped,at=H.player_ped(),U.position(veh)
@@ -122,7 +126,7 @@ local function seatAccess(veh:string,index:number,class:number?,seats:number?,ge
     local valid,pillion,warp=access(veh,index,class,seats)
     if not geo then return valid,pillion,warp end
     -- Never expand warp-only access for cargo vans. Open cars need a verified door and seat.
-    return geo.side[index]~=nil and (valid or (geo.ids~=shuttle and warp==true and class~=12)),false,warp
+    return geo.side[index]~=nil and (valid or (not geo.van and warp==true and class~=12)),false,warp
 end
 
 -- Reuse the verified entry position in vehicle space, even if the cab moves.
@@ -138,6 +142,12 @@ function M.frontReach(veh:string):number?
     local c=cache
     if c and c.veh==veh and c.result then return c.result.frontReach end
     return nil
+end
+
+-- Refresh structural evidence on explicit acceptance even within the
+-- one-second geometry cache. The occupancy checks are always fresh.
+function M.refreshLayout(veh:string)
+    if cache and cache.veh==veh then cache=nil end
 end
 
 function M.indices(veh:string):{number}
@@ -201,7 +211,7 @@ function M.inspect(veh: string): any
             end
         end
     end
-    if ids==shuttle then v.shuttle=true end
+    if geo then v.van=geo.van end
     if geo then v.usable=math.min(v.usable,geo.capacity) end
     if sample then
         vise.log(string.format("[RydeBike D2] model=%s class=%s bike=%s passengers=%s seat=0 warpOnly=%s state=%s usable=%s available=%s",
@@ -257,6 +267,7 @@ function M.free_seats(veh: string, order: { number }, strict: boolean?): { numbe
     local okd,doors=native("VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS","h->i32",veh)
     if not model or not seats or not okc or not okd or type(doors)~="number" or type(class)~="number" then return {} end
     local geo=geometry(veh,model,class,seats,doors)
+    if #order>3 and (not geo or not geo.van or #order>#geo.ids) then return {} end
     if doors<=4 or cargo then
         order = { 0 }
     end
@@ -271,6 +282,15 @@ function M.free_seats(veh: string, order: { number }, strict: boolean?): { numbe
         end
     end
     return if strict or #out > 0 then out else skipped
+end
+
+-- Logical positions only. free_seats maps them to verified raw IDs.
+-- Bound the shared assignment search to the largest demonstrated party.
+function M.vanOrder(count:number):{number}
+    if count<4 or count>5 then return {} end
+    local order={}
+    for i=count-1,0,-1 do table.insert(order,i) end
+    return order
 end
 
 -- The seat a fare was sent to; then whether they got stuck or sat down.

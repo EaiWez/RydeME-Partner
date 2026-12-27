@@ -63,7 +63,7 @@ function M.capacity(cab)
     if not config.enabled then return 0 end
     local v=Cabs.inspect(cab)
     if v.reason or v.bike or v.free<2 or (v.class==12 and v.seats<=3) then return 0 end
-    local order=if v.shuttle then {4,3,2,1,0} else {2,1,0}
+    local order=if v.van then Cabs.vanOrder(#v.van.ids) else {2,1,0}
     return math.min(v.free,#Cabs.free_seats(cab,order,true))
 end
 

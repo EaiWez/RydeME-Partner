@@ -114,11 +114,11 @@ local function next_more(): number
 end
 local UNSEATED_LIMIT = 2
 local DEST_RETRY_WAIT = 3
-type Plan = { bookingRevision:number?, bookingTier:number?, airport:string?, ratingRange:number?, maxRide:number?, kind: string?, via: Pick.Choice?, via3: Pick.Choice?, checked: boolean?, info: any?, quote: any?, pick: Pick.Choice, dest: Pick.Choice?, wide: boolean, wish: number, lo: number, hi: number,
+type Plan = { partyRoll:number?, completed:any?, bookingRevision:number?, bookingTier:number?, airport:string?, ratingRange:number?, maxRide:number?, kind: string?, via: Pick.Choice?, via3: Pick.Choice?, checked: boolean?, info: any?, quote: any?, pick: Pick.Choice, dest: Pick.Choice?, wide: boolean, wish: number, lo: number, hi: number,
     floor: number?, done: boolean }
 -- After a decline the next offer waits (offer_at): hammering Decline must not spin through the town.
 -- `parting`: when the last ride ended at its stop, until the goodbye there is over.
-type Shift = { vans:boolean?, offerEpoch:number?, offerGeneration:number?, premiumOnly:boolean?, eligibilityAt:number?, cab: string, streak: number, next_at: number?, choosing: Plan?, offered: Plan?, alt: Plan?, ready: Plan?,
+type Shift = { sample:any?, completed:any?, lastPickup:number?, lastDrop:number?, lastPurpose:number?, vans:boolean?, offerEpoch:number?, offerGeneration:number?, premiumOnly:boolean?, eligibilityAt:number?, cab: string, streak: number, next_at: number?, choosing: Plan?, offered: Plan?, alt: Plan?, ready: Plan?,
     offer_at: number?, searching: number?, stop: Place?, away: boolean?, parting: number? }
 local DECLINE_PAUSE = 3 -- minimum
 local shift: Shift? = nil
@@ -264,6 +264,7 @@ local function end_job(text: string?, failed: boolean?, fled: boolean?, dragged:
             cab_light(j.cab, true)
         end
     end
+    if shift and shift.sample then Journal.sampleEnd(shift.sample,j) end
     job = nil
     if text ~= nil then
         Line.note(text, failed)
@@ -308,6 +309,7 @@ local function stop_shift(text: string?, failed: boolean?)
         Marks.clear_all()
     end
     end_job(nil, failed)
+    if shift and shift.sample then Journal.sampleStop(shift.sample) end
     Donor.release()
     shift = nil
     Line.clear()
@@ -378,6 +380,11 @@ local function plan_ride(from: Point)
     end
     local p = Context.new(from,if ok and type(hour)=="number" then hour else 12,
         passengerSource(airport),kind,band.lo,band.hi,wish,airport,sh and sh.lastPurpose,sh and sh.lastPickup,sh and sh.lastDrop)
+    if sh and sh.vans then
+        p.partyRoll=roll
+        p.completed=sh.completed
+        sh.completed=nil
+    end
     p.quote=quote
     p.bookingRevision,p.bookingTier=BookingPref.bookingRevision,BookingCareer.benefits(Stats.now).index
     if not p.airport then
@@ -428,7 +435,6 @@ local function start_ride(cab: string, p: Plan)
     local _, _, meters = planned(p)
     local ticket = Pay.accept(cab, p.quote, meters :: number, p.info.surge, p.kind~="Solo",p.info.supplement,p.info.gross)
     if ticket == nil then dismissed = "booking unavailable" return end
-    if p.airport=="RydeVans" then Vans.accepted() end
     Stats.offer("accept")
     job = {
         ticket = ticket, info = p.info, via3 = if p.via3 then p.via3.result else nil, via = if p.via then p.via.result else nil,
@@ -452,6 +458,9 @@ local function start_ride(cab: string, p: Plan)
     }
     if shift ~= nil then
         (shift :: Shift).stop = pickup
+        if shift.sample and p.dest and p.dest.result then
+            Journal.sampleStart(shift.sample,job,here,p.pick.length or 0,p.dest.result.slot)
+        end
     end
     cab_light(cab, true)
     log(string.format("ride at %.1f %.1f, pickup %s at %.1f %.1f %.1f", here.x, here.y, pickup.name, pickup.x,
@@ -470,6 +479,7 @@ local function from_cab(sh: Shift, here: Point): Point
 end
 
 local function retry_search(sh,reason)
+    if sh.sample then sh.sample.retries+=1 end
     local wait=if Profiles.dropRange() and Profiles.value(10)=="Instant" then 1 else math.random(10,20)
     sh.next_at=U.clock+wait
     log("Context waiting "..wait.."s / "..reason)
@@ -524,7 +534,7 @@ local function offer(sh: Shift, p: Plan)
         return
     end
     if (p.kind~="Solo" and capacity<math.max(2,pickups))
-        or (sh.vans and (p.airport~="RydeVans" or p.kind~="Group" or capacity<Vans.size()))
+        or (sh.vans and (p.airport~="RydeVans" or p.kind~="Group" or capacity<Vans.size(profile.model)))
         or (not sh.vans and not Group.allowed(p.kind,Stats.now))
         or (p.quote and not Tiers.valid(sh.cab,p.quote,profile)) then
         plan_cancel(p)
@@ -595,7 +605,7 @@ local function offer(sh: Shift, p: Plan)
         d=p.chain[#p.chain].result
     end
     card.kind=p.kind or "Solo"
-    card.pax=if sh.vans then Vans.size() elseif card.kind=="Shared" then pickups else capacity
+    card.pax=if sh.vans then Vans.size(profile.model) elseif card.kind=="Shared" then pickups else capacity
     card.car = profile.name
     card.rideId = quote.name
     card.surge,card.bonus,card.demand,card.extra=demand.rate,price-base,demand.reason,extra
@@ -611,6 +621,14 @@ local function offer(sh: Shift, p: Plan)
     log(string.format("quote %s $%d + $%d surge %.2fx stop +%ds",quote.name,base,price-base,demand.rate,extra))
     card.purpose,card.context=p.purpose,Pilot.tripContext(p)
     card.displayPurpose=p.displayPurpose or p.purpose
+    if sh.vans then
+        local context=card.context
+        card.party=Vans.party(context.period,context.arriving,p.partyRoll)
+        context.shuttleParty=card.party
+        card.displayPurpose=if context.arriving then "Airport arrival" else "Airport departure"
+        card.returnKind=if not p.completed or q.slot~=p.completed.to then "other"
+            elseif d.slot==p.completed.from then "reverse" else "curb"
+    end
     card.heading=rideName(quote.name).." / "..card.displayPurpose
     card.title=card.heading.."  $"..price
     card.test=Profiles.dev()
@@ -618,9 +636,10 @@ local function offer(sh: Shift, p: Plan)
     card.amount="$"..price
     card.footer=rideName(card.kind).."  /  "..(if card.via then pickups.." pickups" else "1 pickup")
     if card.drops then card.footer=rideName(card.kind).."  /  "..#card.drops.." drops" end
-    route=(if card.pax==1 then "1 rider" else card.pax.." riders").." / "..rideName(card.kind).."~n~"..route
+    route=(if card.pax==1 then "1 rider" else card.pax.." riders").." / "..(card.party or rideName(card.kind)).."~n~"..route
     sh.lastPurpose,sh.lastPickup,sh.lastDrop=p.id,q.slot,d.slot
     p.info = card
+    if sh.sample then Journal.sampleOffer(sh.sample,card) end
     Offer.start(card.title .. "~n~" .. route, q, d, card)
 end
 
@@ -669,6 +688,7 @@ local function validateOffer(answer:string,balance:any):string?
     end
     -- shift_tick already monitors the vehicle. Force a fresh physical inspection
     -- before accepting, spending a benefit, or breaking an existing streak.
+    if sh.vans and (answer=="accept" or answer=="keep") then Cabs.refreshLayout(sh.cab) end
     if (answer=="accept" or answer=="keep" or sh.streak>0) and not validOffer(sh,p) then return "withdraw" end
     if answer=="keep" then
         local c=Offer.peek()
@@ -778,7 +798,7 @@ local function start_shift()
             if not found then dismissed=rideName(requested).." unavailable / Check Ride Types" return end
         end
     end
-    shift = { vans=Vans.enabled(), premiumOnly=Tiers.premiumOnly(check), cab = cab, streak = 0, next_at = U.clock + dispatchWait(math.max(FIRST_FARE_DELAY,Demand.delay()) + Stats.delay(),Tiers.premiumOnly(check)) }
+    shift = { sample=Journal.sampleShift(), vans=Vans.enabled(), premiumOnly=Tiers.premiumOnly(check), cab = cab, streak = 0, next_at = U.clock + dispatchWait(math.max(FIRST_FARE_DELAY,Demand.delay()) + Stats.delay(),Tiers.premiumOnly(check)) }
     -- 6 s of title dragged (user 12-18)
     hud(6, Text.TITLE, 4)
     Line.hold(4.5)
@@ -1146,6 +1166,7 @@ local function step(j: Job, dt: number)
         return
     end
     local record = j.record
+    if record.sample then Journal.samplePosition(record,at) end
     if Services.active and (Services.tick(cab,at) or (Services.active and Services.active.point.kind=="Fuel"
         and in_cab and distance(at,j.pickup)<=Pickup.radius)) then
         Services.stop()
@@ -1675,6 +1696,7 @@ local function step(j: Job, dt: number)
         end
         Condition.start(j.record,cab)
         Pay.start(j.ticket)
+        if j.record.sample then j.record.sample.depart=U.clock end
         j.route_m = c.length or distance(at, dest)
         local direct=distance(at,dest)+(j.straightTail or 0)
         Journey.start(j.record,(j.route_m or j.ticket.meters)+(j.tail or 0),direct)
@@ -1840,6 +1862,11 @@ local function step(j: Job, dt: number)
             if Journal.finish(j.record,"Completed",j.record.late>0 and "Late pickup" or "Trip complete",result,nil,Stats.rating())==false then
                 dismissed="Payment records unavailable"
                 return
+            end
+            if j.record.sample then j.record.sample.paid=U.clock end
+            if shift and shift.vans and j.ticket.simulated and j.info.rideId=="RydeVans" then
+                -- Only a completed receipt grants the next search a return draw.
+                shift.completed={from=j.pickup.slot,to=dest.slot,roll=math.random()}
             end
             local group = j.info and j.info.kind == "Group"
             Cleanup.paid(fare, j.ticket.id, if group then 1 else j.record.row.riders or 1)

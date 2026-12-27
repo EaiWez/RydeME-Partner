@@ -410,6 +410,12 @@ do
             destination="Little Haiti",far="4.8 km"}
         offers.visible=function() return 2 end
         snapshot(51)
+        for _,party in {"Tourists","Family","Business"} do
+            offer.info={rideId="RydeVans",amount="$167",pax=5,party=party,test=true,
+                displayPurpose="Airport departure",pickup="Kowaachobee Hotel",near="0.0 km",
+                destination="VCIA Central Terminal",far="4.1 km",note="TEST / No payout / Surge 2.00x +$80"}
+            snapshot(111)
+        end
     end
     offers.peek,offers.visible=peek,visible
 end

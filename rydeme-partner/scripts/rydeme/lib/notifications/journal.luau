@@ -95,6 +95,8 @@ local pickupLines={
     waiting={"Hey, I'm here! I'll keep an eye out for you.", "Hi! I'm ready when you are.", "I'm here. Give me a wave when you pull up!"},
     door={"Hey, I'm by the entrance.", "I'm just outside the door. See you in a sec!", "I'll wait by the door for you."},
     walking={"Hey, I'm walking over now.", "On my way over. See you in a sec!", "Just heading over to meet you!"},
+    terminal={"We've just landed. We're waiting outside the terminal.", "We're all outside arrivals, ready for the hotel."},
+    hotel={"We're outside the hotel, ready for the airport.", "We've checked out. See you at the hotel entrance!"},
     group={"Hey, we're here!", "We're ready. We'll keep an eye out for you.", "Hi! We're together at pickup. See you soon!"}
 }
 -- Shuffle each category without touching the dispatch RNG. Remember text across edits.
@@ -130,6 +132,14 @@ end
 function J.passenger(j)
     local key=if j.info.kind=="Group" and not j.reduced then "group" elseif j.porch then "door"
         elseif j.walking then "walking" else "waiting"
+    if key=="group" and j.info.party and j.info.test and P.dev() then
+        local custom=Pref.messages.group
+        -- Respect custom group text, including live edits. The unmodified
+        -- two-line example is equivalent to the built-in defaults.
+        if not custom or (#custom==2 and custom[1]==pickupLines.group[1] and custom[2]==pickupLines.group[3]) then
+            key=if j.info.context.arriving then "terminal" else "hotel"
+        end
+    end
     local body=choose(key):gsub("{driver}",P.name())
     -- Preserve custom files, including the two old shipped examples on disk.
     if key=="group" and (j.info.pax or 0)>=3 then
@@ -284,6 +294,71 @@ function J.grace(stars,reviews)
     if reviews>0 and (tonumber(string.format("%.2f",stars/reviews)) or 0)>=C.minimumRating then return C.grace end
     return 0
 end
+-- Developer comparison samples live only for the current shift. The receipt
+-- stays the authority for money. Never put samples in the saved row.
+function J.sampleShift()
+    if not P.dev() or P.value(11)=="Off" then return nil end
+    return {epoch=P.epoch,start=U.clock,offers=0,returns=0,reversals=0,retries=0,
+        accepted=0,completed=0,total=0,other=0}
+end
+
+local function comparison(info)
+    return info.test and info.kind=="Group" and (info.rideId=="RydeVans" or info.rideId=="Economy XL")
+end
+
+function J.sampleOffer(m,info)
+    if not comparison(info) then m.other+=1 return end
+    m.service=info.rideId
+    m.offers+=1
+    if info.returnKind=="curb" or info.returnKind=="reverse" then m.returns+=1 end
+    if info.returnKind=="reverse" then m.reversals+=1 end
+end
+
+function J.sampleStart(m,j,at,approach,drop)
+    if not comparison(j.info) or not j.ticket.simulated then return end
+    m.accepted+=1
+    j.record.sample={last=at,empty=0,loaded=0,approach=approach,drop=drop,
+        idle=U.clock-(m.lastEnd or m.start)}
+end
+
+-- Reuse the position already read by the ride tick. Distances are sampled
+-- path lengths, distinct from the quoted road lengths.
+function J.samplePosition(s,at)
+    local t=s.sample
+    if s.closed then return end
+    local meters=U.distance(t.last,at)
+    if t.depart then t.loaded+=meters else t.empty+=meters end
+    t.last=at
+end
+
+function J.sampleEnd(m,j)
+    m.lastEnd=U.clock
+    local s=j.record
+    local t=s.sample
+    if not t then return end
+    s.sample=nil
+    if not P.dev() or m.epoch~=P.epoch then return end
+    local r=s.row
+    if r.status=="Completed" then m.completed+=1 m.total+=r.total end
+    local function duration(a,b)
+        return if a and b then math.max(0,b-a) else -1
+    end
+    U.log(string.format("compare #%d %s %s pax=%d party=%s route=%s/%s return=%s plan_m=%.0f/%.0f driven_m=%.0f/%.0f idle_s=%.1f approach_s=%.1f board_s=%.1f ride_s=%.1f exit_s=%.1f active_s=%.1f quote=%d surge=%.2f supplement=%d late=%d damage=%d fuel=%d tip=%d rewards=%d net=%d",
+        j.ticket.id,rideName(r.service),r.status,r.riders,j.info.party or "-",tostring(j.pickup.slot or 0),
+        tostring(t.drop or 0),j.info.returnKind or "-",t.approach,j.ticket.meters,t.empty,t.loaded,t.idle,
+        duration(s.start,s.arrivedAt),duration(s.arrivedAt,t.depart),duration(t.depart,t.paid),
+        duration(t.paid,U.clock),U.clock-s.start+t.idle,r.gross,r.surge,j.info.supplement or 0,
+        r.late,r.damage,r.fuel or 0,r.tip,(r.reward or 0)+(r.incentive or 0)+(r.distanceBonus or 0),r.total))
+end
+
+function J.sampleStop(m)
+    if not P.dev() or P.epoch~=m.epoch or (m.offers==0 and m.retries==0) then return end
+    local elapsed=U.clock-m.start
+    U.log(string.format("compare shift service=%s active_s=%.1f offers=%d returns=%d reversals=%d retries=%d other=%d accepted=%d completed=%d net=%d net_per_min=%.2f",
+        rideName(m.service or "unknown"),elapsed,m.offers,m.returns,m.reversals,m.retries,m.other,m.accepted,m.completed,m.total,
+        if elapsed>0 and m.offers>0 and m.other==0 then 60*m.total/elapsed else -1))
+end
+
 function J.begin(ticket, info, meters,stars,reviews)
     J.count = J.count + 1
     local limit = math.ceil(C.base + math.max(0,meters)*C.perKm/1000) + (info.extra or 0)

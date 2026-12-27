@@ -57,6 +57,14 @@ local function strictWeight(style, cue, purpose, context, weight)
 end
 
 local everyday = {Standard=true, Shopping=true, ["Residential commute"]=true, ["Transport connection"]=true}
+-- Reweight permitted airport looks only. Never derive a party from the
+-- catalogue family field, which identifies similar head components.
+local shuttleStyles = {
+    Tourists = {visitor=6, casual=6},
+    Family = {casual=4, smart=7, visitor=2},
+    Business = {business=10, formal=8, smart=4},
+}
+
 local function priority(style, info, strictCue)
     local purpose = info.purpose
     local stay = info.context and info.context.accommodation
@@ -69,6 +77,13 @@ local function priority(style, info, strictCue)
     local factor = 1
     if strictCue and info.context then
         weight, factor = strictWeight(style, strictCue, purpose, info.context, weight)
+    end
+    if strictCue and info.test and info.rideId=="RydeVans" and purpose=="Airport transfer" and weight>0 then
+        local preferred=info.context and shuttleStyles[info.context.shuttleParty]
+        if preferred then
+            local multiplier=preferred[style]
+            weight=if multiplier then weight*multiplier else math.min(5,weight)
+        end
     end
     local service = info.rideId
     local boost = 1

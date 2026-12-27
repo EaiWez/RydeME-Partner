@@ -334,6 +334,39 @@ end
 -- ownership checks. Use real Pilot, Wardrobe and manager on every case.
 if shippedCatalogue then
     local selector=require("rydeme/pilot/selector")
+    -- Use actual permitted primary looks in the same draw closure. Switching
+    -- themes must not reuse stale weights or widen the airport whitelist.
+    do
+        local pool,allow={},{}
+        local rules=require("rydeme/pilot/context")
+        local chosen={}
+        for _,m in data.models do
+            local rule=rules[m.model]
+            if m.phase~=5 and m.looks[1].screen=="everyday" and rule.jobs["Airport transfer"]
+                and (rule.tag=="casual" or rule.tag=="business" or rule.tag=="smart") and not chosen[rule.tag] then
+                local row=table.clone(m)
+                row.style,row.strictCue,row.jobs=rule.tag,rule.cue,rule.jobs
+                chosen[rule.tag]=m.model
+                table.insert(pool,row)
+                allow[m.model]={[m.preferred]=true}
+            end
+        end
+        check(#pool==3,"catalogue has all Shuttle cues")
+        local draw=selector.new(pool,{true,true,true,true},allow,521,true,nil,true,nil,nil,"Airport transfer")
+        local info={test=true,rideId="RydeVans",purpose="Airport transfer",context={period=2,pickup=1,dropoff=2}}
+        for theme,style in {Tourists="casual",Family="smart",Business="business"} do
+            info.context.shuttleParty=theme
+            local hit=0
+            -- Fresh history each time to measure the initial ranking only.
+            for seed=1,60 do
+                local pick=selector.new(pool,{true,true,true,true},allow,seed*919,true,nil,true,nil,nil,"Airport transfer")
+                if pick(info).model==chosen[style] then hit+=1 end
+            end
+            check(hit>=30,"preferred airport look "..theme.." "..hit)
+            local rider=draw(info,chosen[style])
+            check(rider.model~=chosen[style] and allow[rider.model][rider.outfit],"exclusion and permission retained")
+        end
+    end
     local original,host=selector.new,vise.native.call
     local peds=loaded["rydeme/passengers/peds"]
     local scan=peds.passer_by
@@ -931,7 +964,8 @@ if shippedCatalogue then
     local indices=cabs.indices
     cabs.indices=function() return {0,1,2,3,4} end
     local trip,riders=job(),{}
-    trip.info={kind="Group",pax=5,purpose="Airport transfer"}
+    trip.info={kind="Group",pax=5,purpose="Airport transfer",rideId="RydeVans",test=true,
+        context={period=2,pickup=1,dropoff=2,shuttleParty="Family"}}
     for i=1,5 do
         local member=if i==1 then trip else job()
         member.ticket,member.info=trip.ticket,trip.info

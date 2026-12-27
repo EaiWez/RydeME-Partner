@@ -84,6 +84,27 @@ for i,size in sizes do
     check(frame(4)=="expired" and calls==0,"close before key")
     buttons[1]=false
 end
+do
+    local van=table.clone(card)
+    van.rideId,van.pax,van.test,van.extra="RydeVans",5,true,0
+    van.pickup,van.destination="Kowaachobee Hotel","VCIA Central Terminal"
+    for _,theme in {"Tourists","Family","Business"} do
+        for _,arrival in {true,false} do
+            van.party,van.context=theme,{arriving=arrival}
+            for _,size in sizes do
+                table.clear(seen)
+                view=size
+                Offer.start("RydeVans",{}, {},van)
+                frame(0)
+                expect("5 riders")
+                expect(theme..(if arrival then " / Arrival" else " / Departure"))
+                expect("No payout")
+                check(calls<154 and bar,"Shuttle HUD sprite budget")
+                Offer.stop()
+            end
+        end
+    end
+end
 card.heading,card.pax="RydeXL",2
 card.amount="$125"
 card.footer="Group  /  1 pickup"

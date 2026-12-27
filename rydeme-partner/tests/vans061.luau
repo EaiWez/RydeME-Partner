@@ -45,6 +45,7 @@ local baseline=vise.native.call
 local failedSeat,blockAfter
 local stall,detour,walkCalls=false,false,0
 local wrongDriver=false
+local layout=0xE67690A6
 local rescore,initialPlan
 local crowd,roadHits=0,0
 local leadBlock
@@ -166,7 +167,7 @@ end
 vise.native.call=function(n,s,a,b,c,d,...)
     if wrongDriver and n=="VEHICLE::GET_PED_IN_VEHICLE_SEAT" and b==-1 then return "visitor" end
     if n=="VEHICLE::_GET_NUM_AVAILABLE_VEHICLE_SEATS" then return 6 end
-    if n=="VEHICLE::GET_VEHICLE_LAYOUT_HASH" then return 0xE67690A6 end
+    if n=="VEHICLE::GET_VEHICLE_LAYOUT_HASH" then return layout end
     if n=="ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME" then return 1 end
     if n=="ENTITY::GET_ENTITY_FORWARD_VECTOR" then return 0,1,0 end
     if n=="VEHICLE::_GET_ENTRY_POINT_POSITION" then
@@ -232,6 +233,64 @@ check(Group.capacity(cab)==3,"normal capacity unchanged")
 for i=1,5 do move(40) end
 selectRow()
 check(V.enabled(),"van filter")
+check(V.size(model)==5 and V.size("other")==0,"highest verified load only")
+check(V.party(1,false,.30)=="Business" and V.party(2,false,.30)=="Family"
+    and V.party(2,true,.41)=="Tourists" and V.party(2,false,.41)=="Family","direction and time cues")
+do
+    local old=model
+    model="0xBCAF15C845737BDD"
+    check(Tiers.check(cab,true).reason and Group.capacity(cab)<=3,"unverified van excluded")
+    model=old
+    layout=0
+    check(Tiers.check(cab,true).reason,"wrong layout rejected")
+    layout=0xE67690A6
+    doors=5
+    check(Tiers.check(cab,true).reason,"wrong body rejected")
+    doors=6
+    check(not Tiers.check(cab,true).reason and Group.capacity(cab)==5,"control layout restored")
+    check(#require("rydeme/vehicles/cabs").vanOrder(6)==0,"no unsupported assignment")
+end
+do
+    local journal=require("rydeme/notifications/journal")
+    local pref=require("rydeme/storage/preferences")
+    local custom=pref.messages.group
+    local info={test=true,kind="Group",pax=5,party="Family",rideId="RydeVans",context={arriving=true}}
+    local function text()
+        journal.passenger({info=info})
+        return journal.messages[1].body
+    end
+    pref.messages.group=nil
+    local arrivals=text()
+    check(string.find(arrivals,"terminal") or string.find(arrivals,"arrivals"),"terminal pickup text")
+    info.context.arriving=false
+    check(string.find(text(),"hotel"),"departure pickup text")
+    pref.messages.group={"Meet us by the side door."}
+    check(text()==pref.messages.group[1],"custom group message preserved")
+    pref.messages.group=custom
+    journal.clearMessages()
+    local original=P.value
+    P.value=function(i) return if i==11 then "Off" else original(i) end
+    check(not journal.sampleShift(),"comparison respects Diagnostics Off")
+    P.value=original
+    local metric=journal.sampleShift()
+    local xl={rideId="Economy XL",kind="Group",test=true}
+    journal.sampleOffer(metric,xl)
+    local r={row={status="Completed",service="Economy XL",total=72,gross=70,riders=3,tip=2,late=0,damage=0,surge=1},start=U.clock}
+    local j={info=xl,ticket={id=900,simulated=true,meters=1050},pickup={slot=123},record=r}
+    journal.sampleStart(metric,j,point,100,456)
+    journal.samplePosition(r,{x=point.x+10,y=point.y,z=point.z})
+    r.sample.depart=U.clock
+    journal.samplePosition(r,point)
+    check(r.sample.loaded==10 and r.sample.empty==10,"sampled XL approach and service distance")
+    journal.sampleEnd(metric,j)
+    journal.sampleEnd(metric,j)
+    check(metric.total==72 and metric.accepted==1 and metric.completed==1 and not r.row.sample,"XL sample once outside receipt")
+    journal.sampleStop(metric)
+    check(string.find(logs[#logs],"compare shift service=RydeXL") and string.find(logs[#logs],"net=72"),"XL shift ledger")
+    journal.sampleOffer(metric,{test=true,kind="Solo",rideId="Economy XL"})
+    journal.sampleStop(metric)
+    check(string.find(logs[#logs],"net_per_min=-1",1,true),"mixed shifts excluded from rate")
+end
 local atAirport={x=-2303.6,y=-781.2,z=1.9}
 local function checkRoute(from)
     return run(C.new(from,10,true,"Group",500,2000,800,"RydeVans"))
@@ -299,6 +358,20 @@ do
     check(not retry.reason and retry.skipped[5585] and retry.pick.result.slot~=5585 and retry.pick.length>0
         and retry.dest.length>=500,"new checked pickup when onward routes fail")
     vise.native.call=host
+    -- With alternatives available a reversal used to be last, even after
+    -- settlement. Check both outcomes and keep the checked-route requirement.
+    local reversals=0
+    for i=0,99 do
+        local p=C.new(atAirport,8,true,"Group",500,2000,800,"RydeVans",1,6185,5585)
+        p.completed={from=6185,to=5585,roll=i/100}
+        run(p)
+        check(not p.reason and p.period==1 and p.context.arriving and p.dest.length>=500,"validated airport return")
+        if p.dest.result.slot==6185 then reversals+=1 end
+    end
+    check(reversals==30,"return draw gives both reversals and alternatives")
+    local p=C.new(atAirport,19,true,"Group",500,2000,800,"RydeVans",1,6185,5585)
+    run(p)
+    check(p.dest.result.slot~=6185,"no boost from an unaccepted offer")
     print("RydeVans checked directions",count)
 end
 -- Keep the original two-stop fault cases deterministic by making all
@@ -412,8 +485,14 @@ local function request(n)
     waitFor(function() return Offer.peek() and Offer.peek().started end,"RydeVans offer")
     local card=Offer.peek()
     check(card.info.rideId=="RydeVans" and card.info.kind=="Group" and card.info.pax==n and card.info.test,"only RydeVans")
+    local info=card.info
+    check(info.context.shuttleParty==info.party and info.party and info.purpose=="Airport transfer","party locked on offer")
+    check(info.displayPurpose==(if info.context.arriving then "Airport arrival" else "Airport departure")
+        and string.find(info.note,"No payout",1,true),"direction and simulation disclosure")
     return card
 end
+local maximum=V.size
+local load=4
 local function accept(n)
     local card=request(n)
     Offer.respond(card,"accept")
@@ -421,6 +500,7 @@ local function accept(n)
     local j=Ride.trip()
     check(j and j.phase=="pickup" and j.ticket.simulated and j.ticket.pair and j.record.row.riders==n,"normal ticket")
     check(target==j.pickup and not j.via and not j.chain,"single GPS pickup")
+    load=9-n
     return j
 end
 local function cleaned()
@@ -455,7 +535,10 @@ local rejectedAt=issued
 fault=nil
 for i=1,80 do frame(.1) end
 check(not Offer.peek() and issued==rejectedAt,"failed pickup respects normal backoff")
-local card=request(4)
+local card=request(5)
+-- Reproduce the historical four/five fault matrix with a fixture-only
+-- capacity override. The live service has no load override or alternator.
+V.size=function() return load end
 check(issued>=rejectedAt+2,"new checked pickup and destination after retry")
 Offer.respond(card,"decline") frame(.1)
 check(not Ride.trip(),"decline stays on shift")
@@ -536,6 +619,11 @@ occupants[4]="visitor"
 Offer.respond(stale,"accept") frame(.1)
 check(not Ride.trip() and not next(requests),"lost fifth seat")
 occupants[4]=nil
+local changed=request(4)
+layout=0
+Offer.respond(changed,"accept") frame(.1)
+check(not Ride.trip() and not next(requests),"stale geometry rejected on acceptance")
+layout=0xE67690A6
 local interrupted=accept(4)
 waitFor(function() return interrupted.spot_ask~=nil end,"lead navigation in progress")
 check(Ride.driverCancel(interrupted) and not Ride.trip(),"normal cancellation before first handle")
@@ -750,7 +838,7 @@ do
     replay(false,true)
 end
 -- Run consecutive randomized transfers from the previous drop-off.
--- One cancellation switches the alternating load for the return direction.
+-- Repeat all stops at each load, including the real maximum on pass two.
 Pick.contextPlace=decode
 math.randomseed(61078)
 local function locationJourneys()
@@ -785,9 +873,10 @@ local function locationJourneys()
     local visited,rides={},0
     local lastOrigin,lastDest
     for pass=1,2 do
+        V.size=if pass==1 then function() return 4 end else maximum
         local seen,total={},0
         for trip=1,80 do
-            local n=V.size()
+            local n=V.size(model)
             local j=accept(n)
             local slot=j.pickup.slot
             check(routed(j.pickup) and places[slot] and (not lastDest or lastDest==slot),"same-level pickup")
@@ -795,12 +884,16 @@ local function locationJourneys()
             waitFor(function() return j.phase=="ride" or not Ride.trip() end,"boarding at "..slot)
             check(j.phase=="ride" and routed(j.dest) and target==j.dest and places[j.dest.slot] and j.pickup.tag+j.dest.tag==3,
                 "destination GPS at "..slot)
-            check(j.dest.slot~=lastOrigin,"avoid immediate reversal when alternatives exist")
+            if lastOrigin then
+                check(j.info.returnKind==(if j.dest.slot==lastOrigin then "reverse" else "curb"),"completed return classification")
+            end
             check(#requests==n and Group.together(j) and distance(j.spot,j.pickup)<=10,"local placement at "..slot)
             for _,ped in roster do check(entered[ped]==seatOf[ped],"confirmed boarding at "..slot) end
             travel(j.pickup,j.dest)
             waitFor(function() return not Ride.trip() end,"arrival from "..slot)
             check(j.record.closed and j.record.row.status=="Completed" and j.record.row.riders==n,"settlement from "..slot)
+            check(n==pass+3 and j.ticket.gross==j.info.gross and j.ticket.rate==1,"verified load and original quote")
+            check(not Pay.finish(j.ticket,cab,0,j.record,true),"no duplicate settlement")
             for _,ped in roster do check(exits[ped]==1,"exit from "..slot) end
             cleaned()
             check(not gps,"release GPS after exit")
@@ -808,11 +901,11 @@ local function locationJourneys()
             rides+=1
             visited[slot*10+n]=true
             if not seen[slot] then seen[slot]=true total+=1 end
-            if total==#stops then break end
+            if total==#stops and trip>=30 then break end
         end
         check(total==#stops,"all active stops")
         if pass==1 then
-            local change=accept(V.size())
+            local change=accept(V.size(model))
             check(Ride.driverCancel(change),"cancel between location passes")
             cleaned()
             check(not gps,"release GPS after exit")
@@ -824,8 +917,29 @@ local function locationJourneys()
     print("RydeVans full location journeys",rides)
 end
 locationJourneys()
+do
+    local summaries,completed,cancelled={},0,0
+    for _,line in logs do
+        local id=string.match(line,"compare #(%d+) RydeVans")
+        if id then
+            check(not summaries[id],"single comparison per ticket")
+            summaries[id]=true
+            if string.find(line," Completed ") then
+                completed+=1
+                check(not string.find(line,"board_s=-1",1,true) and not string.find(line,"ride_s=-1",1,true)
+                    and string.find(line,"exit_s=") and string.find(line,"net=%d+"),"journey sample "..line)
+            else
+                cancelled+=1
+                check(string.find(line,"net=0"),"unpaid interruption")
+            end
+        end
+    end
+    check(completed>=22 and cancelled>=4,"comparison covers completed and cancelled trips")
+    print("RydeVans comparison summaries",completed,cancelled)
+end
 check(not loaded["rydeme/vans/trial"] and not loaded["rydeme/vans/actors"],"no trial backend")
 P.select(1)
+check(not require("rydeme/notifications/journal").sampleShift(),"no comparison on ordinary profile")
 check(checkRoute(atAirport).reason,"van routes unavailable outside Developer")
 check(not V.enabled() and Group.capacity(cab)==3,"profile switch restores ordinary capacity")
 print("RydeVans shared workflow",checks)

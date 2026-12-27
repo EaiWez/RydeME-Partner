@@ -262,7 +262,7 @@ end
 
 local function order(j)
     if j.info and (j.info.pax or 0)>3 then
-        return Cabs.free_seats(j.cab,if j.info.pax==5 then {4,3,2,1,0} else {3,2,1,0},true)
+        return Cabs.free_seats(j.cab,Cabs.vanOrder(j.info.pax),true)
     end
     local side=Board.side_of(j.cab,j.fare)
     return Cabs.free_seats(j.cab,if side=="left" then {1,2,0} else {2,1,0},true)

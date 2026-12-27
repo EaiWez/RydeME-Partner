@@ -91,7 +91,8 @@ function M.prepare(info:any): any
     local pickups=if info.via3 then 3 elseif info.via then 2 else 1
     c.riders=if (info.pax or 1)>1 then info.pax.." riders" else "1 rider"
     local kind=if info.via then "RydePool" elseif info.kind=="Group" or (info.pax or 1)>1 then "Group" else "Solo"
-    c.label=kind.." / "..count..(if count==1 then " drop" else " drops")
+    c.label=if info.party then info.party..(if info.context.arriving then " / Arrival" else " / Departure")
+        else kind.." / "..count..(if count==1 then " drop" else " drops")
     c.eta=if info.minutes then "ETA "..info.minutes.." min" else "ETA --"
     c.badge=if info.surge and info.surge>1 then string.format("Surge %.2fx  +$%d",info.surge,info.bonus) else nil
     local notes={}

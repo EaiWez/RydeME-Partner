@@ -180,8 +180,9 @@ function M.check(cab: string, quiet: boolean?): any
     local profile = M.classify(v)
     if Vans.enabled() then
         local reason=v.reason or Condition.restrict(v.condition,"Economy")
-        if v.model~=Vans.model then reason="Drive a Vapid Shuttle"
-        elseif not v.shuttle or v.free<5 then reason="Five accessible free seats required" end
+        local spec=Vans.vehicle(v.model)
+        if not spec then reason="Drive a Vapid Shuttle"
+        elseif v.van~=spec or v.free<#spec.ids then reason="Five accessible free seats required" end
         -- Keep the simulated quote at the standard base rate. No player service is added.
         local row={name="RydeVans",rate=1,why=reason,on=not reason}
         profile.reason,profile.rank=reason,"RydeVans"
