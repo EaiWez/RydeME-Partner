@@ -193,6 +193,90 @@ data.drop=stagedHotel
 data.waitId="W1"
 check(not book().active,"wrong pickup wait")
 data.waitId="W8"
+-- Session 88 upper deck. A fresh road node must never replace the curb.
+local function nodeTests()
+    local original=vise.native.call
+    local stop=second.stop
+    -- An alternate start seven metres down must not certify the upper deck.
+    vise.native.call=function(name,sig,x,...)
+        if name=="PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING" then
+            local y,z,out=...
+            buffer.writef32(out,0,x)
+            buffer.writef32(out,4,y)
+            buffer.writef32(out,8,z-7)
+            return true
+        end
+        return original(name,sig,x,...)
+    end
+    local upper=Pick.contextChoice(stop,{},"pick",0,0,0,nil,true,true)
+    local ordinary=Pick.contextChoice(stop,{},"pick",0,0,0,nil,true)
+    check(#upper.starts==1 and upper.start.z==stop.z,"exclude lower deck starts")
+    check(#ordinary.starts>1 and ordinary.start.z<stop.z-6,"ordinary search unchanged")
+    local dx,dz,endZ,empty=5,0.1,0,false
+    local direct,retries,start=0,0,nil
+    local function near(x,y,q) return math.abs(x-q.x)<0.2 and math.abs(y-q.y)<0.2 end
+    vise.native.call=function(name,sig,h,...)
+        if name=="PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING" then
+            local y,z,out=...
+            if near(h,y,stop) then
+                buffer.writef32(out,0,h+dx)
+                buffer.writef32(out,4,y)
+                buffer.writef32(out,8,z+dz)
+                return true
+            end
+        elseif name=="PATH::_SIMULATED_ROUTE_CREATE" then
+            local y,z,u,v=...
+            if near(u,v,stop) then
+                direct+=1
+                start={x=h,y=y,z=z}
+            elseif near(u-dx,v,stop) then
+                retries+=1
+                check(start and near(h,y,start) and z==start.z,"same origin on retry")
+            end
+        end
+        local r=roads[h]
+        if r and (near(r.u,r.v,stop) or (empty and near(r.u-dx,r.v,stop))) then
+            if name=="PATH::SIMULATED_ROUTE_GET_ETA" then return 0 end
+            if name=="PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION" then return end
+        elseif r and near(r.u-dx,r.v,stop) and name=="PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION" then
+            local t,out=...
+            original(name,sig,h,...)
+            if t==1 then buffer.writef32(out,8,r.w+endZ) end
+            return
+        end
+        return original(name,sig,h,...)
+    end
+    for _,reverse in {false,true} do
+        data.pickup=if reverse then stagedHotel else gate
+        data.drop=if reverse then gate else stagedHotel
+        data.waitId=if reverse then "W1" else "W8"
+        point=if reverse then saved.stop else {x=stop.x+500,y=stop.y,z=stop.z}
+        direct,retries=0,0
+        launch()
+        check(direct==1 and retries==1,"one checked retry")
+        local j=accept(5)
+        point=j.pickup
+        check(Pick.distance(if reverse then j.choice.result else j.pickup,stop)<0.01,"curb preserved")
+        waitFor(function() return j.phase=="ride" or not Ride.trip() end,"node boarding")
+        check(j.phase=="ride","node journey")
+        travel(j.pickup,j.dest)
+        check(finished().outcome=="Completed","node settlement")
+        cleaned()
+    end
+    for _,case in {{5,-7,0,false},{26,0,0,false},{5,0,-7,false},{5,0,0,true}} do
+        dx,dz,endZ,empty=case[1],case[2],case[3],case[4]
+        direct,retries=0,0
+        point=saved.stop
+        check(book().active,"node negative")
+        local result=finished()
+        check(result.outcome=="Failed" and direct>0 and direct<=2,"unsafe node rejected")
+        check(retries==(if dz~=0 or dx>25 then 0 else direct),"bounded node probes")
+        check(next(roads)==nil,"node handles released")
+    end
+    vise.native.call=original
+    data.pickup,data.drop,data.waitId=gate,stagedHotel,"W8"
+end
+nodeTests()
 -- Session 85 airport loop. Override only the approach probe.
 local function detour()
     local stop=second.stop

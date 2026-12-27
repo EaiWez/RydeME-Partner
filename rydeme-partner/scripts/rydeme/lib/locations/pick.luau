@@ -69,12 +69,12 @@ local function add_start(out: { Point }, q: Point?)
     table.insert(out, q)
 end
 
-local function ring_starts(out: { Point }, from: Point, radius: number)
+local function ring_starts(out: { Point }, from: Point, radius: number, survey: boolean?)
     local ring: { Point } = {}
     for i = 0, START_DIRS - 1 do
         local a = i / START_DIRS * 2 * math.pi
         local q = closest_node({ x = from.x + radius * math.cos(a), y = from.y + radius * math.sin(a), z = from.z })
-        if q ~= nil then
+        if q ~= nil and (not survey or math.abs(q.z-from.z)<2) then
             table.insert(ring, q)
         end
     end
@@ -86,10 +86,12 @@ local function ring_starts(out: { Point }, from: Point, radius: number)
     end
 end
 
-local function start_nodes(from: Point): { Point }
+local function start_nodes(from: Point, survey: boolean?): { Point }
     local out: { Point } = {}
-    add_start(out, closest_node(from))
-    ring_starts(out, from, START_RINGS[1])
+    local first=closest_node(from)
+    if survey and (not first or math.abs(first.z-from.z)>=2) then first=from end
+    add_start(out, first)
+    ring_starts(out, from, START_RINGS[1], survey)
     if #out == 0 then
         table.insert(out, from)
     end
@@ -378,7 +380,7 @@ local function sim_point(id: number, t: number): Point?
 end
 
 type Probe = { p: Place, id: number?, t: number, state: string, len: number, eta: number, end_gap: number,
-    loaded_at: number?, recheck: number? }
+    loaded_at: number?, recheck: number?, node: Point?, first: Point?, last: Point? }
 
 -- The "ETA" is the route's length in metres. The route ends at the gates: the lanes to the stops are added.
 local function measure(pr: Probe, from: Point, beyond: number)
@@ -408,6 +410,10 @@ local function measure(pr: Probe, from: Point, beyond: number)
         local e = if distance(a, from) > distance(b, from) then a else b
         -- A stop on a lane or lot: the route ends at its gate.
         pr.end_gap = distance(e, pr.p.gate or pr.p)
+        if pr.node then
+            pr.first=if e==a then b else a
+            pr.last=e
+        end
     end
 end
 
@@ -430,6 +436,7 @@ export type Options = {
 
 export type Choice = {
     survey: boolean?,
+    retryNode: Point?,
     rejection: string?,
     what: string,
     from: Point,
@@ -455,10 +462,10 @@ export type Choice = {
     done: boolean,
 }
 
-local function choice(what: string, from: Point, o: Options): Choice
+local function choice(what: string, from: Point, o: Options, survey: boolean?): Choice
     -- No route plans from a lane or lot: its gate.
     local gate = (from :: any).gate
-    local starts = start_nodes(gate or from)
+    local starts = start_nodes(gate or from, survey)
     return { what = what, from = from, from_m = if gate ~= nil then (from :: any).gate_m or 0 else 0, start = starts[1], starts = starts, start_i = 1, ring_i = 1, start_ok = false,
         start_empty = {}, retried = {}, o = o, round = 0, list = {}, next_i = 1, probes = {}, best = nil, best_len = 0,
         seen = {}, result = nil, length = nil, done = false }
@@ -550,6 +557,17 @@ local function judge(c: Choice, pr: Probe): boolean
         end
         return false
     end
+    if pr.node then
+        local first,last=pr.first,pr.last
+        if not first or not last or not (distance(first,c.start)<=end_max and pr.end_gap<=end_max) then
+            c.rejection="GPS start off road. Move closer"
+            return false
+        end
+        if not (math.abs(first.z-c.start.z)<2 and math.abs(last.z-p.z)<2) then
+            c.rejection="GPS changed levels. Try another curb"
+            return false
+        end
+    end
     if straight > 200 and pr.len / straight > c.o.ratio_max then
         return false
     end
@@ -586,7 +604,7 @@ local function empty_route(c: Choice, p: Place): boolean
     while c.start_i >= #c.starts and c.ring_i < #START_RINGS do
         c.ring_i += 1
         local had = #c.starts
-        ring_starts(c.starts, c.from, START_RINGS[c.ring_i])
+        ring_starts(c.starts, c.from, START_RINGS[c.ring_i], c.survey)
         log(string.format("  starts used up: ring of %d m adds %d", START_RINGS[c.ring_i], #c.starts - had))
     end
     if c.start_i >= #c.starts then
@@ -666,13 +684,15 @@ function M.choose_tick(c: Choice, dt: number)
             if c.probed then c.probed[p.slot]=true end
         end
         local s = c.start
-        local q = p.gate or p
+        local node=c.retryNode
+        c.retryNode=nil
+        local q = node or p.gate or p
         local ok, id = call("PATH::_SIMULATED_ROUTE_CREATE", "v3,v3->i32", s.x, s.y, s.z, q.x, q.y, q.z)
         local pid: number? = if ok and type(id) == "number" and id ~= -1 then id else nil
         if pid ~= nil then
             live[pid] = true
         end
-        table.insert(c.probes, { p = p, id = pid, t = 0, state = if pid ~= nil then "wait" else "none", len = 0,
+        table.insert(c.probes, { p = p, node = node, id = pid, t = 0, state = if pid ~= nil then "wait" else "none", len = 0,
             eta = -1, end_gap = -1 })
     end
     for _, pr in c.probes do
@@ -685,7 +705,7 @@ function M.choose_tick(c: Choice, dt: number)
             end
             local _, loaded = call("PATH::SIMULATED_ROUTE_IS_LOADED", "i32->b", pr.id)
             if loaded == true then
-                measure(pr, c.from, c.from_m)
+                measure(pr, if pr.node then c.start else c.from, c.from_m)
                 -- Loaded but empty: given EMPTY_WAIT to fill.
                 pr.loaded_at = pr.loaded_at or pr.t
                 if pr.len > 0 or pr.t - (pr.loaded_at :: number) > EMPTY_WAIT then
@@ -719,9 +739,29 @@ function M.choose_tick(c: Choice, dt: number)
             end
             c.start_empty = {}
         end
+        if pr.node then
+            log(string.format("%s node GPS %.0fm curb gap %.1fm start/end Z %.1f/%.1f",c.what,pr.len,
+                pr.end_gap,if pr.first then pr.first.z else -1,if pr.last then pr.last.z else -1))
+        end
         if judge(c, pr) then
             finish(c, pr.p, if pr.len > 0 then pr.len else nil, "route fits")
             return
+        end
+        -- One fresh target per empty fixed-curb probe. Reuse the normal queue,
+        -- budget and cancellation path. The requested place remains the curb.
+        if c.survey and c.singleTest and pr.state=="ok" and pr.len==0 and not pr.node and not pr.p.gate then
+            local q=closest_node(pr.p)
+            if q then
+                local gap,dz=distance(q,pr.p),q.z-pr.p.z
+                local valid=gap>0.1 and gap<=25 and math.abs(dz)<2 and (q.x~=0 or q.y~=0)
+                log(string.format("%s survey node %s %.1f %.1f %.1f gap %.1fm dz %.1fm from %.1f %.1f %.1f",
+                    c.what,if valid then "retry" else "skip",q.x,q.y,q.z,gap,dz,c.start.x,c.start.y,c.start.z))
+                if valid then
+                    c.retryNode=q
+                    c.next_i-=1
+                    return
+                end
+            end
         end
         if pr.state == "ok" and pr.len <= 0 and empty_route(c, pr.p) then
             finish(c, if c.o.blind_pick then fallback(c) else nil, nil,
@@ -783,7 +823,7 @@ function M.contextChoice(from,lists,leg,wish,floor,limit,approach,shuttle: boole
         o.lo=0
         o.ratio_max=math.huge
     end
-    local c=choice("C "..leg,from,o)
+    local c=choice("C "..leg,from,o,survey and shuttle)
     c.survey=survey and shuttle
     c.attempts=0
     return c
