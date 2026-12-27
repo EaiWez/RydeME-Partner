@@ -78,6 +78,7 @@ for n=1,5 do
 end
 check(credits==wallet and writes==beforeWrites,"no settlement or save")
 resetWorld()
+local function checkPanel()
 local originalCall=vise.native.call
 vise.native.call=function(name,sig,a,b,c,d,...)
     if name=="ENTITY::GET_ENTITY_HEADING" then return 42.5 end
@@ -103,25 +104,35 @@ local clock=0
 vise.time.clock=function() return clock end
 vise.menu={poll_cmd=function() return raw end,sync=function(s) json=s return true end}
 local mainTick=tick
-local kb,create= nil,UI.keyboard
-UI.keyboard=function(o) kb=o return create(o) end
-local f6=false
-vise.input.is_down=function(k) return k=="F6" and f6 end
+local f2=false
+vise.input.is_down=function(k) return (k=="F2" and f2) or keys[k]==true end
+local texts,peak={},0
+local originalText=UI.draw.text
+UI.draw.text=function(str,...)
+    texts[str]=true
+    return originalText(str,...)
+end
+UI.keyboard=function() error("on-screen keyboard") end
 click("enable",true)
+vise.storage.keys=function() return {} end
 loaders.rydeme_coordinates()
 local client=tick
 tick=mainTick
 local function step(id,value)
     if id then click(id,value) end
     clock+=0.26
+    table.clear(texts)
     client(0.05)
+    peak=math.max(peak,UI.draw.count())
 end
 step()
 check(json:find("Disabled"),"no replay")
 step("spawn")
 check(#requests==0,"disabled")
-f6=true step() check(UI.busy(),"F6 opens")
-f6=false step()
+keys.F5=true step() keys.F5=false step()
+check(not UI.busy(),"F5 is free")
+f2=true step() check(UI.busy(),"F2 opens")
+f2=false step()
 local function press(key)
     UI.input.set_test({[key]=true})
     step()
@@ -129,21 +140,36 @@ local function press(key)
     step()
 end
 press("accept")
-check(json:find("Survey / Ready"),"F6 enable toggle")
+check(json:find("Survey / Ready"),"F2 enable toggle")
+local function typeKey(k)
+    keys[k]=true step() keys[k]=false step()
+end
+local function typeText(s)
+    local codes={[" "]="SPACE",["-"]="MINUS",[","]="COMMA",["."]="PERIOD"}
+    for c in s:gmatch(".") do
+        keys.SHIFT=c:match("%u")~=nil
+        typeKey(codes[c] or c:upper())
+    end
+    keys.SHIFT=false
+end
+check(texts["01   Location"] and texts["Saved locations"],"guided home")
 press("down") press("accept")
+press("accept")
+typeText("River Hotex")
+typeKey("BACK") typeText("l") typeKey("RETURN")
+check(json:find("Name / River Hotel") and UI.busy(),"physical input")
+press("accept") typeText("x") typeKey("ESCAPE")
+check(not json:find("Hotelx"),"cancel")
+press("down") press("left")
+check(json:find("Category / Leisure"),"category wraps")
+press("right") press("right") press("right")
+check(json:find("Category / Hotel"),"category right")
 press("down") press("accept")
-check(kb and kb.title=="Location name","keyboard opened")
-step()
-keys.R=true step() keys.R=false
-keys.RETURN=true step() keys.RETURN=false step()
-check(json:find("Name / [rR]") and UI.busy(),"keyboard accepted and menu resumed")
-f6=true step() check(not UI.busy(),"F6 closes")
-f6=false step()
+check(texts["02   CAPTURE POINTS"],"step two")
+press("right")
+f2=true step() check(not UI.busy(),"F2 closes")
+f2=false step()
 check(UI.draw.count()>0,"HUD draw")
-step("name")
-kb.on_done(" River Hotel ")
-UI.close_all()
-step("category") step("category")
 step("stop")
 local current=loaded.vise_helpers.current_vehicle
 loaded.vise_helpers.current_vehicle=function() return nil end
@@ -154,7 +180,23 @@ positions.player={x=point.x+10,y=point.y,z=point.z}
 step("entrance")
 positions.player=nil
 loaded.vise_helpers.current_vehicle=current
-for i=1,4 do step("count") end
+local pins=0
+UI.hooks.player_pos=function() return point.x,point.y,point.z end
+UI.hooks.world_to_screen=function() pins+=1 return 0.5,0.5 end
+step()
+check(pins==3 and texts.STOP and texts.WAIT and texts.DOOR,"project all three points")
+step("markers",false) step()
+check(not texts.STOP,"pins off")
+step("markers",true)
+f2=true step() f2=false step()
+press("up") press("accept")
+check(texts["03   PASSENGER TEST"],"step three")
+press("left")
+check(texts["Spawn 5 passengers"] and json:find("Passengers / 5"),"one step to Shuttle five")
+press("right")
+check(texts["Spawn 1 passenger"],"wrap")
+press("left")
+f2=true step() f2=false step()
 step("spawn")
 for i=1,500 do
     frame() step()
@@ -166,20 +208,75 @@ for i=1,500 do
     frame() step()
     if json:find("Boarding passed") then break end
 end
-check(json:find("Boarding passed"),json)
+check(json:find("Boarding passed") and json:find("Board 5 passengers / 5 / 5"),json)
 check(not command("travelGate"),"test passengers block teleport")
 step("clear")
 local staged={}
-vise.storage.keys=function() return {"survey_0001"} end
+vise.storage.keys=function()
+    local out={"survey_0001"}
+    for k in staged do table.insert(out,k) end
+    return out
+end
 vise.storage.set=function() return false end
 step("save")
 check(json:find("draft kept") and json:find("River Hotel"),"write failed")
 vise.storage.set=function(k,v) staged[k]=v return true end
 vise.storage.get=function(k) return staged[k] end
+step("category")
+check(json:find("Board 5 passengers / 5 / 5"),"late category retains evidence")
+for i=1,8 do step("category") end
 step("save")
 local saved=staged.survey_0002
-check(saved and saved.entrance.x==point.x+10 and saved.wait.heading==42.5 and saved.roadNode and saved.stop.x~=saved.roadNode.x and json:find("Enter name"),"saved and reset")
+check(saved and saved.tests.testedCategory=="Hotel" and saved.entrance.x==point.x+10 and saved.wait.heading==42.5 and saved.roadNode and saved.stop.x~=saved.roadNode.x and json:find("Enter name"),"saved and reset")
 check(math.abs(saved.wait.z-saved.tests.lead.z-1)<0.01,"ground correction preserves raw height")
 check(not next(errors) and credits==wallet and writes==beforeWrites,"isolation")
+-- Exercise staged edits, review controls and explicit destructive confirmation.
+local function checkLibrary()
+    vise.storage.remove=function(k) staged[k]=nil return true end
+    f2=true step() f2=false step()
+    press("up") press("up") press("up") press("accept")
+    check(texts["SAVED LOCATIONS"] and texts["<  River Hotel  >"],"saved page")
+    check(texts.WAIT and texts.DOOR and texts.STOP,"preview")
+    step("availability")
+    check(staged.survey_0002.disabled and not texts.WAIT,"disabled preview hidden")
+    step("retest")
+    check(json:find("Enable this location"),"disabled test")
+    step("destination")
+    check(json:find("Preset only"),"disabled target excluded")
+    step("availability")
+    check(not staged.survey_0002.disabled,"enabled again")
+    step("edit")
+    check(texts["01   LOCATION"],"edit opens draft")
+    press("accept") typeText(" 2") typeKey("RETURN")
+    step("save")
+    check(staged.survey_0002.name=="River Hotel" and json:find("Confirm"),"edit requires confirmation")
+    step("save")
+    check(staged.survey_0002.name=="River Hotel 2" and staged.survey_0002.tests.seated==5,"edit in place")
+    step("retest")
+    check(texts["03   PASSENGER TEST"] and json:find("Spawn 5 passengers / untested") and json:find("Vehicle stop / Set"),"retest as copy")
+    step("edit") check(json:find("Save or discard"),"protect current draft")
+    step("save")
+    check(staged.survey_0003.name=="River Hotel 2" and staged.survey_0002.tests.board=="passed","new result independent")
+    step("remove")
+    check(staged.survey_0003 and json:find("Confirm"),"delete needs confirmation")
+    for i=1,18 do step() end
+    step("remove") check(staged.survey_0003,"expired confirmation")
+    step("remove")
+    check(not staged.survey_0003 and staged.survey_0002,"remove only selected")
+    step("retest") step("save")
+    check(staged.survey_0004 and not staged.survey_0003,"never recycle ids")
+    step("remove") step("remove")
+    step("retest") step("reset")
+    check(json:find("Vehicle stop / Set"),"draft protected")
+    step("reset")
+    check(json:find("Vehicle stop / Capture"),"discard confirmed")
+    UI.close_all() step()
+    for _,line in logs do check(not line:find("ui_kit: .- failed:") and not line:find("Action failed"),line) end
+    print("Panel peak",peak)
+    check(peak<360,"VISE sprite limit")
+end
+checkLibrary()
 -- travel fixture
 return require("menu_bridge").encode_json(saved)
+end
+return checkPanel()

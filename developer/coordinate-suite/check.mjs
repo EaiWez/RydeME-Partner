@@ -71,6 +71,10 @@ local experiment,firstUse,freshProfile=true,false,false
       const row=JSON.parse(json)
       if(row.name!=='River Hotel'||row.count!==5||row.category!=='Hotel'||row.tests.seated!==5||row.tests.board!=='passed') throw Error(json)
       console.log(label,'passed',json)
+    } catch(error) {
+      const line=Number(String(error).match(/\]:(\d+):/)?.[1])
+      if(line) console.error(code.split('\n').slice(line-2,line+1).join('\n'))
+      throw error
     } finally {vm.destroy()}
   }
 }

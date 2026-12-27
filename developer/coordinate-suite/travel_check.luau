@@ -77,11 +77,11 @@ do
     step("travel") finish()
     check(last==cab and moves==1 and positions[cab].x==-1976.6 and positions[cab].y==-916.7 and heading==270,"preserve vehicle")
     check(json:find("Teleport verified"),"location readback")
-    step("custom") kb.on_done("-105.25, 14, 1.9, 89") UI.close_all() step()
+    step("custom") typeText("-105.25, 14, 1.9, 89") typeKey("RETURN") UI.close_all() step()
     check(moves==1,"editing does not move")
     step("travel") finish()
     check(moves==2 and positions[cab].x==-105.25 and heading==89,"custom")
-    step("destination") check(json:find("River Hotel / stop"),"saved stop")
+    step("destination") check(json:find("River Hotel 2 / stop"),"saved stop")
     step("travel") finish()
     check(moves==3 and math.abs(positions[cab].x-saved.stop.x)<0.01,"saved stop target")
     step("destination") step("travel")
@@ -89,7 +89,7 @@ do
     driving=false
     step("travel") finish()
     check(last=="player" and moves==4 and positions.player.x==saved.wait.x,"saved wait on foot")
-    step("destination") check(json:find("River Hotel / entrance"),"saved entrance")
+    step("destination") check(json:find("River Hotel 2 / entrance"),"saved entrance")
     step("travel")
     for i=1,8 do if moves==5 then break end step() end
     check(moves==5 and positions.player.x==saved.entrance.x,"entrance on foot")
