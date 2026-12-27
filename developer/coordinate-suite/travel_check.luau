@@ -89,6 +89,7 @@ do
     driving=false
     step("travel") finish()
     check(last=="player" and moves==4 and positions.player.x==saved.wait.x,"saved wait on foot")
+    step("destination") check(json:find("River Hotel 2 / wait W2"),"another wait in same location")
     step("destination") check(json:find("River Hotel 2 / entrance"),"saved entrance")
     step("travel")
     for i=1,8 do if moves==5 then break end step() end

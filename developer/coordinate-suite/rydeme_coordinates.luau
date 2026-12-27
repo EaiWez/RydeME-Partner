@@ -6,7 +6,7 @@ local U=require("rydeme/core/util")
 local Travel=require("coordinate_travel")
 local bridge=Bridge.new()
 local title="RydeME Coordinate Suite"
-local page=bridge:add_menu("rydeme_coordinates",title,"F2 opens the survey. Walk with WASD or left stick. Enter opens lists. Stay signed out as Developer.")
+local page=bridge:add_menu("rydeme_coordinates",title,"F2 opens the survey. Add waiting points on foot. Choose Random or a point per group.")
 local menu={cursor=1,blur=false}
 local categories={"Other","Airport","Hotel","Nightlife","Business","Shopping","Residential","Transport","Leisure"}
 local purposes={"Standard","Airport transfer","Hospitality","Nightlife","Business","Shopping","Residential commute","Transport connection","Leisure"}
@@ -15,6 +15,7 @@ local survey,category,status
 local editing,confirmUntil,confirmation,editKey,original
 local popup,removed
 local history={}
+local waitChoice,run=0,nil
 local markers=true
 local section="home"
 local function go(name,index)
@@ -36,7 +37,8 @@ local travelStatus="Ready"
 local function blank(message)
     editKey,original=nil,nil
     table.clear(history)
-    survey={schema=1,name="",count=1,tests={spawn="untested",board="untested"}}
+    waitChoice,run=0,nil
+    survey={schema=2,waitingPoints={},waitSerial=0,name="",count=1,tests={spawn="untested",board="untested"}}
     category,status=1,message
 end
 blank("Disabled")
@@ -60,7 +62,52 @@ local function invalidate()
     survey.tests={spawn="untested",board="untested"}
 end
 
-local function capture(key)
+-- A legacy wait is also the first point of a multi-point survey.
+local function waiting(r)
+    if type(r.waitingPoints)=="table" and #r.waitingPoints>0 then return r.waitingPoints end
+    if not r.wait then return {} end
+    local q=table.clone(r.wait)
+    q.id="W1"
+    return {q}
+end
+
+local function editWait(action,index,q)
+    local points=survey.waitingPoints
+    if action=="undo" then
+        if not history.wait then return end
+        survey.waitingPoints=history.wait
+        history.wait=nil
+        status="Waiting points restored"
+    else
+        if q then
+            for i,other in points do
+                if index~=i and U.distance(q,other)<0.5 and math.abs(q.z-other.z)<1 then
+                    status="Already captured as "..other.id
+                    return
+                end
+            end
+        end
+        history.wait=table.clone(points)
+        if action=="remove" then
+            status="Removed "..points[index].id
+            table.remove(points,index)
+        elseif index then
+            q.id=points[index].id
+            points[index]=q
+            status="Updated "..q.id
+        else
+            survey.waitSerial+=1
+            q.id="W"..survey.waitSerial
+            table.insert(points,q)
+            status="Added "..q.id.." / "..#points.." total"
+        end
+    end
+    survey.wait=survey.waitingPoints[1]
+    waitChoice=0
+    invalidate()
+end
+
+local function capture(key,index)
     local prior={point=survey[key],roadNode=survey.roadNode}
     local q,cab,ped=sample()
     if not q then status="Position unavailable" return end
@@ -80,16 +127,57 @@ local function capture(key)
         local z=buffer.readf32(height,0)
         if z<=q.z+0.2 and z>=q.z-1.6 then q.groundZ=z end
     end
+    if key=="wait" then editWait("capture",index,q) return end
     if key~="entrance" then invalidate() end
     history[key]=prior
     survey[key]=q
     status=if key=="stop" and not survey.roadNode then "Captured - no road node" else "Captured"
 end
 
+-- Choose one anchor per group. Only a failed pre-spawn walk check may
+-- consume another candidate. The host still owns all placement and boarding.
+local function beginTest()
+    local pool={}
+    for i,q in survey.waitingPoints do
+        if waitChoice~=0 and waitChoice~=i then continue end
+        if not Travel.valid(q) or U.distance(q,survey.stop)>10
+            or math.abs((q.groundZ or q.z)-survey.stop.z)>2 then continue end
+        table.insert(pool,q)
+    end
+    if #pool==0 then status="Need a point within 10 m on this level" return false end
+    for i=#pool,2,-1 do
+        local j=math.random(i)
+        pool[i],pool[j]=pool[j],pool[i]
+    end
+    run={pool=pool,attempts={},mode=if waitChoice==0 then "random" else "fixed"}
+    return true
+end
+
 local function test(cmd)
-    local ok,value=pcall(vise.exports.call,"rydeme.coordinates.v1",cmd,
-        {stop=survey.stop,wait=survey.wait,count=survey.count,purpose=purposes[category]})
-    if not ok or type(value)~="table" then
+    if cmd=="spawn" and not beginTest() then return end
+    if not run then return end
+    local function send(action)
+        if action=="spawn" then
+            run.point=table.remove(run.pool)
+            run.attempt={id=run.point.id,x=run.point.x,y=run.point.y,z=run.point.z,count=survey.count}
+            table.insert(run.attempts,run.attempt)
+        end
+        local ok,r=pcall(vise.exports.call,"rydeme.coordinates.v1",action,
+            {stop=survey.stop,wait=run.point,count=survey.count,purpose=purposes[category]})
+        if not ok or type(r)~="table" then return nil end
+        local a=run.attempt
+        a.spawn,a.board,a.reason,a.lead=r.spawn,r.board,r.reason,r.lead
+        a.spawned,a.seated=r.spawned,r.seated
+        return r
+    end
+    if cmd=="board" then run.board=true end
+    local value=send(cmd)
+    if value and (cmd=="status" or cmd=="board") and not value.active
+        and value.reason=="No local walk to waiting point" and value.spawned==0 and #run.pool>0 then
+        value=send("spawn")
+        if value and value.active and run.board then value=send("board") end
+    end
+    if not value then
         local t=survey.tests
         t.active=false
         if t.spawn=="running" then t.spawn="incomplete" end
@@ -102,10 +190,13 @@ local function test(cmd)
     local tested=if cmd=="spawn" then categories[category] else survey.tests.testedCategory
     survey.tests=table.clone(value)
     survey.tests.testedCategory=tested
+    survey.tests.waitMode,survey.tests.waitId=run.mode,run.point.id
+    survey.tests.attempts=run.attempts
     status=value.reason or (if value.board=="passed" then "Boarding passed"
         elseif value.board=="running" then "Seated "..value.seated.." / "..survey.count
         elseif value.spawn=="passed" then "Spawn passed"
         else "Spawned "..value.spawned.." / "..survey.count)
+    status..=" / "..run.point.id
 end
 
 local function clear()
@@ -151,7 +242,7 @@ end
 local function readSaved(key)
     if not key then return end
     local r=vise.storage.get(key)
-    if type(r)=="table" and r.schema==1 and type(r.name)=="string" then return r end
+    if type(r)=="table" and (r.schema==1 or r.schema==2) and type(r.name)=="string" then return r end
 end
 local function selectRecord(delta)
     if #records>0 then recordIndex=(recordIndex-1+delta)%#records+1 end
@@ -204,7 +295,10 @@ local function manage(id)
     end
     blank("Loaded "..key)
     survey.name=Bridge.sanitize_text(r.name,36)
-    survey.stop,survey.wait=r.stop,r.wait
+    survey.stop=r.stop
+    survey.waitingPoints=table.clone(waiting(r))
+    survey.wait=survey.waitingPoints[1]
+    survey.waitSerial=r.waitSerial or #survey.waitingPoints
     if Travel.valid(r.entrance) then survey.entrance=r.entrance end
     survey.roadNode=r.roadNode or false
     category=table.find(categories,r.category) or 1
@@ -224,7 +318,13 @@ local function destinations()
         local saved=readSaved(key)
         if not saved or saved.disabled then continue end
         for _,field in {"stop","wait","entrance"} do
-            if Travel.valid(saved[field]) then
+            if field=="wait" then
+                for _,q in waiting(saved) do
+                    if Travel.valid(q) then
+                        table.insert(choices,{key=key,id=key..q.id,label=saved.name.." / wait "..q.id,point=q,foot=true})
+                    end
+                end
+            elseif Travel.valid(saved[field]) then
                 table.insert(choices,{key=key,id=key..field,label=saved.name.." / "..field,point=saved[field],foot=field~="stop"})
             end
         end
@@ -343,6 +443,11 @@ local function act(id,on,delta)
             status="Last point change undone"
         else return end
         if k~="entrance" then invalidate() end
+    elseif id=="deleteWait" then editWait("remove",on)
+    elseif id=="restoreWait" then editWait("undo")
+    elseif id=="anchor" then
+        waitChoice=(waitChoice+d)%(#survey.waitingPoints+1)
+        status=if waitChoice==0 then "Random point per group" else "Use "..survey.waitingPoints[waitChoice].id
     elseif id=="record" then selectRecord(d) status="Location selected"
     elseif id=="edit" or id=="remove" or id=="availability" or id=="retest" or id=="visit" then manage(id)
     elseif id=="category" then
@@ -355,7 +460,7 @@ local function act(id,on,delta)
     elseif id=="spawn" then
         if not survey.stop or not survey.wait then status="Capture stop and wait point" return end
         test("spawn")
-    elseif id=="stop" or id=="wait" or id=="entrance" then capture(id) end
+    elseif id=="stop" or id=="wait" or id=="entrance" then capture(id,on) end
 end
 
 -- The F2 panel and VISE extension share actions. The installed menu bridge
@@ -364,7 +469,7 @@ local pages={
     home={"SURVEY","enable","location","points","test","finish","saved","travel"},
     location={"01   LOCATION","name","category","points"},
     points={"02   CAPTURE POINTS","hud","markers","stop","wait","entrance","test"},
-    test={"03   PASSENGER TEST","count","spawn","board","clear","finish"},
+    test={"03   PASSENGER TEST","count","anchor","spawn","board","clear","finish"},
     finish={"04   FINISH SURVEY","save","test","reset"},
     saved={"SAVED LOCATIONS","record","retest","visit","edit","availability","remove","restore"},
     travel={"TELEPORT","destination","custom","travelAction"},
@@ -398,11 +503,12 @@ row("enable","Survey","Enable the tools. Turn off to clear riders.","toggle")
 row("name","Name","Type a name. Enter applies, Esc cancels.",nil,"01")
 row("category","Category","Enter opens the list. Left or right cycles.","choice","01")
 row("hud","Live XYZ and heading","Read XYZ here, or hide the panel to walk.","toggle","02")
-row("markers","Point markers","Blue stop, amber wait, green entrance.","toggle","02")
+row("markers","Point markers","Red stop, yellow waiting points, white entrance.","toggle","02")
 row("stop","Vehicle stop","Park at the curb. Select a set point to edit.",nil,"02")
-row("wait","Waiting point","Stand 3 to 8 m away on the same level.",nil,"02")
+row("wait","Waiting points","Stand on foot. Select to add or edit a point.",nil,"02")
 row("entrance","Entrance","Optional. Stand at the door on foot.",nil,"02")
 row("count","Passengers","Enter opens the list. Left from 1 selects 5.","choice","03")
+row("anchor","Spawn point","One point per group. Choose Random or a point.","choice","03")
 row("spawn","Spawn passengers","Stay in the driver seat within 3 m of stop.",nil,"03")
 row("board","Board passengers","Start boarding as passengers appear.",nil,"03")
 row("clear","Clear riders","Keep points and results. Wait for riders to exit.",nil,"03")
@@ -430,9 +536,11 @@ local function refresh()
     for _,key in {"stop","wait","entrance"} do
         rows[key].value=if survey[key] then "Set  >" elseif history[key] then "Undo  >" elseif key=="entrance" then "Optional" else "Capture"
     end
+    if survey.wait then rows.wait.value=#survey.waitingPoints.." set  >" end
+    rows.anchor.value=if waitChoice==0 then "Random" else survey.waitingPoints[waitChoice].id
     rows.test.value=if t.board=="passed" then n.." / "..n.." seated" else riders
     rows.count.value=if n==5 then "5  Shuttle" else tostring(n)
-    rows.spawn.text="Spawn "..riders
+    rows.spawn.text="Spawn "..riders..(if t.waitId then " / "..t.waitId else "")
     rows.spawn.value=if t.spawned then t.spawned.." / "..n else t.spawn
     rows.spawn.help=if n>3 then "Use RydeVans only and a parked Shuttle." else "Park within 3 m of the saved stop."
     rows.board.text="Board "..riders
@@ -511,7 +619,17 @@ end
 
 local function openList(id)
     local options,index={},1
-    if id=="category" then
+    if id=="anchor" or id=="wait" then
+        local choose=id=="anchor"
+        table.insert(options,if choose then "Random per group" else "Add here")
+        for _,q in survey.waitingPoints do
+            local label=string.format("%s    %.1f, %.1f",q.id,q.x,q.y)
+            if survey.stop then label..=string.format("    %.1f m",U.distance(survey.stop,q)) end
+            table.insert(options,label)
+        end
+        if choose then index=waitChoice+1
+        elseif history.wait then table.insert(options,"Undo last change") end
+    elseif id=="category" then
         options,index=categories,category
     elseif id=="count" then
         options,index={"1 passenger","2 passengers","3 passengers","4 passengers","5 passengers   /   Shuttle"},survey.count
@@ -538,14 +656,23 @@ end
 
 local function listInput()
     local p=popup
-    if pressed("back") or vise.input.just_pressed("ESCAPE") then popup=nil return end
+    if pressed("back") or vise.input.just_pressed("ESCAPE") then popup=p.parent return end
     local d=if pressed("up") or pressed("left") then -1 elseif pressed("down") or pressed("right") then 1 else 0
     if d~=0 then
         p.index=(p.index-1+d)%#p.options+1
     elseif pressed("accept") then
         popup=nil
         local action=p.options[p.index]
-        if rows[p.id].kind=="choice" then
+        if p.id=="wait" then
+            if p.parent then
+                dispatch(if p.index==1 then "wait" else "deleteWait",p.parent.index-1)
+            elseif p.index==1 then dispatch("wait")
+            elseif action=="Undo last change" then dispatch("restoreWait")
+            else
+                local id=survey.waitingPoints[p.index-1].id
+                popup={id="wait",parent=p,index=1,options={"Replace "..id.." with current position","Remove "..id}}
+            end
+        elseif rows[p.id].kind=="choice" then
             if p.initial~=p.index then dispatch(p.id,nil,p.index-p.initial) end
         elseif action=="Remove point" then dispatch("removePoint",p.id)
         elseif action=="Undo last change" then dispatch("undoPoint",p.id)
@@ -623,17 +750,70 @@ end
 local blue,white,muted,ink={86,177,255,1},{239,244,251,1},{169,185,205,1},{11,19,32,1}
 local green,amber={72,229,160,1},{255,190,72,1}
 local draw=UI.draw
+-- Reuse Partner's Inter atlas, with a suite-owned picture handle. Retain
+-- VISE text if the atlas is unavailable or the overlay renderer is in use.
+local atlas,picture
+local function faceFor(bold)
+    if draw.backend()=="overlay" then return nil end
+    if picture==nil then
+        picture=draw.picture("rydeme/media/rdyeme_glyphs.png","rydeme_survey_inter") or false
+        if picture then atlas=require("rydeme/ui/glyphs") end
+    end
+    if not picture then return nil end
+    return if bold then atlas.faces.semibold else atlas.faces.medium
+end
+local function layout(text,f,scale,x,y,color)
+    local pen,last=0,0
+    for i=1,#text do
+        local c=string.byte(text,i)
+        local glyph=f.glyphs[c]
+        if not glyph then return nil end
+        local digit=c>=48 and c<=57
+        local advance=if digit then f.glyphs[48][7] else glyph[7]
+        if not digit then pen+=(f.kern[last*65536+c] or 0)*scale end
+        if x and glyph[3]>0 then
+            local offset=glyph[5]+(advance-glyph[7])*0.5
+            draw.image(picture,x+pen+offset*scale,y+glyph[6]*scale,glyph[3]*scale,glyph[4]*scale,color,
+                {glyph[1]/atlas.width,glyph[2]/atlas.height,(glyph[1]+glyph[3])/atlas.width,(glyph[2]+glyph[4])/atlas.height})
+        end
+        pen+=advance*scale
+        last=if digit then 0 else c
+    end
+    return pen
+end
+local function measure(text,size,bold)
+    local f=faceFor(bold)
+    return (f and layout(text,f,size/f.px)) or draw.measure(text,size,bold)
+end
+local function writeText(text,x,y,o)
+    local f=faceFor(o.bold)
+    local size=o.size
+    local w=f and layout(text,f,size/f.px)
+    if not w then return draw.text(text,x,y,o) end
+    if w>o.max_width then
+        local short=text
+        repeat
+            short=short:sub(1,-2)
+            text=short.."..."
+            w=layout(text,f,size/f.px)
+        until w<=o.max_width or #short==0
+        if w>o.max_width then return end
+    end
+    if o.align=="right" then x-=w end
+    if o.capline then y-=size*0.24 end
+    layout(text,f,size/f.px,x,y,o.color)
+end
 function menu:draw()
     local ids=pages[section]
     local x,y,w=32,38,444
     local function line(text,top,size,color,bold,right,width)
-        draw.text(text,if right then x+w-16 else x+16,y+top,
+        writeText(text,if right then x+w-16 else x+16,y+top,
             {size=size,color=color,bold=bold,align=if right then "right" else "left",max_width=width or w-32,capline=true})
     end
     draw.rect(x,y,w,50,{16,48,93,0.98})
     draw.rect(x,y+48,w,2,blue)
-    line("RydeME",14,29,white,true)
-    line("COORDINATE SUITE",19,17,blue,true,true)
+    line("RydeME",16,24,white,true)
+    line("Coordinate Suite",17,20,white,false,true)
     y+=50
     if popup then
         local p=popup
@@ -673,7 +853,7 @@ function menu:draw()
             value=if r.on then "ON" else "OFF"
             if r.on and not active then tint=green end
         elseif value=="Set  >" and not active then tint=green end
-        local width=math.min(w-48,draw.measure(r.text,21,active)+12)
+        local width=math.min(w-48,measure(r.text,21,active)+12)
         line(r.text,12,21,fg,active,false,width)
         if value then line(value,13,19,tint,active,true,w-width-32) end
         y+=39
@@ -683,27 +863,24 @@ function menu:draw()
     local r=rows[ids[self.cursor+1]]
     if editing then
         local text=editing.text
-        while #text>0 and draw.measure(text.."|",22)>w-34 do text=text:sub(2) end
+        while #text>0 and measure(text.."|",22)>w-34 do text=text:sub(2) end
         line(if editing.id=="name" then "LOCATION NAME" else "X, Y, GROUND Z, HEADING",13,17,blue,true)
         line(text.."|",39,22,white,false)
         line(if editing.invalid then "Invalid / use -1976.6,-916.7,1.9,270" else "Enter   Apply       Esc   Cancel       Ctrl+Back   Clear",78,17,muted,false)
     else
-        local help=if r.kind=="choice" and r.value and draw.measure(r.value,19)>230 then r.value else r.help
+        local help=if r.kind=="choice" and r.value and measure(r.value,19)>230 then r.value else r.help
         line(guide(),12,18,blue,true)
         line(if section=="travel" then target.label else status,37,18,white,false)
         line(help,62,17,muted,false)
         local pad=UI.input.device()=="pad"
-        line(if pad then "Stick   Walk     D-pad   Menu     A   Select     B   Back" else "WASD   Walk    Arrows   Menu    Enter   Select    Backspace   Back",86,15,muted,false)
+        line(if pad then "Stick   Walk     D-pad   Menu     A   Select     B   Back" else "WASD  Walk    Arrows  Menu    Enter  Select    Backspace  Back",86,15,muted,false)
     end
 end
 
--- Coordinate blips use the installed VISE waypoint style, without claiming
--- the player's only GPS slot. The HUD and map follow the same three points.
-local pins={
-    {"stop","STOP",blue,vise.joaat("COLOR_BLUE"),0x41DD2EAF},
-    {"wait","WAIT",amber,0x96085F9C,0x96085F9C},
-    {"entrance","DOOR",green,vise.joaat("COLOR_GREEN"),0x333FC632},
-}
+-- Native waypoint-style pins only. VISE's verified HUD colors for this build.
+-- Never set the player's waypoint or start a GPS route.
+local colors={stop=0x333FC632,wait=0x96085F9C,entrance=0x41DD2EAF}
+local pins={}
 local function visiblePoints()
     if not enabled or not markers then return nil end
     if UI.busy() and section=="saved" then
@@ -726,8 +903,14 @@ local function removeOwned(pin,generation)
 end
 local function syncMap(points)
     local generation
-    for _,pin in pins do
-        local q=points and points[pin[1]]
+    local wanted={}
+    if points then
+        wanted.stop,wanted.entrance=points.stop,points.entrance
+        for _,q in waiting(points) do wanted[q.id]=q end
+    end
+    for id in wanted do pins[id]=pins[id] or {} end
+    for id,pin in pins do
+        local q=wanted[id]
         if q==pin.point then continue end
         if generation==nil then
             local ok,g=pcall(vise.gameui.save_get,"Ober Pro Stats")
@@ -736,59 +919,36 @@ local function syncMap(points)
         end
         removeOwned(pin,generation)
         pin.point,pin.generation=q,generation
-        if not q or not Travel.valid(q) then continue end
+        if not q or not Travel.valid(q) then pins[id]=nil continue end
+        local color=colors[id] or colors.wait
         local ok,id=U.call("MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",0x85C4987B,q.x,q.y,q.z)
         if not ok or type(id)~="number" or id==0 then continue end
         pin.handle=id
-        local sent,colored=U.call("MAP::_BLIP_OVERRIDE_COLOUR","i32,b,u32->b",id,true,pin[4])
-        if not sent or not colored then
-            U.call("MAP::_BLIP_OVERRIDE_COLOUR","i32,b,u32->b",id,true,pin[5])
-        end
+        U.call("MAP::_BLIP_OVERRIDE_COLOUR","i32,b,u32->b",id,true,color)
         U.call("HUD::SET_BLIP_SCALE","i32,f32->b",id,0.75)
     end
 end
-local function drawPins(points)
-    local project=UI.hooks.world_to_screen
-    local position=UI.hooks.player_pos
-    if not project or not position or not points then return end
-    local px,py,pz=position()
-    if not px or not py or not pz then return end
-    for i,pin in pins do
-        local q=points[pin[1]]
-        if not q or not Travel.valid(q) or (px-q.x)^2+(py-q.y)^2+(pz-q.z)^2>10000 then continue end
-        local sx,sy=project(q.x,q.y,(q.groundZ or q.z)+0.12)
-        if not sx or not sy or sx<0 or sx>1 or sy<0 or sy>1 then continue end
-        local x,y=sx*draw.width(),sy*draw.height()
-        local h=30+(i-1)*16
-        draw.rect(x-2,y-h,4,h,pin[3])
-        draw.rect(x-6,y-3,12,6,pin[3])
-        draw.rect(x-32,y-h-25,64,26,ink)
-        draw.text(pin[2],x,y-h-19,{size=17,bold=true,color=pin[3],align="center",capline=true})
-    end
-end
 UI.hud(function()
-    if not enabled or (not hud and not markers) then return end
+    if not enabled or not hud then return end
     if vise.gameui.phone and vise.gameui.phone.is_open then
         local ok,open=pcall(vise.gameui.phone.is_open)
         if ok and open then return end
     end
-    local points=visiblePoints()
-    if points and (points.stop or points.wait or points.entrance) then drawPins(points) end
-    if not hud or (UI.busy() and (section~="points" or popup)) then return end
+    if UI.busy() and (section~="points" or popup) then return end
     local q,cab=sample()
     local x=draw.width()-480
     if UI.busy() then
         draw.rect(x,56,444,40,ink)
         draw.rect(x,56,4,40,blue)
-        draw.text(if q then string.format("X %.2f   Y %.2f   Z %.2f   H %.1f",q.x,q.y,q.z,q.heading)
+        writeText(if q then string.format("X %.2f   Y %.2f   Z %.2f   H %.1f",q.x,q.y,q.z,q.heading)
             else "Position unavailable",x+16,64,{size=20,max_width=412,color=white})
         return
     end
     draw.rect(x,56,444,78,ink)
     draw.rect(x,56,4,78,blue)
-    draw.text((if cab then "Vehicle" else "On foot").."   /   "..status,x+16,64,
+    writeText((if cab then "Vehicle" else "On foot").."   /   "..status,x+16,64,
         {size=20,bold=true,max_width=410,color=blue})
-    draw.text(if q then string.format("X %.2f   Y %.2f   Z %.2f   H %.1f",q.x,q.y,q.z,q.heading)
+    writeText(if q then string.format("X %.2f   Y %.2f   Z %.2f   H %.1f",q.x,q.y,q.z,q.heading)
         else "Position unavailable",x+16,96,{size=20,max_width=412,color=white})
 end)
 
@@ -819,8 +979,7 @@ vise.on_tick(function(dt)
         if message then travelStatus,dirty=message,true end
     end
     local busy=UI.busy()
-    local showPins=enabled and markers and (survey.stop or survey.wait or survey.entrance)
-    if busy or wasBusy or hud or showPins then UI.tick(dt) end
+    if busy or wasBusy or hud then UI.tick(dt) end
     if dirty or wasBusy~=UI.busy() or busy~=UI.busy() then syncMap(visiblePoints()) end
     if dirty then refresh() end
     wasBusy=busy

@@ -82,12 +82,6 @@ local function checkPanel()
 local seat=false
 local movement,blocked=false,false
 local map,nextId,deleted,global={},10,0,0
-local hash=vise.joaat
-vise.joaat=function(key)
-    if key=="COLOR_BLUE" then return 51 end
-    if key=="COLOR_GREEN" then return 52 end
-    return hash(key)
-end
 local function nativeTest(name,a,b,c,d)
     if name=="PED::IS_PED_IN_ANY_VEHICLE" and a=="player" then return true,seat end
     if name=="PAD::DISABLE_CONTROL_ACTION" then
@@ -145,10 +139,15 @@ local mainTick=tick
 local f2=false
 vise.input.is_down=function(k) return (k=="F2" and f2) or keys[k]==true end
 local texts,peak={},0
-local originalText=UI.draw.text
-UI.draw.text=function(str,...)
-    texts[str]=true
-    return originalText(str,...)
+vise.observe=function(str) texts[str]=true end
+local image=UI.draw.image
+local inter=0
+UI.draw.image=function(pic,x,y,w,h,c,uv)
+    if pic.name=="rydeme_survey_inter" then
+        check(uv[1]>=0 and uv[2]>=0 and uv[3]<=1 and uv[4]<=1 and w>0 and h>0,"Inter atlas bounds")
+        inter+=1
+    end
+    return image(pic,x,y,w,h,c,uv)
 end
 UI.keyboard=function() error("on-screen keyboard") end
 click("enable",true)
@@ -190,6 +189,7 @@ local function typeText(s)
     end
     keys.SHIFT=false
 end
+check(inter>0,"Inter font rendered")
 check(texts["01   Location"] and texts["Saved locations"],"guided home")
 check(blocked and not movement,"walking allowed, phone blocked")
 seat=true step() check(movement,"normal controls in car") seat=false movement=false
@@ -232,20 +232,37 @@ local pins=0
 UI.hooks.player_pos=function() return point.x,point.y,point.z end
 UI.hooks.world_to_screen=function() pins+=1 return 0.5,0.5 end
 step()
-check(pins==3 and texts.STOP and texts.WAIT and texts.DOOR,"project all three points")
-check(nextId==13 and map[11].color==51 and map[12].color==0x96085F9C and map[13].color==52,"native blip colors")
+check(pins==0 and not texts.STOP and not texts.WAIT and not texts.DOOR,"no text pins")
+check(nextId==13 and map[11].color==0x333FC632 and map[12].color==0x96085F9C and map[13].color==0x41DD2EAF,"native blip colors")
 check(map[11].scale==0.75,"marker scale")
 step("markers",false) step()
 check(not texts.STOP and deleted==3 and not next(map),"pins off")
 step("markers",true)
 f2=true step() f2=false step()
 for i=1,2 do press("down") end
-for _,field in {"Vehicle stop","Waiting point","Entrance"} do
-    press("accept") check(texts["Remove point"],"point menu")
+for _,field in {"Vehicle stop","Waiting points","Entrance"} do
+    press("accept")
+    if field=="Waiting points" then
+        check(texts["Add here"],"add to same area")
+        press("down") press("accept")
+        check(texts["Remove W1"],"waiting point menu")
+    else check(texts["Remove point"],"point menu") end
     press("down") press("accept")
     check(json:find(field.." / Undo"),"point removed")
     press("accept") press("down") press("accept")
-    check(json:find(field.." / Set"),"point restored")
+    check(json:find(field.." / Set") or json:find(field.." / 1 set"),"point restored")
+    if field=="Waiting points" then
+        loaded.vise_helpers.current_vehicle=function() return nil end
+        positions.player=input(5).wait
+        positions.player.z+=1
+        press("accept") press("accept")
+        check(json:find("Already captured"),"reject duplicate")
+        positions.player.y+=2
+        press("accept") press("accept")
+        check(json:find("Waiting points / 2 set"),"second point in one area")
+        positions.player=nil
+        loaded.vise_helpers.current_vehicle=current
+    end
     press("down")
 end
 press("accept")
@@ -257,6 +274,29 @@ check(texts["Spawn 1 passenger"],"wrap")
 press("accept") check(texts["5 passengers   /   Shuttle"],"passenger dropdown")
 press("up") press("accept")
 check(texts["Spawn 5 passengers"],"commit five")
+press("down") press("accept")
+check(texts["Random per group"],"anchor dropdown")
+press("down") press("down") press("accept")
+check(json:find("Spawn point / W2"),"fixed point test")
+local spot=loaded["rydeme/locations/spot"]
+local settle=spot.settle
+local tried={}
+spot.settle=function(j)
+    table.insert(tried,j.spot_cand.id)
+    return "failed"
+end
+step("spawn") frame() step()
+check(#tried==1 and tried[1]=="W2" and json:find("No local walk"),"fixed point does not reroll")
+table.clear(tried)
+spot.settle=function(j,...)
+    if #tried==0 then
+        table.insert(tried,j.spot_cand.id)
+        return "failed"
+    end
+    return settle(j,...)
+end
+press("right")
+check(json:find("Spawn point / Random"),"back to random")
 f2=true step() f2=false step()
 step("spawn")
 for i=1,500 do
@@ -264,6 +304,7 @@ for i=1,500 do
     if json:find("Spawn passed") then break end
 end
 check(json:find("Spawn passed"),json)
+spot.settle=settle
 step("board")
 for i=1,500 do
     frame() step()
@@ -288,6 +329,11 @@ check(json:find("Board 5 passengers / 5 / 5"),"late category retains evidence")
 for i=1,8 do step("category") end
 step("save")
 local saved=staged.survey_0002
+check(saved.schema==2 and #saved.waitingPoints==2 and saved.wait.id=="W1","legacy primary and two waits")
+check(saved.tests.waitMode=="random" and (saved.tests.waitId=="W1" or saved.tests.waitId=="W2"),"chosen anchor")
+local failed,attempt=saved.tests.attempts[1],saved.tests.attempts[2]
+check(#saved.tests.attempts==2 and failed.id~=attempt.id and failed.reason=="No local walk to waiting point","one fallback before spawn")
+check(attempt.id==saved.tests.waitId and attempt.count==5 and attempt.board=="passed" and attempt.seated==5,"attempt evidence")
 check(saved and saved.tests.testedCategory=="Hotel" and saved.entrance.x==point.x+10 and saved.wait.heading==42.5 and saved.roadNode and saved.stop.x~=saved.roadNode.x and json:find("Enter name"),"saved and reset")
 check(math.abs(saved.wait.z-saved.tests.lead.z-1)<0.01,"ground correction preserves raw height")
 check(not next(errors) and credits==wallet and writes==beforeWrites,"isolation")
@@ -297,10 +343,10 @@ local function checkLibrary()
     f2=true step() f2=false step()
     press("up") press("up") press("up") press("accept")
     check(texts["SAVED LOCATIONS"] and texts["<  River Hotel  >"],"saved page")
-    check(texts.WAIT and texts.DOOR and texts.STOP,"preview")
+    check(not texts.WAIT and next(map),"native preview only")
     press("accept") check(texts["0002   River Hotel"],"record dropdown") press("back")
     step("availability")
-    check(staged.survey_0002.disabled and not texts.WAIT,"disabled preview hidden")
+    check(staged.survey_0002.disabled and not next(map),"disabled preview hidden")
     step("retest")
     check(json:find("Enable this location"),"disabled test")
     step("destination")
@@ -343,6 +389,12 @@ local function checkLibrary()
     check(peak<360,"VISE sprite limit")
 end
 checkLibrary()
+staged.survey_0001={schema=1,name="Legacy",stop=saved.stop,wait=table.clone(saved.wait),category="Hotel",count=1}
+staged.survey_0001.wait.id=nil
+step("record") step("retest")
+check(json:find("Name / Legacy") and json:find("Waiting points / 1 set"),"legacy single point")
+step("reset") step("reset") step("record")
+staged.survey_0001=nil
 -- travel fixture
 return require("menu_bridge").encode_json(saved)
 end

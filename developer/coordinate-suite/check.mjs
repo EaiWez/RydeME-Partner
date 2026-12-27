@@ -45,7 +45,9 @@ local experiment,firstUse,freshProfile=true,false,false
     const path=live+(k==='rydeme_coordinates'?'':'lib/')+k+'.luau'
     const source=label==='installed' && process.argv.includes('--verify-live') ? read(path) : own(k+'.luau')
     if(source!==own(k+'.luau')) throw Error('Add-on drift: '+path)
-    add(k,source)
+    // Observe strings before the Inter renderer splits them into glyph sprites.
+    add(k,k==='rydeme_coordinates' ? source.replace('local function writeText(text,x,y,o)',
+      'local function writeText(text,x,y,o) if vise.observe then vise.observe(text) end') : source)
   }
   // Real VISE menu bridge and UI kit. Reuse the shared synthetic Shuttle world,
   // including actual navigation, manager, walk, seat, ownership and exit code.
