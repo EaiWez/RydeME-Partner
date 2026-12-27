@@ -1,5 +1,7 @@
 # RydeME Partner — Master Coordination
 
+**27 December 2026 · v0.6.1-dev.2 closed locally.** Start with the [Session 90 closeout and proposed dev.3 scope](0.6.1-dev3-handoff.md). Preserve the installed runtime checkpoint and private survey data. No release or dev.3 implementation is authorized by this handoff.
+
 ## Branches and checkpoints
 
 **Owner decision · 26 December 2026.** All agents use [`develop`](https://github.com/diskondire/RydeME-Partner/tree/develop) by default for development, testing, research and documentation. Explicitly select this ref in GitHub tools and cloud links. `main` is reserved for stable public releases. Keep it unchanged until the owner explicitly approves integration and release. A successful test, checkpoint tag or roadmap entry grants no release authority.
