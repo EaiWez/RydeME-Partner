@@ -27,6 +27,7 @@ class Inventory(unittest.TestCase):
         self.assertEqual(set(files), set(previous) | {
             "lib/rydeme/career/allowance.luau",
             "lib/rydeme/vans/control.luau",
+            "lib/rydeme/vans/diagnostics.luau",
             "lib/rydeme/passengers/pilot.luau",
             "lib/rydeme/passengers/wardrobe.luau",
             "rydeme/media/rdyeme_labels.png",
@@ -34,7 +35,7 @@ class Inventory(unittest.TestCase):
             *("lib/rydeme/pilot/"+key+".luau" for key in
               ("context","selector","phase3_01","phase4_02","phase_one_69","phase_two","phase_five")),
         })
-        self.assertEqual(sum(k.startswith("lib/rydeme/") for k in files), 76)
+        self.assertEqual(sum(k.startswith("lib/rydeme/") for k in files), 77)
         # dev.11 adds four vector icons to unused cells in the existing sheet.
         previous["rydeme/media/icons/rdyeme_menu.png"] = "8828dc0675727418af82730ccef2ce8056c27eff5c317449d3a281ce123ef77e"
         for name, digest in previous.items():

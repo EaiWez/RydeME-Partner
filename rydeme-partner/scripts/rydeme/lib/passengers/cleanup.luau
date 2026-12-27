@@ -9,7 +9,16 @@ local entries={}
 local active=0
 local nextScan=0
 local FAR, GRACE, LIMIT=180,3,120
+-- Observers receive values only. A failed diagnostic must never interrupt disposal.
+local observer
+function C.observe(fn)
+    observer=fn
+end
+local function observe(id,n,msg)
+    if observer then pcall(observer,id,n,msg) end
+end
 local function report(e,msg)
+    observe(e.id,e.n,msg)
     U.log(string.format("cleanup #%d rider %d / %s / %.1fs since payment",e.id,e.n,msg,U.clock-e.start))
 end
 local function model(ped)
@@ -131,6 +140,7 @@ function C.detach(r)
     if not e or e.owner~=r then return false end
     active-=1
     e.owner=nil
+    if observer and r.ticket then observe(r.ticket.id,r.ordinal,"owner detached") end
     if not e.id then entries[r.ped]=nil end
     return true
 end
@@ -148,6 +158,8 @@ function C.tracked(ped)
 end
 function C.forget(ped)
     ordinary[ped]=nil
+    local e=entries[ped]
+    if observer and e and e.id and not e.owner then observe(e.id,e.n,"forgotten") end
     if not C.owner(ped) then entries[ped]=nil end
 end
 function C.paid(ped,id,n)
