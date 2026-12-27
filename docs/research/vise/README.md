@@ -8,6 +8,10 @@ Original documentation baseline · `develop` at [`68e9c25612670279e050dd6ba8ca03
 
 Offline payout comparison · `develop` at [`6872c28116b78c23337abf8daf023da16b013fd8`](https://github.com/diskondire/RydeME-Partner/commit/6872c28116b78c23337abf8daf023da16b013fd8) · 26 December 2026
 
+## VISE 1.1.0 — 27 December 2026
+
+[Development compatibility review](v1.1.0-development-review.md) · Published source comparison at `0d14d4fd50bf469f1aafac2b47a8da4dce8ff2eb` · Local overlay reconciliation and native acceptance pending. Retain the current passenger path; the tagged cancellation infrastructure is not a verified public Luau cancellation contract. No migration or deployment authorized.
+
 ## Executive summary
 
 **Keep payout migration on hold.** The [16-case mock comparison](offline-payouts.md) reproduced a $126 combined credit for a $63 fare after a simulated fault in both the current path and the minimal substitution. The guarded prototype failed 14 of 504 trials. Resolve attribution, silent resets, incomplete history and lost award checkpoints before a gameplay trial. [Case counts](payout-cases.csv) · [Aggregate checker](check_payouts.py)
