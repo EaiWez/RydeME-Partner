@@ -666,17 +666,59 @@ local function checkBrowserFlow()
     typeKey("BACK") typeKey("SLASH") pad("B")
     check(texts["Search catalog..."] and not texts["|"],"pad exits typing")
     typeKey("UP") typeKey("UP") typeKey("UP") typeKey("RETURN")
+    -- Use the real airport rows with four projected spots side by side,
+    -- then at the same pixel. Each needs a separate, readable name.
+    local coords,project,rect=loaded.vise_helpers.entity_coords,UI.hooks.world_to_screen,UI.draw.rect
+    local airport=command("location",{key="db_5585"}).stop
+    loaded.vise_helpers.entity_coords=function() return true,airport.x,airport.y,airport.z end
+    local places=command("locations",{near=airport}).items
+    local expected={places[1].name,places[2].name,"River Hotel 2",places[3].name}
+    local boxes,offset={},0
+    UI.hooks.world_to_screen=function()
+        offset+=1
+        return 0.62+offset*0.03,0.85
+    end
+    UI.draw.rect=function(x,y,w,h,...)
+        if h==27 and w>20 then table.insert(boxes,{x=x,y=y,w=w}) end
+        return rect(x,y,w,h,...)
+    end
+    local function checkNames()
+        table.clear(boxes) offset=0 step()
+        check(#boxes==4,"all four Nearby labels, got "..#boxes)
+        for i,b in boxes do
+            check(texts[expected[i]],"missing name "..expected[i])
+            check(b.x>=0 and b.x+b.w<=UI.draw.width() and b.y>=0 and b.y+27<=UI.draw.height(),"label in bounds")
+            check(b.x>=480 or b.y>=600,"label clear of browser")
+            for j=1,i-1 do
+                local a=boxes[j]
+                check(a.x+a.w<=b.x or b.x+b.w<=a.x or math.abs(a.y-b.y)>=27,"overlapping Nearby labels")
+            end
+        end
+        check(UI.draw.count()<360,"Nearby name sprite budget")
+    end
     typeKey("DOWN") typeKey("RETURN")
+    loaded.vise_helpers.entity_coords=coords
     check(texts["On"],"Nearby on")
+    checkNames()
+    UI.hooks.world_to_screen=function() return 0.99,0.01 end
+    checkNames()
+    UI.hooks.world_to_screen=function() return 0.5,0.5 end
     typeKey("UP") typeKey("UP") typeKey("RETURN")
     check(texts["1  /  1373"],"nearby retains full list")
+    checkNames()
+    typeKey("RIGHT") check(texts["6  /  1373"],"jump a full five-row Nearby page")
+    typeKey("LEFT") checkNames()
+    UI.hooks.world_to_screen=function() return nil end
+    table.clear(boxes) step()
+    check(#boxes==0,"no name behind the camera")
+    UI.hooks.world_to_screen,UI.draw.rect=project,rect
     local count,yellow=0,0
     for _,pin in map do
         count+=1
         if pin.color==0x96085F9C then yellow+=1 else check(pin.color==0x41DD2EAF,"secondary white pin") end
     end
     check(yellow==1,"single highlighted map pin")
-    check(count>0 and count<=4 and global==0,"bounded owned map markers")
+    check(count==4 and global==0,"four owned map markers")
     typeKey("DOWN") typeKey("UP") typeKey("UP")
     check(texts["1373  /  1373"],"nearby jump to last record")
     f2=true step() f2=false step()

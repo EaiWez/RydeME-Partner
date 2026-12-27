@@ -6,7 +6,7 @@ local U=require("rydeme/core/util")
 local Travel=require("coordinate_travel")
 local bridge=Bridge.new()
 local title="RydeME Coordinate Suite"
-local page=bridge:add_menu("rydeme_coordinates",title,"F2 opens the suite. Search with Ctrl+F or /. Select pickup and destination directly from the list.")
+local page=bridge:add_menu("rydeme_coordinates",title,"F2 opens the suite. Search with Ctrl+F or /. Nearby shows names for up to four stops within 200 m.")
 local menu={cursor=1,blur=false}
 local categories={"Other","Airport","Hotel","Nightlife","Business","Shopping","Residential","Transport","Leisure"}
 local purposes={"Standard","Airport transfer","Hospitality","Nightlife","Business","Shopping","Residential commute","Transport connection","Leisure"}
@@ -701,10 +701,10 @@ end
 local function moveResult(p,index)
     p.index=index
     browser.cursorIndex=index
-    local first=firstRow(index,p.total)
+    local first=math.clamp(index-math.floor((p.rows-1)/2),1,math.max(1,p.total-p.rows+1))
     if first~=p.first then
         p.first=first
-        p.entries=window(first,listRows)
+        p.entries=window(first,p.rows)
         p.options={}
         for i,e in p.entries do
             local dist=if browser.near then string.format("%.0fm  ",distance(e)) else ""
@@ -731,6 +731,8 @@ function browser.showResults()
     popup={id="results",total=browser.size,title=if id=="pickup" then "Choose pickup" elseif id=="drop" then "Choose destination"
         elseif browser.progress then "UAT progress" elseif browser.mine then "My locations"
         elseif browser.filter>1 then filters[browser.filter] else "Locations"}
+    -- Leave room for world labels within VISE's shared sprite limit.
+    popup.rows=if markers then listRows-math.max(0,#browser.preview-1) else listRows
     moveResult(popup,index or 1)
 end
 
@@ -1398,6 +1400,13 @@ local function selectSite(p,action)
     else popup=p.parent end
 end
 
+-- The category list is broader than the result list it opens. A previous
+-- Hotel or My locations view must not silently restrict a Nearby scan.
+local function resetNearbyScope()
+    browser.mine=false
+    browser.filter=if browser.only then table.find(filters,browser.only) else 1
+end
+
 local function applyBrowserChoice(id,index)
     if id=="search" then
         if index==1 then editing={id="search",text=browser.query} return end
@@ -1407,6 +1416,7 @@ local function applyBrowserChoice(id,index)
         if index==2 then
             local near=sample()
             if not near then status="Position unavailable" return end
+            resetNearbyScope()
             browser.near=near
         else browser.near=nil end
     elseif id=="dbPage" then
@@ -1484,7 +1494,14 @@ end
 
 local function listInput()
     local p=popup
-    if pressed("back") or vise.input.just_pressed("ESCAPE") then popup=p.parent return end
+    if pressed("back") or vise.input.just_pressed("ESCAPE") then
+        popup=p.parent
+        if p.id=="results" and browser.near and (browser.mine or (not browser.only and browser.filter~=1)) then
+            resetNearbyScope()
+            browser.load()
+        end
+        return
+    end
     if p.id=="record" and (pressed("left") or pressed("right")) then
         p.remove=pressed("right")
         return
@@ -1494,7 +1511,7 @@ local function listInput()
         if p.id=="results" then
             local index=(p.index-1+d)%p.total+1
             if pressed("left") or pressed("right") then
-                index=math.clamp(p.index+d*listRows,1,p.total)
+                index=math.clamp(p.index+d*p.rows,1,p.total)
             end
             moveResult(p,index)
             return
@@ -1763,10 +1780,10 @@ local function drawBrowser(x,y,w)
     end
     local top=y
     if results then
-        for i=p.first,math.min(p.total,p.first+listRows-1) do
+        for i=p.first,math.min(p.total,p.first+p.rows-1) do
             item(i==index,p.options[i] or "Unavailable",nil,i)
         end
-        scrollBar(x+w-5,top,y-top,index,total,listRows)
+        scrollBar(x+w-5,top,y-top,index,total,p.rows)
     else
         local first=math.clamp(index-3,2,math.max(2,total-listRows+1))
         for i=first,math.min(first+listRows-1,total) do
@@ -1788,14 +1805,15 @@ local function drawBrowser(x,y,w)
     draw.rect(x,y,w,2,blue)
     draw.rect(x,y+2,w,61,ink)
     local hint=if editing then "Enter  Search     Esc / B  Cancel"
+        elseif browser.near then (if pad then "D-pad  Move    A  Select    B  Back" else "Arrows  Move    Enter  Select    Esc  Back")
         elseif results then (if pad then "Left / Right  Jump 8    A  Select    B  Back" else "Left / Right  Jump 8    Enter  Select    Esc  Back")
         elseif pad then "D-pad  Move    A  Select    B  Back" else "Arrows  Move    Enter  Select    Backspace  Back"
     local note=if browser.retry then "Indexing locations..." elseif not browser.ready then "Database unavailable"
         elseif browser.size==0 then "No matches / Ctrl+F to search again"
         elseif browser.near and not markers then "Enable Point markers in Capture points"
-        elseif browser.near then (if #browser.preview==0 then "No nearby stops within 200 m"
-            elseif browser.preview[1].key~=browser.focusKey then "Focus over 200 m / white pins nearby"
-            else "Yellow focus / white nearby  |  200 m")
+        elseif browser.near then (if #browser.preview==0 then "No matches within 200 m of scan point"
+            elseif browser.preview[1].key~=browser.focusKey then "Focus outside 200 m"
+            else "Yellow focus  /  200 m")
         elseif results then "Up / Down  Scroll all matches"
         elseif index==1 then "Search by name or ID"
         elseif index==4 then "Nearby shows stops on the map and in world"
@@ -1997,36 +2015,72 @@ local function syncMap(points)
 end
 -- Projection is limited to four browser stops. Draw the menu first so
 -- world pins never displace controls under VISE's shared sprite budget.
+-- Keep the projected pin in place. Move the nameplate when stops share
+-- a screen position (for example, different terminal decks).
+local function placeName(pin,w,width,height,occupied)
+    local function fits(x,y)
+        if y<6 or y+27>height-6 or (x<486 and y<600) then return false end
+        for _,b in occupied do
+            if x<b.x+b.w+3 and x+w+3>b.x and y<b.y+b.h+3 and y+30>b.y then return false end
+        end
+        return true
+    end
+    for step=0,12 do
+        for _,y in {pin.y-54-step*31,pin.y+32+step*31} do
+            local left=if y<600 then 486 else 6
+            if left+w>width-6 then continue end
+            local x=math.clamp(pin.x-w*0.5,left,width-w-6)
+            if fits(x,y) then
+                table.insert(occupied,{x=x,y=y,w=w,h=27})
+                return x,y
+            end
+        end
+    end
+end
+
 function menu:draw()
     drawPanel(self)
     if section~="browse" or not browser.near or not enabled or not markers or booking.active
         or editing or not UI.hooks.world_to_screen then return end
     local width,height=draw.width(),draw.height()
-    local seen={}
-    for i,e in browser.preview do
-        if draw.count()>342 then break end
+    local visible,occupied={},{}
+    for _,e in browser.preview do
         local q=e.record.stop
         local sx,sy=UI.hooks.world_to_screen(q.x,q.y,(q.groundZ or q.z)+1.2)
         if not sx or not sy or sx<=0 or sy<=0 or sx>=1 or sy>=1 then continue end
         local x,y=sx*width,sy*height
-        if x<492 and y<630 then continue end
-        local blocked=false
-        for _,pt in seen do
-            if math.abs(pt.x-x)<32 and math.abs(pt.y-y)<42 then blocked=true break end
+        if x<486 and y<600 then continue end
+        table.insert(visible,{x=x,y=y,name=e.record.name,color=if e.key==browser.focusKey then amber else white})
+        table.insert(occupied,{x=x-10,y=y-19,w=20,h=47})
+    end
+    -- Share the remaining glyph budget across all visible names. Draw
+    -- leaders first so a line can never run through another stop's text.
+    local budget=359-draw.count()-4*#visible
+    for i,pin in visible do
+        local n=#visible-i+1
+        local limit=math.floor(budget/n)
+        if limit<4 then break end
+        local name=pin.name
+        if #name>limit then
+            local cut=limit-2
+            while cut>1 and math.floor(string.byte(name,cut)/64)==2 do cut-=1 end
+            name=name:sub(1,cut-1).."..."
         end
-        if blocked then continue end
-        table.insert(seen,{x=x,y=y})
-        local focus=e.key==browser.focusKey
-        local color=if focus then amber else white
-        draw.rect(x-3,y-14,6,15,ink)
-        draw.rect(x-1,y-13,2,13,color)
-        draw.rect(x-8,y-25,16,15,ink)
-        draw.rect(x-6,y-23,12,11,color)
-        draw.rect(x-2,y-20,4,5,ink)
-        if focus and draw.count()<303 then
-            local left=math.clamp(x-112,8,width-232)
-            draw.rect(left,y-55,224,27,ink)
-            writeText(e.record.name,left+8,y-48,{size=16,color=color,bold=true,max_width=208,capline=true})
+        budget-=#name
+        local w=math.min(316,math.ceil(measure(name,16,true))+18)
+        local x,y=placeName(pin,w,width,height,occupied)
+        if not x then continue end
+        local endX=math.clamp(pin.x,x+5,x+w-5)
+        local endY=if y<pin.y then y+27 else y
+        draw.line(pin.x,pin.y-6,endX,endY,2,pin.color)
+        draw.rect(pin.x-5,pin.y-11,10,10,ink)
+        draw.rect(pin.x-3,pin.y-9,6,6,pin.color)
+        pin.left,pin.top,pin.w,pin.name=x,y,w,name
+    end
+    for _,pin in visible do
+        if pin.left then
+            draw.rect(pin.left,pin.top,pin.w,27,ink)
+            writeText(pin.name,pin.left+8,pin.top+7,{size=16,color=pin.color,bold=true,max_width=pin.w-16,capline=true})
         end
     end
 end
@@ -2060,7 +2114,14 @@ vise.on_tick(function(dt)
     local now=vise.time.clock()
     local key=vise.input.is_down("F2")
     if key and not down then
-        if UI.busy() then UI.close_all() else UI.focus(menu) end
+        if UI.busy() then UI.close_all() else
+            if enabled and section=="browse" and browser.near then
+                resetNearbyScope()
+                browser.near=sample()
+                browser.load()
+            end
+            UI.focus(menu)
+        end
     end
     down=key
     if confirmUntil and now>confirmUntil then confirmation,confirmUntil=nil,nil status="Cancelled" dirty=true end
