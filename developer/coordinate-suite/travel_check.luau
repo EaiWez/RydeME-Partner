@@ -62,7 +62,7 @@ do
     P.dev=function() return false end
     step("travel") check(not travel.active(),"Developer only")
     P.dev=actualDev
-    step("travel") check(scene,"load requested")
+    step("travel") check(scene,"load requested "..tostring(json:match("Travel   Teleport / ([^\"]+)")))
     step("travel") check(not scene,"cancel while loading")
     step("travel") Ride.busy=yes step() Ride.busy=busy
     check(not scene and not travel.active(),"booking interruption")

@@ -79,8 +79,44 @@ end
 check(credits==wallet and writes==beforeWrites,"no settlement or save")
 resetWorld()
 local function checkPanel()
+local seat=false
+local movement,blocked=false,false
+local map,nextId,deleted,global={},10,0,0
+local hash=vise.joaat
+vise.joaat=function(key)
+    if key=="COLOR_BLUE" then return 51 end
+    if key=="COLOR_GREEN" then return 52 end
+    return hash(key)
+end
+local function nativeTest(name,a,b,c,d)
+    if name=="PED::IS_PED_IN_ANY_VEHICLE" and a=="player" then return true,seat end
+    if name=="PAD::DISABLE_CONTROL_ACTION" then
+        if b==0x4D8FB4C1 or b==0xFDA83190 then movement=true end
+        if b==0x4CF871D0 then blocked=true end
+        return true
+    end
+    if name=="MAP::BLIP_ADD_FOR_COORDS" then
+        nextId+=1
+        map[nextId]={x=b,y=c,z=d}
+        return true,nextId
+    end
+    if name=="MAP::_BLIP_OVERRIDE_COLOUR" then map[a].color=c return true,true end
+    if name=="HUD::SET_BLIP_SCALE" then map[a].scale=b return true,true end
+    if name=="MAP::REMOVE_BLIP" then
+        local id=buffer.readi32(a,0)
+        if not map[id] then global+=1 end
+        map[id]=nil
+        deleted+=1
+        buffer.writei32(a,0,0)
+        return true
+    end
+    if name:find("SET_.-WAYPOINT") or name:find("GPS_ROUTE") then global+=1 end
+end
 local originalCall=vise.native.call
 vise.native.call=function(name,sig,a,b,c,d,...)
+    if name=="MAP::GET_BLIP_COORDS" and map[a] then return map[a].x,map[a].y,map[a].z end
+    local handled,value=nativeTest(name,a,b,c,d)
+    if handled then return value end
     if name=="ENTITY::GET_ENTITY_HEADING" then return 42.5 end
     if name=="MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD" then
         buffer.writef32(d,0,point.z)
@@ -94,6 +130,8 @@ vise.native.call=function(name,sig,a,b,c,d,...)
 end
 local UI=require("ui_kit")
 UI.draw.use("record")
+local hostBlock=UI.input.block_game
+UI.input.block_game=function() movement=true hostBlock() end
 local raw,json,seq=nil,nil,0
 local function click(id,value)
     seq+=1
@@ -153,15 +191,25 @@ local function typeText(s)
     keys.SHIFT=false
 end
 check(texts["01   Location"] and texts["Saved locations"],"guided home")
+check(blocked and not movement,"walking allowed, phone blocked")
+seat=true step() check(movement,"normal controls in car") seat=false movement=false
+keys.W=true press("up") keys.W=false
+check(texts["1  /  7"],"WASD cannot move menu")
+vise.input.pad_axis=function(axis) return if axis=="LY" then -1 else 0 end
+press("down") check(texts["1  /  7"],"left stick cannot move menu")
+vise.input.pad_axis=nil
 press("down") press("accept")
 press("accept")
 typeText("River Hotex")
+check(movement,"typing captures movement keys")
 typeKey("BACK") typeText("l") typeKey("RETURN")
 check(json:find("Name / River Hotel") and UI.busy(),"physical input")
 press("accept") typeText("x") typeKey("ESCAPE")
 check(not json:find("Hotelx"),"cancel")
 press("down") press("left")
 check(json:find("Category / Leisure"),"category wraps")
+press("accept") press("down") check(texts.Other and texts.Airport,"category dropdown")
+press("back") check(json:find("Category / Leisure"),"cancel list preserves category")
 press("right") press("right") press("right")
 check(json:find("Category / Hotel"),"category right")
 press("down") press("accept")
@@ -185,17 +233,30 @@ UI.hooks.player_pos=function() return point.x,point.y,point.z end
 UI.hooks.world_to_screen=function() pins+=1 return 0.5,0.5 end
 step()
 check(pins==3 and texts.STOP and texts.WAIT and texts.DOOR,"project all three points")
+check(nextId==13 and map[11].color==51 and map[12].color==0x96085F9C and map[13].color==52,"native blip colors")
+check(map[11].scale==0.75,"marker scale")
 step("markers",false) step()
-check(not texts.STOP,"pins off")
+check(not texts.STOP and deleted==3 and not next(map),"pins off")
 step("markers",true)
 f2=true step() f2=false step()
-press("up") press("accept")
+for i=1,2 do press("down") end
+for _,field in {"Vehicle stop","Waiting point","Entrance"} do
+    press("accept") check(texts["Remove point"],"point menu")
+    press("down") press("accept")
+    check(json:find(field.." / Undo"),"point removed")
+    press("accept") press("down") press("accept")
+    check(json:find(field.." / Set"),"point restored")
+    press("down")
+end
+press("accept")
 check(texts["03   PASSENGER TEST"],"step three")
 press("left")
 check(texts["Spawn 5 passengers"] and json:find("Passengers / 5"),"one step to Shuttle five")
 press("right")
 check(texts["Spawn 1 passenger"],"wrap")
-press("left")
+press("accept") check(texts["5 passengers   /   Shuttle"],"passenger dropdown")
+press("up") press("accept")
+check(texts["Spawn 5 passengers"],"commit five")
 f2=true step() f2=false step()
 step("spawn")
 for i=1,500 do
@@ -237,6 +298,7 @@ local function checkLibrary()
     press("up") press("up") press("up") press("accept")
     check(texts["SAVED LOCATIONS"] and texts["<  River Hotel  >"],"saved page")
     check(texts.WAIT and texts.DOOR and texts.STOP,"preview")
+    press("accept") check(texts["0002   River Hotel"],"record dropdown") press("back")
     step("availability")
     check(staged.survey_0002.disabled and not texts.WAIT,"disabled preview hidden")
     step("retest")
@@ -263,6 +325,8 @@ local function checkLibrary()
     step("remove") check(staged.survey_0003,"expired confirmation")
     step("remove")
     check(not staged.survey_0003 and staged.survey_0002,"remove only selected")
+    step("restore") check(staged.survey_0003,"undo removal")
+    step("remove") step("remove")
     step("retest") step("save")
     check(staged.survey_0004 and not staged.survey_0003,"never recycle ids")
     step("remove") step("remove")
@@ -270,7 +334,10 @@ local function checkLibrary()
     check(json:find("Vehicle stop / Set"),"draft protected")
     step("reset")
     check(json:find("Vehicle stop / Capture"),"discard confirmed")
+    press("up") press("up") press("accept") press("accept")
+    check(texts["VCIA South Alternate"],"teleport dropdown") press("back")
     UI.close_all() step()
+    check(global==0 and not next(map),"native markers cleared and GPS untouched")
     for _,line in logs do check(not line:find("ui_kit: .- failed:") and not line:find("Action failed"),line) end
     print("Panel peak",peak)
     check(peak<360,"VISE sprite limit")

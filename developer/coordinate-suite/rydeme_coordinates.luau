@@ -6,16 +6,19 @@ local U=require("rydeme/core/util")
 local Travel=require("coordinate_travel")
 local bridge=Bridge.new()
 local title="RydeME Coordinate Suite"
-local page=bridge:add_menu("rydeme_coordinates",title,"F2 opens the compact menu with left/right controls. Stay signed out as Developer.")
+local page=bridge:add_menu("rydeme_coordinates",title,"F2 opens the survey. Walk with WASD or left stick. Enter opens lists. Stay signed out as Developer.")
 local menu={cursor=1,blur=false}
 local categories={"Other","Airport","Hotel","Nightlife","Business","Shopping","Residential","Transport","Leisure"}
 local purposes={"Standard","Airport transfer","Hospitality","Nightlife","Business","Shopping","Residential commute","Transport connection","Leisure"}
 local enabled,hud,dirty=false,false,false
 local survey,category,status
 local editing,confirmUntil,confirmation,editKey,original
+local popup,removed
+local history={}
 local markers=true
 local section="home"
 local function go(name,index)
+    popup=nil
     section,menu.cursor=name,index or 1
     confirmation,confirmUntil=nil,nil
 end
@@ -32,6 +35,7 @@ end
 local travelStatus="Ready"
 local function blank(message)
     editKey,original=nil,nil
+    table.clear(history)
     survey={schema=1,name="",count=1,tests={spawn="untested",board="untested"}}
     category,status=1,message
 end
@@ -57,6 +61,7 @@ local function invalidate()
 end
 
 local function capture(key)
+    local prior={point=survey[key],roadNode=survey.roadNode}
     local q,cab,ped=sample()
     if not q then status="Position unavailable" return end
     if key=="stop" then
@@ -76,6 +81,7 @@ local function capture(key)
         if z<=q.z+0.2 and z>=q.z-1.6 then q.groundZ=z end
     end
     if key~="entrance" then invalidate() end
+    history[key]=prior
     survey[key]=q
     status=if key=="stop" and not survey.roadNode then "Captured - no road node" else "Captured"
 end
@@ -169,6 +175,7 @@ local function manage(id)
                 status="Storage full / kept location" return
             end
             if not vise.storage.remove(key) or vise.storage.get(key)~=nil then status="Removal failed" return end
+            removed={key=key,record=r}
             reloadList()
             status="Removed "..key
         else
@@ -210,7 +217,7 @@ local function manage(id)
         go("test")
     end
 end
-local function cycleTarget(delta)
+local function destinations()
     local choices={preset}
     if custom then table.insert(choices,custom) end
     for _,key in records do
@@ -223,11 +230,13 @@ local function cycleTarget(delta)
         end
     end
     for i,v in choices do
-        if v==target or (v.id and v.id==target.id) then
-            target=choices[(i-1+delta)%#choices+1]
-            break
-        end
+        if v==target or (v.id and v.id==target.id) then return choices,i end
     end
+    return choices,1
+end
+local function cycleTarget(delta)
+    local choices,i=destinations()
+    target=choices[(i-1+delta)%#choices+1]
     travelStatus=if #choices==1 then "Preset only" else "Destination selected"
 end
 
@@ -309,6 +318,31 @@ local function act(id,on,delta)
     elseif survey.tests.active then status="Clear passengers first"
     elseif id=="reset" then
         if confirmed(id) then blank("Draft discarded") go("home",2) end
+    elseif id=="restore" then
+        if not removed then status="Nothing to restore" return end
+        local k,r=removed.key,removed.record
+        if vise.storage.get(k)~=nil or not vise.storage.set(k,r) or not matches(readSaved(k),r) then
+            status="Restore failed" return
+        end
+        removed=nil
+        reloadList()
+        selectRecord((table.find(records,k) or 1)-1)
+        status="Restored "..k
+    elseif id=="removePoint" or id=="undoPoint" then
+        local k=on
+        local prior=history[k]
+        if id=="removePoint" then
+            history[k]={point=survey[k],roadNode=survey.roadNode}
+            survey[k]=nil
+            if k=="stop" then survey.roadNode=nil end
+            status="Point removed / select to undo"
+        elseif prior then
+            survey[k]=prior.point
+            if k=="stop" then survey.roadNode=prior.roadNode end
+            history[k]=nil
+            status="Last point change undone"
+        else return end
+        if k~="entrance" then invalidate() end
     elseif id=="record" then selectRecord(d) status="Location selected"
     elseif id=="edit" or id=="remove" or id=="availability" or id=="retest" or id=="visit" then manage(id)
     elseif id=="category" then
@@ -332,13 +366,13 @@ local pages={
     points={"02   CAPTURE POINTS","hud","markers","stop","wait","entrance","test"},
     test={"03   PASSENGER TEST","count","spawn","board","clear","finish"},
     finish={"04   FINISH SURVEY","save","test","reset"},
-    saved={"SAVED LOCATIONS","record","retest","visit","edit","availability","remove"},
+    saved={"SAVED LOCATIONS","record","retest","visit","edit","availability","remove","restore"},
     travel={"TELEPORT","destination","custom","travelAction"},
 }
 local homeAt={location=2,points=3,test=4,finish=5,saved=6,travel=7}
 local rows={}
 local function dispatch(id,on,delta)
-    if editing then return end
+    if editing or popup then return end
     dirty=true
     local ok,err=pcall(act,id,on,delta)
     if not ok then status="Action failed / see vise.log" vise.log(tostring(err)) end
@@ -362,25 +396,26 @@ row("saved","Saved locations","Review, retest, edit or disable a saved site.","l
 row("travel","Teleport","Choose a destination before moving.","link")
 row("enable","Survey","Enable the tools. Turn off to clear riders.","toggle")
 row("name","Name","Type a name. Enter applies, Esc cancels.",nil,"01")
-row("category","Category","Left or right changes the location type.","choice","01")
-row("hud","Live XYZ and heading","Close the menu to see the HUD.","toggle","02")
+row("category","Category","Enter opens the list. Left or right cycles.","choice","01")
+row("hud","Live XYZ and heading","Read XYZ here, or hide the panel to walk.","toggle","02")
 row("markers","Point markers","Blue stop, amber wait, green entrance.","toggle","02")
-row("stop","Vehicle stop","Park in the driver seat at the pickup curb.",nil,"02")
+row("stop","Vehicle stop","Park at the curb. Select a set point to edit.",nil,"02")
 row("wait","Waiting point","Stand 3 to 8 m away on the same level.",nil,"02")
 row("entrance","Entrance","Optional. Stand at the door on foot.",nil,"02")
-row("count","Passengers","Left from 1 selects 5. Changes reset results.","choice","03")
+row("count","Passengers","Enter opens the list. Left from 1 selects 5.","choice","03")
 row("spawn","Spawn passengers","Stay in the driver seat within 3 m of stop.",nil,"03")
 row("board","Board passengers","Start boarding as passengers appear.",nil,"03")
 row("clear","Clear riders","Keep points and results. Wait for riders to exit.",nil,"03")
 row("save","Save and start new","Write to staging, then clear the draft.",nil,"04")
 row("reset","Discard draft","Select twice. No saved record is deleted.",nil,"04")
-row("record","Location","Left or right selects a saved record.","choice","Saved")
+row("record","Location","Enter opens the list. Left or right cycles.","choice","Saved")
 row("retest","Test as new survey","Copy points. Saving creates a new record.",nil,"Saved")
 row("visit","Use stop for teleport","Select the stop. Teleport still requires Enter.",nil,"Saved")
 row("edit","Edit location","Load a draft. Save updates this record.",nil,"Saved")
 row("availability","Disable location","Keep the record. Exclude from use and review.",nil,"Saved")
 row("remove","Remove location","Select twice to delete this staging record.",nil,"Saved")
-row("destination","To","Left or right cycles destinations.","choice","Travel")
+row("restore","Undo removal","Restore the last saved location removed this session.",nil,"Saved")
+row("destination","To","Enter opens the list. Left or right cycles.","choice","Travel")
 row("custom","Enter XYZ and heading","Type X,Y,ground Z,heading with commas.",nil,"Travel")
 row("travelAction","Teleport","Stand still or park. Select again to cancel.",nil,"Travel")
 
@@ -393,7 +428,7 @@ local function refresh()
     rows.location.value=if survey.name=="" then "Set up" else survey.name
     rows.points.value=((if survey.stop then 1 else 0)+(if survey.wait then 1 else 0)).." / 2"
     for _,key in {"stop","wait","entrance"} do
-        rows[key].value=if survey[key] then "Set" elseif key=="entrance" then "Optional" else "Capture"
+        rows[key].value=if survey[key] then "Set  >" elseif history[key] then "Undo  >" elseif key=="entrance" then "Optional" else "Capture"
     end
     rows.test.value=if t.board=="passed" then n.." / "..n.." seated" else riders
     rows.count.value=if n==5 then "5  Shuttle" else tostring(n)
@@ -411,6 +446,7 @@ local function refresh()
     rows.record.value=if selected then selected.name else "None"
     rows.availability.text=if selected and selected.disabled then "Enable location" else "Disable location"
     rows.availability.help=if selected and selected.disabled then "Restore this site for testing and review." else "Keep saved but exclude from use and review."
+    rows.restore.value=if removed then removed.key else "None"
     rows.remove.value=if confirmation=="remove" then "Confirm" else nil
     rows.destination.value=target.label
     rows.travelAction.text=if Travel.active() then "Cancel loading" else "Teleport"
@@ -429,13 +465,101 @@ end
 reloadList()
 refresh()
 
+-- The kit has a private instance in each VISE script. In this instance only,
+-- keep its normal control policy for typing, vehicles and teleport. On foot
+-- consume the menu buttons and conflicting actions, leaving locomotion alone.
+-- Control IDs from the installed ui_kit_game for build 1.0.2.1.
+local normalBlock=UI.input.block_game
+local walking=false
+local reserved={
+    0x4CF871D0,0x0F39B3D4,0x972F8D1E,0xE8342FF2,0x580C4473, -- phone and HUD
+    0xAC4BD4F1,0xD9D0E1C0,0x8FFC75D6,0xCEFD9220, -- wheel, jump, sprint, enter
+    0x07CE1E61,0xF84FA74F,0xB2F377E8,0xE30CD707,0xDE794E3E, -- combat
+    0xDB096B85,0x06052D11,0x7DCA9C75,0xB73BCA77,0xF19BE385, -- actions
+    0x9469BE68,0xCEE12B50,0xD0842EDF,0xF78D7337,0x7F8D09B8,0x9959A6F0,
+    0xF8982F00,0xF63A17F9,0x26A18F47,0x09A92B8B,0xF6BB7378,0x424BD2D2,
+}
+function UI.input.block_game()
+    walking=false
+    if not UI.busy() or editing or Travel.active() then return normalBlock() end
+    local ped=H.player_ped()
+    if not ped then return normalBlock() end
+    local ok,seated=U.call("PED::IS_PED_IN_ANY_VEHICLE","h,b,b,b->b",ped,false,false,false)
+    if not ok or seated~=false then return normalBlock() end
+    walking=true
+    for _,control in reserved do
+        U.call("PAD::DISABLE_CONTROL_ACTION","i32,u32,b->",0,control,false)
+    end
+end
+
+-- UI Kit treats left-stick deflection as menu navigation. VODKA also maps
+-- WASD to that stick, so only accept explicit directions while moving.
+local arrows={up="UP",down="DOWN",left="LEFT",right="RIGHT"}
+local function pressed(action)
+    if not UI.input.pressed(action) then return false end
+    if not walking then return true end
+    local input=vise.input
+    if action=="accept" and input.is_down("SHIFT") and not input.is_down("RETURN") then return false end
+    local key=arrows[action]
+    if not key or input.is_down(key) or (input.pad_is_down and input.pad_is_down("DPAD_"..key)) then return true end
+    if input.is_down("W") or input.is_down("A") or input.is_down("S") or input.is_down("D") then return false end
+    if input.pad_axis and (math.abs(input.pad_axis("LX") or 0)>0.3 or math.abs(input.pad_axis("LY") or 0)>0.3) then
+        return false
+    end
+    return true
+end
+
+local function openList(id)
+    local options,index={},1
+    if id=="category" then
+        options,index=categories,category
+    elseif id=="count" then
+        options,index={"1 passenger","2 passengers","3 passengers","4 passengers","5 passengers   /   Shuttle"},survey.count
+    elseif id=="record" then
+        index=recordIndex
+        for i,k in records do
+            local r=readSaved(k)
+            options[i]=k:sub(8).."   "..(if r then (if r.disabled then "[Off] " else "")..r.name else "Unavailable")
+        end
+    elseif id=="destination" then
+        local list,current=destinations()
+        index=current
+        for i,v in list do
+            options[i]=(if v.key then v.key:sub(8).."   " else "")..v.label
+        end
+    else
+        table.insert(options,if survey[id] then "Replace with current position" else "Capture current position")
+        if survey[id] then table.insert(options,"Remove point") end
+        if history[id] then table.insert(options,"Undo last change") end
+    end
+    if #options==0 then status="No saved locations" return end
+    popup={id=id,options=options,index=index,initial=index}
+end
+
+local function listInput()
+    local p=popup
+    if pressed("back") or vise.input.just_pressed("ESCAPE") then popup=nil return end
+    local d=if pressed("up") or pressed("left") then -1 elseif pressed("down") or pressed("right") then 1 else 0
+    if d~=0 then
+        p.index=(p.index-1+d)%#p.options+1
+    elseif pressed("accept") then
+        popup=nil
+        local action=p.options[p.index]
+        if rows[p.id].kind=="choice" then
+            if p.initial~=p.index then dispatch(p.id,nil,p.index-p.initial) end
+        elseif action=="Remove point" then dispatch("removePoint",p.id)
+        elseif action=="Undo last change" then dispatch("undoPoint",p.id)
+        else dispatch(p.id) end
+    end
+end
+
 function menu:_closed()
-    editing,confirmation,confirmUntil=nil,nil,nil
+    editing,confirmation,confirmUntil,popup=nil,nil,nil,nil
     dirty=true
 end
 function menu:update()
     if editing then typeField() return true end
-    local pressed=UI.input.pressed
+    if popup then listInput() return true end
     local ids=pages[section]
     if pressed("back") then
         if section=="home" then return false end
@@ -456,6 +580,11 @@ function menu:update()
     if r.kind=="link" then
         if not enabled then status="Enable survey first"
         else go(r.id) end
+    elseif not dir and (r.kind=="choice" or survey[r.id] and (r.id=="stop" or r.id=="wait" or r.id=="entrance") or history[r.id]) then
+        if not enabled then status="Enable survey first"
+        elseif Travel.active() then travelStatus="Cancel teleport first"
+        elseif survey.tests.active then status="Clear passengers first"
+        else openList(r.id) end
     elseif r.kind=="toggle" then
         dispatch(r.id,if dir then dir>0 else not r.on)
     else
@@ -506,6 +635,25 @@ function menu:draw()
     line("RydeME",14,29,white,true)
     line("COORDINATE SUITE",19,17,blue,true,true)
     y+=50
+    if popup then
+        local p=popup
+        local first=math.clamp(p.index-2,1,math.max(1,#p.options-4))
+        draw.rect(x,y,w,38,ink)
+        line(rows[p.id].text,12,20,blue,true)
+        line(p.index.."  /  "..#p.options,13,17,muted,true,true)
+        y+=38
+        for i=first,math.min(first+4,#p.options) do
+            local active=p.index==i
+            draw.rect(x,y,w,37,if active then white else {18,28,43,0.98})
+            draw.rect(x,y,4,37,if active then blue else ink)
+            line(p.options[i],11,20,if active then ink else white,active)
+            y+=37
+        end
+        draw.rect(x,y,w,39,ink)
+        line(if UI.input.device()=="pad" then "D-pad   Navigate       A   Apply       B   Cancel"
+            else "Arrows   Navigate       Enter   Apply       Backspace   Cancel",13,16,muted,false)
+        return
+    end
     draw.rect(x,y,w,37,ink)
     line(ids[1],12,18,blue,true)
     line(self.cursor.."  /  "..(#ids-1),12,17,muted,true,true)
@@ -524,7 +672,7 @@ function menu:draw()
         elseif r.kind=="toggle" then
             value=if r.on then "ON" else "OFF"
             if r.on and not active then tint=green end
-        elseif value=="Set" and not active then tint=green end
+        elseif value=="Set  >" and not active then tint=green end
         local width=math.min(w-48,draw.measure(r.text,21,active)+12)
         line(r.text,12,21,fg,active,false,width)
         if value then line(value,13,19,tint,active,true,w-width-32) end
@@ -545,13 +693,60 @@ function menu:draw()
         line(if section=="travel" then target.label else status,37,18,white,false)
         line(help,62,17,muted,false)
         local pad=UI.input.device()=="pad"
-        line(if pad then "D-pad   Move / change      A   Select      B   Back" else "Arrows   Move / change     Enter   Select     Backspace   Back",86,15,muted,false)
+        line(if pad then "Stick   Walk     D-pad   Menu     A   Select     B   Back" else "WASD   Walk    Arrows   Menu    Enter   Select    Backspace   Back",86,15,muted,false)
     end
 end
 
--- Camera projection uses the installed VISE native wrapper. No blips, GPS
--- changes or persistent world objects. Disabling Survey removes every pin.
-local pins={{"stop","STOP",blue},{"wait","WAIT",amber},{"entrance","DOOR",green}}
+-- Coordinate blips use the installed VISE waypoint style, without claiming
+-- the player's only GPS slot. The HUD and map follow the same three points.
+local pins={
+    {"stop","STOP",blue,vise.joaat("COLOR_BLUE"),0x41DD2EAF},
+    {"wait","WAIT",amber,0x96085F9C,0x96085F9C},
+    {"entrance","DOOR",green,vise.joaat("COLOR_GREEN"),0x333FC632},
+}
+local function visiblePoints()
+    if not enabled or not markers then return nil end
+    if UI.busy() and section=="saved" then
+        if selected and not selected.disabled then return selected end
+        return nil
+    end
+    return survey
+end
+local function removeOwned(pin,generation)
+    local handle=pin.handle
+    pin.handle=nil
+    if not handle or generation~=pin.generation then return end
+    local ok,x,y,z=U.call("MAP::GET_BLIP_COORDS","i32->v3",handle)
+    local q=pin.point
+    if not ok or type(x)~="number" or type(y)~="number" or type(z)~="number"
+        or math.abs(x-q.x)>0.25 or math.abs(y-q.y)>0.25 or math.abs(z-q.z)>0.25 then return end
+    local b=buffer.create(4)
+    buffer.writei32(b,0,handle)
+    U.call("MAP::REMOVE_BLIP","buf->",b)
+end
+local function syncMap(points)
+    local generation
+    for _,pin in pins do
+        local q=points and points[pin[1]]
+        if q==pin.point then continue end
+        if generation==nil then
+            local ok,g=pcall(vise.gameui.save_get,"Ober Pro Stats")
+            if not ok or type(g)~="number" then return end
+            generation=g
+        end
+        removeOwned(pin,generation)
+        pin.point,pin.generation=q,generation
+        if not q or not Travel.valid(q) then continue end
+        local ok,id=U.call("MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",0x85C4987B,q.x,q.y,q.z)
+        if not ok or type(id)~="number" or id==0 then continue end
+        pin.handle=id
+        local sent,colored=U.call("MAP::_BLIP_OVERRIDE_COLOUR","i32,b,u32->b",id,true,pin[4])
+        if not sent or not colored then
+            U.call("MAP::_BLIP_OVERRIDE_COLOUR","i32,b,u32->b",id,true,pin[5])
+        end
+        U.call("HUD::SET_BLIP_SCALE","i32,f32->b",id,0.75)
+    end
+end
 local function drawPins(points)
     local project=UI.hooks.world_to_screen
     local position=UI.hooks.player_pos
@@ -577,15 +772,18 @@ UI.hud(function()
         local ok,open=pcall(vise.gameui.phone.is_open)
         if ok and open then return end
     end
-    if markers then
-        local preview=UI.busy() and section=="saved"
-        if preview then
-            if selected and not selected.disabled then drawPins(selected) end
-        elseif survey.stop or survey.wait or survey.entrance then drawPins(survey) end
-    end
-    if not hud or UI.busy() then return end
+    local points=visiblePoints()
+    if points and (points.stop or points.wait or points.entrance) then drawPins(points) end
+    if not hud or (UI.busy() and (section~="points" or popup)) then return end
     local q,cab=sample()
     local x=draw.width()-480
+    if UI.busy() then
+        draw.rect(x,56,444,40,ink)
+        draw.rect(x,56,4,40,blue)
+        draw.text(if q then string.format("X %.2f   Y %.2f   Z %.2f   H %.1f",q.x,q.y,q.z,q.heading)
+            else "Position unavailable",x+16,64,{size=20,max_width=412,color=white})
+        return
+    end
     draw.rect(x,56,444,78,ink)
     draw.rect(x,56,4,78,blue)
     draw.text((if cab then "Vehicle" else "On foot").."   /   "..status,x+16,64,
@@ -623,7 +821,8 @@ vise.on_tick(function(dt)
     local busy=UI.busy()
     local showPins=enabled and markers and (survey.stop or survey.wait or survey.entrance)
     if busy or wasBusy or hud or showPins then UI.tick(dt) end
+    if dirty or wasBusy~=UI.busy() or busy~=UI.busy() then syncMap(visiblePoints()) end
     if dirty then refresh() end
     wasBusy=busy
 end)
-vise.on_unload(function() Travel.cancel() clear() end)
+vise.on_unload(function() Travel.cancel() clear() syncMap(nil) end)
