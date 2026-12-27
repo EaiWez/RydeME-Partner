@@ -778,7 +778,6 @@ function M.contextChoice(from,lists,leg,wish,floor,limit,approach,shuttle: boole
             return if leg=="via" then math.min(max,g.maxRoute) else max
         end
     end
-    -- Explicit Developer routes already enforce distinct stops over 400 m apart.
     -- Keep the road cap, positive GPS length and endpoint checks on both legs.
     if survey and shuttle and drop then
         o.lo=0

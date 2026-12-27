@@ -330,7 +330,9 @@ local function add(p,slot)
         end
         local failed=p.failed and p.failed[p.pick.result.slot]
         if failed and failed[slot] then return end
-        if dist>p.limit or same(d,p.pick.result,400) or same(d,p.via and p.via.result,400)
+        -- Explicit survey pairs still reject the same curb and require a checked road route.
+        local pickupGap=if p.survey and p.leg=="dest" then 0 else 400
+        if dist>p.limit or same(d,p.pick.result,pickupGap) or same(d,p.via and p.via.result,400)
             or same(d,p.via3 and p.via3.result,400) then return end
     else
         -- Only Developer airport tests may request a nearby approach.

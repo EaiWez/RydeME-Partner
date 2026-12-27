@@ -225,31 +225,53 @@ local function detour()
         local result=finished()
         check(result.outcome=="Failed" and string.find(result.reason,bad[3],1,true),result.reason)
     end
-    -- Two distinct curbs 485 m apart. Recheck short and circuitous GPS legs both ways.
+    -- Exercise both sides of the commercial spacing boundary and the boundary itself.
     local prevStop,prevWait=saved.stop,saved.wait
-    saved.stop={x=stop.x+485,y=stop.y,z=stop.z,heading=0}
-    saved.wait={x=stop.x+485,y=stop.y+4,z=stop.z,heading=0}
-    for _,reverse in {false,true} do
-        data.pickup=if reverse then stagedHotel else gate
-        data.drop=if reverse then gate else stagedHotel
-        data.waitId=if reverse then "W1" else "W8"
-        point=data.pickup.record.stop
-        stop=data.drop.record.stop
-        for _,probe in {{1900,8},{470,33},{3100,8},{470,51,"51 m"},{0,0,"empty"},{99000,8,"99000 m"}} do
-            length,gap,hits=probe[1],probe[2],0
-            if probe[3] then
-                check(book().active,"probe destination")
-                local result=finished()
-                check(result.outcome=="Failed" and string.find(result.reason,probe[3],1,true),result.reason)
-            else
-                Offer.respond(launch(),"decline")
-                check(finished().outcome=="Cancelled","checked survey journey")
+    local function testSpacing(metres)
+        local origin=second.stop
+        saved.stop={x=origin.x+metres,y=origin.y,z=origin.z,heading=0}
+        saved.wait={x=origin.x+metres,y=origin.y+4,z=origin.z,heading=0}
+        for _,reverse in {false,true} do
+            data.pickup=if reverse then stagedHotel else gate
+            data.drop=if reverse then gate else stagedHotel
+            data.waitId=if reverse then "W1" else "W8"
+            point=data.pickup.record.stop
+            stop=data.drop.record.stop
+            if metres==0 then
+                local result=book()
+                check(not result.active and result.reason=="Choose two different stops","same coordinates under different keys")
+                continue
             end
-            check(hits>0,"destination measured")
+            for _,probe in {{1900,8},{470,33},{3100,8},{470,51,"51 m"},{0,0,"empty"},{99000,8,"99000 m"}} do
+                length,gap,hits=probe[1],probe[2],0
+                if probe[3] then
+                    check(book().active,"probe destination")
+                    local result=finished()
+                    check(result.outcome=="Failed" and string.find(result.reason,probe[3],1,true),result.reason)
+                else
+                    Offer.respond(launch(),"decline")
+                    check(finished().outcome=="Cancelled","checked survey journey")
+                end
+                check(hits>0,"destination measured")
+            end
         end
     end
+    for _,metres in {120,400,485,0} do testSpacing(metres) end
+    data.pickup,data.drop,data.waitId=gate,{key=gate.key,record=saved},"W8"
+    saved.stop.x+=20 saved.wait.x+=20
+    local duplicate=book()
+    check(not duplicate.active and duplicate.reason=="Choose two different stops","same key with differing snapshots")
     local commercial=Pick.contextChoice(point,{},"dest",1000,500,7000,nil,true)
     check(commercial.o.lo==500 and commercial.o.ratio_max==2.2,"ordinary destination rules")
+    -- Ordinary Shuttle dispatch must still discard a hotel at or within 400 m.
+    for _,gap in {120,400,401} do
+        local pickup={slot=5585,tag=1,x=hotel.x+gap,y=hotel.y,z=hotel.z}
+        local p=C.new(pickup,10,true,"Group",500,2000,800,"RydeVans")
+        p.leg,p.pick,p.pool,p.offset,p.n="dest",{result=pickup},{6185},0,1
+        p.floor,p.limit=500,7000
+        C.tick(p,0.05)
+        check((p.dest~=nil)==(gap>400),"ordinary Shuttle spacing "..gap)
+    end
     saved.stop,saved.wait=prevStop,prevWait
     data.pickup,data.drop,data.waitId=gate,stagedHotel,"W8"
     vise.native.call=original

@@ -102,7 +102,7 @@ local function pair(data)
     local dst=endpoint(drop,if legacy and data.reverse then data.waitId else "Random",-2)
     if not src or not dst then return end
     if src.place.tag==dst.place.tag then return nil,"Choose one Airport and one Hotel" end
-    if Pick.distance(src.place,dst.place)<=400 then return nil,"Choose stops over 400 m apart" end
+    if src.key==dst.key or Pick.distance(src.place,dst.place)==0 then return nil,"Choose two different stops" end
     return {pickup=src,drop=dst,legacy=legacy}
 end
 
