@@ -167,6 +167,7 @@ for i=1,500 do
     if json:find("Boarding passed") then break end
 end
 check(json:find("Boarding passed"),json)
+check(not command("travelGate"),"test passengers block teleport")
 step("clear")
 local staged={}
 vise.storage.keys=function() return {"survey_0001"} end
@@ -180,4 +181,5 @@ local saved=staged.survey_0002
 check(saved and saved.entrance.x==point.x+10 and saved.wait.heading==42.5 and saved.roadNode and saved.stop.x~=saved.roadNode.x and json:find("Enter name"),"saved and reset")
 check(math.abs(saved.wait.z-saved.tests.lead.z-1)<0.01,"ground correction preserves raw height")
 check(not next(errors) and credits==wallet and writes==beforeWrites,"isolation")
+-- travel fixture
 return require("menu_bridge").encode_json(saved)

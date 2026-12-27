@@ -197,7 +197,14 @@ end
 function Test.install(available)
     gate=available
     vise.exports.provide("rydeme.coordinates.v1",function(command,data)
-        if command=="road" then
+        if command=="travelGate" then
+            local why=blocked()
+            if why then return nil,why end
+            if job or Cleanup.hasOwners() or Fare.on_foot()>0 then return nil,"Wait for passengers to clear" end
+            local generation=Stats.generation()
+            if not generation or U.paused() then return nil,"World unavailable" end
+            return string.format("%s/%s/%s",Pick.session,generation,Profiles.epoch)
+        elseif command=="road" then
             if not point(data) then return nil end
             return Pick.road_node(data)
         elseif command=="spawn" and not job then

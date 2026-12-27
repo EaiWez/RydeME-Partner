@@ -3,6 +3,7 @@ local Bridge=require("menu_bridge")
 local UI=require("ui_kit")
 local H=require("vise_helpers")
 local U=require("rydeme/core/util")
+local Travel=require("coordinate_travel")
 local bridge=Bridge.new()
 local title="RydeME Coordinate Suite"
 local page=bridge:add_menu("rydeme_coordinates",title,"F6 opens these controls directly. Test with Developer signed out.")
@@ -106,17 +107,60 @@ local function persist()
     if saved and matches(saved,survey) then return key end
 end
 
+local preset={label="VCIA South Alternate",point={x=-1976.6,y=-916.7,z=1.9,heading=270}}
+local target,custom=preset,nil
+local function cycleTarget()
+    local choices={preset}
+    if custom then table.insert(choices,custom) end
+    local keys=vise.storage.keys()
+    table.sort(keys)
+    for _,key in keys do
+        if not key:match("^survey_%d+$") then continue end
+        local saved=vise.storage.get(key)
+        if type(saved)~="table" or saved.schema~=1 or type(saved.name)~="string" then continue end
+        for _,field in {"stop","wait","entrance"} do
+            if Travel.valid(saved[field]) then
+                table.insert(choices,{id=key..field,label=saved.name.." / "..field,point=saved[field],foot=field~="stop"})
+            end
+        end
+    end
+    local nextTarget=preset
+    for i,v in choices do
+        if v==target or (v.id and v.id==target.id) then nextTarget=choices[i%#choices+1] break end
+    end
+    target=nextTarget
+    status=if #choices==1 then "Preset only" else "Destination selected"
+end
+
 local function act(id,on)
     if id=="enable" then
         enabled=on
-        if not enabled then clear() hud=false end
+        if not enabled then Travel.cancel() clear() hud=false end
         status=if enabled then "Ready" else "Disabled"
     elseif not enabled then status="Enable survey first"
     elseif id=="hud" then hud=on
     elseif id=="clear" then clear()
-    elseif id=="reset" then clear() blank("Survey reset")
+    elseif id=="reset" then Travel.cancel() clear() blank("Survey reset")
     elseif id=="board" then
         if survey.tests.active then test("board") else status="Test spawning first" end
+    elseif id=="travel" then
+        if survey.tests.active then status="Clear passengers first" return end
+        status=Travel.start(target.point,target.foot)
+    elseif Travel.active() then status="Cancel teleport first"
+    elseif id=="destination" then cycleTarget()
+    elseif id=="custom" then
+        local resume=UI.busy()
+        if resume then menu:close() end
+        UI.keyboard({title="X, Y, ground Z, heading",max=58,on_done=function(text)
+            local q=Travel.parse(text)
+            if q then
+                custom={label=string.format("%.2f, %.2f, %.2f / %.1f",q.x,q.y,q.z,q.heading),point=q}
+                target=custom
+                status="Custom point selected"
+            else status="Invalid coordinates - unchanged" end
+            dirty,returnToMenu=true,resume
+        end,
+        on_cancel=function() returnToMenu=resume end}):open()
     elseif id=="name" then
         local resume=UI.busy()
         if resume then menu:close() end
@@ -170,6 +214,9 @@ row("board","Test boarding","Stay parked. Boarding can start during spawning.")
 row("clear","Clear test passengers","Release this survey's riders. Keep the test results.")
 row("save","Save location and reset","Write a new staging record and start a fresh survey.")
 row("reset","Reset without saving","Discard the current survey and clear riders.")
+row("destination","Destination","Cycle VCIA South Alternate, custom and saved points. Waiting points and entrances require walking.")
+row("custom","Enter XYZ and heading","Use commas and ground Z. Example -1976.6,-916.7,1.9,270. Select Teleport separately.")
+row("travel","Teleport","Developer offline only. Stay still. Select again to cancel loading.")
 local function refresh()
     local function label(id,text)
         menu:get(id).label=text
@@ -180,6 +227,8 @@ local function refresh()
     menu:get("enable").value=enabled
     menu:get("hud").value=hud
     label("enable","Survey / "..status)
+    label("destination","To / "..target.label)
+    label("travel",(if Travel.active() then "Cancel / " else "Teleport / ")..status)
     label("name","Name / "..(if survey.name=="" then "Enter name" else survey.name))
     label("category","Category / "..categories[category])
     label("count","Passengers / "..survey.count)
@@ -230,10 +279,14 @@ vise.on_tick(function(dt)
         test("status")
         if status~=previous or not survey.tests.active then dirty=true end
     end
+    if Travel.active() then
+        local message=Travel.tick()
+        if message then status,dirty=message,true end
+    end
     local busy=UI.busy()
     if busy or wasBusy or hud then UI.tick(dt) end
     if returnToMenu then returnToMenu=false menu:open() end
     if dirty then refresh() end
     wasBusy=busy
 end)
-vise.on_unload(clear)
+vise.on_unload(function() Travel.cancel() clear() end)

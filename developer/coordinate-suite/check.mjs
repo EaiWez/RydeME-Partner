@@ -9,7 +9,7 @@ const {LuauState} = await import(pathToFileURL(createRequire(shared+'package.jso
 process.chdir(shared)
 const read = f => fs.readFileSync(f,'utf8')
 const own = f => read('../developer/coordinate-suite/'+f)
-const live = (process.argv[2] || 'L:/VODKA')+'/scripts/'
+const live = (process.argv.slice(2).find(x=>!x.startsWith('--')) || 'L:/VODKA')+'/scripts/'
 const installed = f => read(live+f.replace('scripts/','').replace('rydeme/lib/','lib/rydeme/'))
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8',maxBuffer:8e6})
 const dev1='9fb2af8f9cd721d74b3bba5ff898199624816d06'
@@ -33,12 +33,17 @@ local experiment,firstUse,freshProfile=true,false,false
       throw Error(f)
     }
     const src=load(f)
+    if(label==='installed' && process.argv.includes('--verify-live') && k==='rdyeme_partner'
+        && src.replaceAll('\r\n','\n')!==overlay(read(f)).replaceAll('\r\n','\n')) {
+      throw Error('Installed Partner entry differs from the expected local overlay')
+    }
     add(k,k==='rdyeme_partner' && !src.includes('require("coordinate_test")') ? overlay(src) : src)
   }
   for (const f of fs.readdirSync(live+'lib').filter(x=>/^(ui_kit.*|menu_bridge)\.luau$/.test(x))) add(f.slice(0,-5),read(live+'lib/'+f))
-  for (const k of ['coordinate_test','rydeme_coordinates']) {
-    const path=live+(k==='coordinate_test'?'lib/':'')+k+'.luau'
-    const source=label==='installed' && fs.existsSync(path) ? read(path) : own(k+'.luau')
+  add('travel_helpers',read(live+'lib/vise_helpers.luau'))
+  for (const k of ['coordinate_travel','coordinate_test','rydeme_coordinates']) {
+    const path=live+(k==='rydeme_coordinates'?'':'lib/')+k+'.luau'
+    const source=label==='installed' && process.argv.includes('--verify-live') ? read(path) : own(k+'.luau')
     if(source!==own(k+'.luau')) throw Error('Add-on drift: '+path)
     add(k,source)
   }
@@ -57,7 +62,7 @@ local experiment,firstUse,freshProfile=true,false,false
       strict ? own('check.luau').split('local beforeWrites')[0] +
         '\ndo\nlocal originalCoords=loaded.vise_helpers.entity_coords\n'+
         read('tests/wardrobe.luau').split('local function job()')[0] +
-        own('strict.luau')+'\nend' : own('check.luau')
+        own('strict.luau')+'\nend' : own('check.luau').replace('-- travel fixture',own('travel_check.luau'))
     ].join('\n')
     const vm=await LuauState.createAsync()
     try {
