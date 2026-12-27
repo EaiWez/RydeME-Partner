@@ -11,6 +11,7 @@ local fmt=string.format
 local empty=string.rep("\0",16)
 local candidates={
     [Vans.model]="shuttle",
+    ["0x8FDCF2BD589C7CA0"]="rentalbus", -- vise-validate: model-hash
     ["0xBCAF15C845737BDD"]="vivanite", -- vise-validate: model-hash
     ["0xAFB9906D03F76A66"]="minivan", -- vise-validate: model-hash
     ["0x72B512241F9BB986"]="shifter", -- vise-validate: model-hash

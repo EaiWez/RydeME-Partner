@@ -510,3 +510,5 @@ end)
 Pick.load_saved()
 vise.log(string.format("[%s] v%s loaded (armaku base 0.5.0), session %d", Text.TITLE, require("rydeme/core/config").version, Pick.session))
 vise.log("[RydeME Partner] RydeVans dispatch=shared placement=group boarding=group exit=shared placementV2=RydeVans radii=3/6/10 recovery=shared readiness=timed boardingMode=progressive lead=local search=near-path-compact-wide boardingRecovery=bounded bookings=random terminals=3 hotels=6")
+
+-- RV2 dev.2: Rental Bus stationary diagnostics only.

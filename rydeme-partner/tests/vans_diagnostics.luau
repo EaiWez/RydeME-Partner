@@ -56,6 +56,12 @@ for _,key in {"0xBCAF15C845737BDD","0xAFB9906D03F76A66","0x72B512241F9BB986","0x
 end
 reset()
 model="0x8FDCF2BD589C7CA0"
+run(50)
+expect("name=rentalbus",1)
+expect("seat pass=",14)
+expect("reason=stable_flags_only access=unverified",1)
+reset()
+model="0x1111111111111111"
 run(8)
 expect("model_excluded",1)
 expect("seat pass",0)
@@ -203,4 +209,4 @@ exists[people[1]]=true
 C.paid(people[1],12,1)
 assert(C.tracked(people[1]) and C.handoff(people[1],false))
 assert(#forbidden==0,table.concat(forbidden,","))
-print("RV2 isolation, nine vehicles, sparse and 16-seat reads, invalid data, motion, identity, timing, cancellation and overlapping cleanup passed")
+print("RV2 isolation, ten vehicles, sparse and 16-seat reads, invalid data, motion, identity, timing, cancellation and overlapping cleanup passed")
