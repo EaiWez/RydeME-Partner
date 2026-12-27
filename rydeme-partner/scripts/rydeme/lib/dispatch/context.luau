@@ -473,7 +473,7 @@ function M.tick(p,dt)
         end
         local mode=if leg=="via3" then "via" else leg
         local approach=if mode=="via" then viaLimit(p) else p.maxPickup
-        p[leg] = Pick.contextChoice(p.from,p.lists,mode,p.wish,p.floor,p.limit,approach,p.airport=="RydeVans")
+        p[leg] = Pick.contextChoice(p.from,p.lists,mode,p.wish,p.floor,p.limit,approach,p.airport=="RydeVans",p.survey~=nil)
         p[leg].probed={}
         p[leg].budget=math.min(36-p.probes,if p.airport or p.forced or p.id==9 then 12 elseif p.kind=="Shared" then 3 else 4)
         p[leg].singleTest=p.airport~=nil and p.count==1

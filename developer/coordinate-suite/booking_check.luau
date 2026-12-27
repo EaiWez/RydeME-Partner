@@ -193,6 +193,42 @@ data.drop=stagedHotel
 data.waitId="W1"
 check(not book().active,"wrong pickup wait")
 data.waitId="W8"
+-- Session 85 airport loop. Override only the approach probe.
+local function detour()
+    local stop=second.stop
+    point={x=stop.x+500,y=stop.y,z=stop.z}
+    local ordinary=Pick.contextChoice(point,{},"pick",0,0,0,nil,true)
+    check(ordinary.o.hi_of(1)==1800,"ordinary Shuttle cap")
+    local capped=Pick.contextChoice(point,{},"pick",0,0,0,1600,true,true)
+    check(capped.o.hi_of(1)==1600,"explicit approach limit")
+    local original=vise.native.call
+    local length,gap,hits=1900,8,0
+    vise.native.call=function(name,sig,h,...)
+        local r=roads[h]
+        if r and math.abs(r.u-stop.x)<1 and math.abs(r.v-stop.y)<1 then
+            if name=="PATH::SIMULATED_ROUTE_GET_ETA" then hits+=1 return length end
+            if name=="PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION" then
+                if length==0 then return end
+                local t,out=...
+                original(name,sig,h,...)
+                buffer.writef32(out,0,r.x+(r.u+gap-r.x)*t)
+                return
+            end
+        end
+        return original(name,sig,h,...)
+    end
+    Offer.respond(launch(),"decline")
+    check(hits>0 and finished().outcome=="Cancelled","checked airport detour")
+    for _,bad in {{2401,8},{1900,300},{0,8}} do
+        length,gap=bad[1],bad[2]
+        check(book().active,"start negative probe")
+        local result=finished()
+        check(result.outcome=="Failed",tostring(length).."/"..gap.." "..result.outcome.." "..tostring(result.reason))
+    end
+    vise.native.call=original
+    point=stop
+end
+detour()
 launch()
 saved.stop.y+=2
 Offer.respond(Offer.peek(),"accept")

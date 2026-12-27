@@ -746,7 +746,7 @@ function M.contextRound(dist)
     return nil
 end
 
-function M.contextChoice(from,lists,leg,wish,floor,limit,approach,shuttle: boolean?)
+function M.contextChoice(from,lists,leg,wish,floor,limit,approach,shuttle: boolean?,survey: boolean?)
     local drop = leg=="dest"
     local g = require("rydeme/core/config").groups
     local o = {lo=if drop then floor elseif leg=="via" then g.minGap else 0,
@@ -760,6 +760,8 @@ function M.contextChoice(from,lists,leg,wish,floor,limit,approach,shuttle: boole
             -- The Developer shuttle has a single fixed stop. Allow one wider
             -- road band for a detour without changing the straight-line cap.
             local band=if shuttle and leg=="pick" then math.min(i+1,#PICKUP_ROUNDS) else i
+            -- Only a Developer survey can select a specific curb behind an airport loop.
+            if survey and shuttle and leg=="pick" and i==1 then band=3 end
             local max=math.min(PICKUP_ROUNDS[band].route,approach or math.huge)
             return if leg=="via" then math.min(max,g.maxRoute) else max
         end
