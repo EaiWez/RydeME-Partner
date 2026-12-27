@@ -1,5 +1,7 @@
 # Shuttle Services
 
+[Dev.2 native and offline status](../../ai/0.6.1-next-session.md) · [Airport luggage feasibility](airport-luggage-feasibility.md). The historical model below predates the five-seat Shuttle decision and does not set fares.
+
 [Research register](../README.md) · RydeVan and RydeBus feasibility · **v0.6.1** · Study complete · native trials pending
 
 Historical source · `testing/v0.5.5-dev.14`, preserved as tag `v0.5.5-dev.14` at [`975a1103502b9b006243120f53b14f5d8d2e96c8`](https://github.com/diskondire/RydeME-Partner/tree/975a1103502b9b006243120f53b14f5d8d2e96c8) · 26 December 2026

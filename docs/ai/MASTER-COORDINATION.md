@@ -1,5 +1,7 @@
 # RydeME Partner — Master Coordination
 
+**Development publication** · Resume from the [v0.6.1-dev.2 handoff](0.6.1-next-session.md). The branch divergence recorded at local closeout was reconciled. Check the remote and exact tagged CI run before resuming.
+
 **27 December 2026 · v0.6.1-dev.2 closed locally.** Start with the [Session 90 closeout and proposed dev.3 scope](0.6.1-dev3-handoff.md). Preserve the installed runtime checkpoint and private survey data. No release or dev.3 implementation is authorized by this handoff.
 
 ## Branches and checkpoints

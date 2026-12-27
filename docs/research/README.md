@@ -1,5 +1,13 @@
 # RydeME Partner research register
 
+## v0.6.1-dev.2 consolidation · 27 December 2026
+
+[Session handoff](../ai/0.6.1-next-session.md) records the tested runtime, native outcomes, open questions and UI findings. Historical studies below keep their original baselines.
+
+- [Entity placement](entity-placement/README.md) and [VISE 1.0.1 placement](vise/placement-1.0.1.md) review the earlier V2 implementation. Retain spatial and ownership guards. Measure actual arrival identity and discovery costs before changing them. [VISE 1.1.0 review](vise/v1.1.0-development-review.md) at `36ecc46` is source evidence only.
+- [Shuttle evidence](shuttle/README.md) and [airport luggage](shuttle/airport-luggage-feasibility.md) at `e9e5c65` leave physical handling unverified. No actor or luggage migration. Taxi and wardrobe research retain their existing scope.
+- The UI team's local audit `c777719` compared 495 previews across 21 comparisons. The [13 findings and acceptance limits](../ai/0.6.1-next-session.md#ui-consistency-audit--completed-corrections-deferred) are preserved. The preview archive, raw logs and personal surveys remain local. Native review remains open.
+
 **26 December 2026** · [Documentation index](../README.md) · [Agent entry point](../ai/README.md) · [Raw register for chat](https://raw.githubusercontent.com/diskondire/RydeME-Partner/develop/docs/research/README.md)
 
 Choose a report below for its methods, results, evidence limits and decisions. The **raw** links open plain Markdown for use in chat. Follow the report's relative links within the same public folder. The [publication workflow](CONTRIBUTING.md) explains how to submit new evidence.
