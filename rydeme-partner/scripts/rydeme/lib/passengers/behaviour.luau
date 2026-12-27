@@ -34,6 +34,7 @@ export type Job = {
     spotReached: boolean?,
     spotWalk: { Point }?,
     spot_cand: Point?,
+    spotOwner: string?,
     spot_ask: number?,
     door_cand: Point?,
     door_ask: number?,

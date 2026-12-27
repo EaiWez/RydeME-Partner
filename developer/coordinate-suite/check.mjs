@@ -41,7 +41,7 @@ local experiment,firstUse,freshProfile=true,false,false
   }
   for (const f of fs.readdirSync(live+'lib').filter(x=>/^(ui_kit.*|menu_bridge)\.luau$/.test(x))) add(f.slice(0,-5),read(live+'lib/'+f))
   add('travel_helpers',read(live+'lib/vise_helpers.luau'))
-  for (const k of ['coordinate_travel','coordinate_test','rydeme_coordinates']) {
+  for (const k of ['coordinate_travel','coordinate_booking','coordinate_test','rydeme_coordinates']) {
     const path=live+(k==='rydeme_coordinates'?'':'lib/')+k+'.luau'
     const source=label==='installed' && process.argv.includes('--verify-live') ? read(path) : own(k+'.luau')
     if(source!==own(k+'.luau')) throw Error('Add-on drift: '+path)
@@ -54,6 +54,24 @@ local experiment,firstUse,freshProfile=true,false,false
   const world=read('tests/world.luau').replace(/local Pick=stub[\s\S]*?loaded\["rydeme\/locations\/pick"\]=Pick/,'')
       .replace('local Ride=require','local chooseRoad=Pick.choose_tick\nlocal Ride=require')
   const vans=read('tests/vans061.luau').split('check(V.enabled(),"van filter")')[0]
+  if(process.argv.includes('--bookings')) {
+    if(label!=='checkout') continue
+    const host=read('tests/vans061.luau')
+    code+=['do local c=require("rydeme/core/config") c.wardrobePilot=false c.wardrobeTest34=false c.wardrobeExpansion="" end',read('tests/mock.luau'),
+      'local api={} vise.exports={provide=function(k,v) api[k]=v end,call=function(k,...) return assert(api[k],k)(...) end} vise.gameui.mission_flag=function() return false end',
+      read('tests/context/roads.luau'),world,read('tests/passengers.luau'),vans,
+      own('check.luau').split('local beforeWrites')[0],
+      host.slice(host.indexOf('local function waitFor('),host.indexOf('-- Let the shared online dispatcher')),
+      own('booking_check.luau')].join('\n')
+    const vm=await LuauState.createAsync()
+    try { await vm.loadstring(code,'booking',true)() }
+    catch(e) {
+      const n=Number(String(e).match(/\]:(\d+):/)?.[1])
+      if(n) console.error(code.split('\n').slice(n-2,n+1).join('\n'))
+      throw e
+    } finally { vm.destroy() }
+    continue
+  }
   const base=code
   for (const strict of [false,true]) {
     code=base+[

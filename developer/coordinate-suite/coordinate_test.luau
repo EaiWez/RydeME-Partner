@@ -1,5 +1,7 @@
--- This optional module runs in Partner's VM. Only the passenger controllers
--- see the temporary manifest. It never enters dispatch or opens a fare.
+-- Direct previews never dispatch. Saved test offers enter the shared ride
+-- lifecycle through a separate, one-shot Developer gate.
+local Booking=require("coordinate_booking")
+local startBooking
 local H = require("vise_helpers")
 local U = require("rydeme/core/util")
 local Nav = require("rydeme/locations/nav")
@@ -173,6 +175,7 @@ local function advance(dt)
         if r.fare then spawned+=1 end
         if r.confirmed~=nil then seated+=1 end
     end
+    Booking.observe(result,j,state)
     result.spawned,result.seated=spawned,seated
     if state=="lost" or state=="blocked" or p.failed or p.issue or p.appearanceFailed then
         return stop(p.failed or p.issue or "Passenger test "..tostring(state))
@@ -185,7 +188,28 @@ local function advance(dt)
     if state=="ready" and seated==j.info.pax then result.board="passed" end
 end
 
+local function bookingBlock()
+    local why=blocked()
+    if why then return why end
+    if job or Cleanup.hasOwners() or Fare.on_foot()>0 then return "Wait for passengers to clear" end
+    if not startBooking or U.paused() then return "Booking unavailable" end
+end
+
+-- Only inspect on an explicit checklist request, never during HUD polling.
+local function readiness()
+    if not Profiles.dev() then return {developer=false,active=false} end
+    local why=bookingBlock()
+    if Booking.busy() then why="Finish current booking" end
+    local cab=if not why then driver() else nil
+    local enabled=require("rydeme/vans/control").enabled()
+    local v=if cab and enabled then Cabs.inspect(cab) else nil
+    return {developer=true,active=Booking.busy(),idle=not why,filter=enabled,
+        shuttle=v~=nil and v.van~=nil and not v.reason and (v.free or 0)>=5,
+        reason=why or "Road route checked on request"}
+end
+
 function Test.tick(dt)
+    if Booking.pending() then Booking.tick(startBooking,driver(),bookingBlock()) end
     if not job then return end
     local ok,err=pcall(advance,dt)
     if not ok then
@@ -194,10 +218,14 @@ function Test.tick(dt)
     end
 end
 
-function Test.install(available)
-    gate=available
+function Test.install(available,launch)
+    gate,startBooking=available,launch
     vise.exports.provide("rydeme.coordinates.v1",function(command,data)
-        if command=="travelGate" then
+        if command=="bookingReadiness" then return readiness()
+        elseif command=="bookingStatus" then return Booking.status()
+        elseif command=="booking" then return Booking.request(data,driver(),bookingBlock())
+        elseif command=="travelGate" then
+            if Booking.busy() then return nil,"Booking active" end
             local why=blocked()
             if why then return nil,why end
             if job or Cleanup.hasOwners() or Fare.on_foot()>0 then return nil,"Wait for passengers to clear" end
@@ -208,7 +236,7 @@ function Test.install(available)
             if not point(data) then return nil end
             return Pick.road_node(data)
         elseif command=="spawn" and not job then
-            local reason=start(data)
+            local reason=if Booking.busy() then "Booking active" else start(data)
             if reason then return {active=false,spawn="blocked",board="untested",reason=reason} end
         elseif command=="clear" then
             stop("Cleared")
@@ -221,5 +249,8 @@ function Test.install(available)
     end)
 end
 
-Test.stop=stop
+Test.stop=function(reason,forget)
+    Booking.stop(reason)
+    stop(reason,forget)
+end
 return Test

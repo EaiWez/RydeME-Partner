@@ -358,7 +358,7 @@ end
 
 local function beginParty(j)
     local p=companion(j,2)
-    p.members={j,p}
+    p.members=if j.info.survey and j.info.pax==1 then {j} else {j,p}
     j.party=p
     return p
 end
@@ -369,7 +369,12 @@ function Party.plan(j,at)
     local p=j.party or beginParty(j)
     if not p.placementV2 then return "done" end
     if not p.holds then
-        p.holds=order(j)
+        if j.info.survey and j.info.pax<=3 then
+            p.holds=Cabs.free_seats(j.cab,{2,1,0},true)
+            while #p.holds>j.info.pax do table.remove(p.holds) end
+        else
+            p.holds=order(j)
+        end
         if #p.holds~=j.info.pax then return "blocked" end
         U.log(string.format("group #%d seats held %s",j.ticket.id,table.concat(p.holds,",")))
         p.lead=companion(j,1)

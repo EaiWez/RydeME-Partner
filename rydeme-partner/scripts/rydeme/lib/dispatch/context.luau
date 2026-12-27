@@ -218,7 +218,19 @@ function M.cancel(p,why)
     end
 end
 
+-- A survey owns just two endpoints. Never register a saved point in the
+-- index or substitute a random dispatch candidate after a failed probe.
+function M.survey(p,request)
+    if p.done or p.airport~="RydeVans" or not require("rydeme/vans/control").enabled() then
+        M.cancel(p,"Developer Shuttle required")
+        return
+    end
+    p.survey=request
+    begin(p,"pick",p.cab,{if request.reverse then request.reference else -1})
+end
+
 local function miss(p,why)
+    if p.survey then M.cancel(p,why) return end
     -- A reachable curb may have no checked onward route. Move on without
     -- resetting the shared search deadline or probe budget.
     if p.airport=="RydeVans" and p.leg=="dest" and p.probes<36 then
@@ -256,8 +268,15 @@ end
 
 local function add(p,slot)
     if p.leg=="pick" and p.skipped and p.skipped[slot] then return end
-    local row,tag = M.resolve(slot)
-    if not row then M.cancel(p,"index mismatch") return end
+    local staged=p.survey and slot==-1 and p.survey.place
+    local row,tag,x,y
+    if staged then
+        tag,x,y=staged.tag,staged.x,staged.y
+    else
+        row,tag=M.resolve(slot)
+        if not row then M.cancel(p,"index mismatch") return end
+        x,y=row[2]/10,row[3]/10
+    end
     local vans=p.airport=="RydeVans"
     if p.airport and not vans and (if slot==8841 then tag~=6 else tag~=1) then
         M.cancel(p,"airport index mismatch")
@@ -265,7 +284,7 @@ local function add(p,slot)
     end
     local drop = p.leg=="dest" or p.leg=="extension"
     -- Cull distant stops before allocating yards or checking recent visits.
-    local dx,dy = row[2]/10-p.from.x,row[3]/10-p.from.y
+    local dx,dy = x-p.from.x,y-p.from.y
     if p.airport and not drop then p.gap=math.min(p.gap or math.huge,math.sqrt(dx*dx+dy*dy)) end
     local r = if drop then p.limit elseif p.leg~="pick" then math.min(G.maxRoute,viaLimit(p)) else (p.maxPickup or 5000)
     if dx*dx+dy*dy>r*r then return end
@@ -273,14 +292,15 @@ local function add(p,slot)
         if p.leg=="pick" and slot==p.previousPickup then return end
         if drop and slot==p.previousDrop then return end
     end
-    local d,heat = Pick.contextPlace(row,drop,p.airport~=nil)
+    local d,heat
+    if staged then d=table.clone(staged) else d,heat=Pick.contextPlace(row,drop,p.airport~=nil) end
     -- In sparse tiles allow old stops at low priority on the Standard pass.
     -- The decoder still rejects inaccessible, dead and pickup-only destinations.
     if not d and p.id==9 and p.standardRate==14 then
         d=Pick.contextPlace(row,drop,true)
         heat=0.05
     end
-    if not d or (vans and not vanStop(slot,tag,d)) then return end
+    if not d or (vans and not staged and not vanStop(slot,tag,d)) then return end
     if not drop and d.home and not p.donor then p.blocked+=1 return end
     d.slot,d.tag = slot,tag
     local dist = Pick.distance(p.from,d)
@@ -343,6 +363,7 @@ local function classify(p)
     local via=p.via and p.via.result
     local third=p.via3 and p.via3.result
     local stay=(third and pools.stays[third.slot]) or pools.stays[a.slot] or (via and pools.stays[via.slot]) or pools.stays[b.slot]
+    if p.survey then stay="Hotel" end
     if not stay then return end
     local airport=a.tag==1 or b.tag==1 or (via and via.tag==1) or (third and third.tag==1)
     p.purpose=if airport then rules[1][1] else stay.." Transfer"
@@ -476,7 +497,7 @@ function M.tick(p,dt)
             local outbound=c.result.tag==1
             p.origin=if outbound then "airport_transfer" else "hospitality"
             p.target=if outbound then "hospitality" else "airport_transfer"
-            begin(p,"dest",c.result,if outbound then hotels else terminals)
+            begin(p,"dest",c.result,if p.survey then {if p.survey.reverse then -1 else p.survey.reference} elseif outbound then hotels else terminals)
         else
             begin(p,"dest",c.result,if p.testTarget then {p.testTarget} else pools[p.target])
         end

@@ -115,10 +115,10 @@ end
 local UNSEATED_LIMIT = 2
 local DEST_RETRY_WAIT = 3
 type Plan = { partyRoll:number?, completed:any?, bookingRevision:number?, bookingTier:number?, airport:string?, ratingRange:number?, maxRide:number?, kind: string?, via: Pick.Choice?, via3: Pick.Choice?, checked: boolean?, info: any?, quote: any?, pick: Pick.Choice, dest: Pick.Choice?, wide: boolean, wish: number, lo: number, hi: number,
-    floor: number?, done: boolean }
+    floor: number?, done: boolean, reason: string? }
 -- After a decline the next offer waits (offer_at): hammering Decline must not spin through the town.
 -- `parting`: when the last ride ended at its stop, until the goodbye there is over.
-type Shift = { sample:any?, completed:any?, lastPickup:number?, lastDrop:number?, lastPurpose:number?, vans:boolean?, offerEpoch:number?, offerGeneration:number?, premiumOnly:boolean?, eligibilityAt:number?, cab: string, streak: number, next_at: number?, choosing: Plan?, offered: Plan?, alt: Plan?, ready: Plan?,
+type Shift = { survey:any?, sample:any?, completed:any?, lastPickup:number?, lastDrop:number?, lastPurpose:number?, vans:boolean?, offerEpoch:number?, offerGeneration:number?, premiumOnly:boolean?, eligibilityAt:number?, cab: string, streak: number, next_at: number?, choosing: Plan?, offered: Plan?, alt: Plan?, ready: Plan?,
     offer_at: number?, searching: number?, stop: Place?, away: boolean?, parting: number? }
 local DECLINE_PAUSE = 3 -- minimum
 local shift: Shift? = nil
@@ -264,6 +264,11 @@ local function end_job(text: string?, failed: boolean?, fled: boolean?, dragged:
             cab_light(j.cab, true)
         end
     end
+    if shift and shift.survey then
+        local row=j.record.row
+        shift.survey.finish(if row.status=="Completed" then "Completed"
+            elseif row.status=="Driver cancelled" then "Cancelled" else "Failed",row.reason)
+    end
     if shift and shift.sample then Journal.sampleEnd(shift.sample,j) end
     job = nil
     if text ~= nil then
@@ -309,6 +314,7 @@ local function stop_shift(text: string?, failed: boolean?)
         Marks.clear_all()
     end
     end_job(nil, failed)
+    if shift and shift.survey then shift.survey.finish("Cancelled",text or "Shift stopped") end
     if shift and shift.sample then Journal.sampleStop(shift.sample) end
     Donor.release()
     shift = nil
@@ -381,6 +387,7 @@ local function plan_ride(from: Point)
     local p = Context.new(from,if ok and type(hour)=="number" then hour else 12,
         passengerSource(airport),kind,band.lo,band.hi,wish,airport,sh and sh.lastPurpose,sh and sh.lastPickup,sh and sh.lastDrop)
     if sh and sh.vans then
+        if sh.survey then Context.survey(p,sh.survey) end
         p.partyRoll=roll
         p.completed=sh.completed
         sh.completed=nil
@@ -564,8 +571,7 @@ local function offer(sh: Shift, p: Plan)
     sh.offered = p
     sh.searching = nil
     Line.off("search")
-    Pick.mark(q)
-    Pick.mark(d)
+    if not sh.survey then Pick.mark(q) Pick.mark(d) end
     log(string.format("offer: ride %.1f km to %s at %.1f %.1f, pickup %s at %.1f %.1f (%s from the cab)",
         (length :: number) / 1000, d.name, d.x, d.y, q.name, q.x, q.y,
         if p.pick.length ~= nil then string.format("%.1f km", (p.pick.length :: number) / 1000) else "?"))
@@ -605,7 +611,8 @@ local function offer(sh: Shift, p: Plan)
         d=p.chain[#p.chain].result
     end
     card.kind=p.kind or "Solo"
-    card.pax=if sh.vans then Vans.size(profile.model) elseif card.kind=="Shared" then pickups else capacity
+    if sh.survey then card.survey=true end
+    card.pax=if sh.survey then sh.survey.count elseif sh.vans then Vans.size(profile.model) elseif card.kind=="Shared" then pickups else capacity
     card.car = profile.name
     card.rideId = quote.name
     card.surge,card.bonus,card.demand,card.extra=demand.rate,price-base,demand.reason,extra
@@ -629,7 +636,7 @@ local function offer(sh: Shift, p: Plan)
         card.returnKind=if not p.completed or q.slot~=p.completed.to then "other"
             elseif d.slot==p.completed.from then "reverse" else "curb"
     end
-    card.heading=rideName(quote.name).." / "..card.displayPurpose
+    card.heading=(if sh.survey then "Survey / " else "")..rideName(quote.name).." / "..card.displayPurpose
     card.title=card.heading.."  $"..price
     card.test=Profiles.dev()
     card.minutes=math.max(1,math.ceil(Journey.estimate(length,demand)/60))
@@ -690,6 +697,8 @@ local function validateOffer(answer:string,balance:any):string?
     -- before accepting, spending a benefit, or breaking an existing streak.
     if sh.vans and (answer=="accept" or answer=="keep") then Cabs.refreshLayout(sh.cab) end
     if (answer=="accept" or answer=="keep" or sh.streak>0) and not validOffer(sh,p) then return "withdraw" end
+    if sh.survey and (not sh.survey.valid() or not Vans.enabled() or not driverClear()
+        or not readyForPickup(sh.cab,sh.survey.count)) then return "withdraw" end
     if answer=="keep" then
         local c=Offer.peek()
         if not driverClear() or not readyForPickup(sh.cab,p.info.pax or 1) then return "withdraw" end
@@ -722,6 +731,11 @@ local function offer_tick(sh: Shift, dt: number)
         if not Services.active then Marks.clear_all() end
         log("stale offer skipped: vehicle, seat or service changed")
     end
+    if sh.survey then
+        plan_cancel(p)
+        sh.survey.finish(if answer=="withdraw" then "Failed" else "Cancelled",answer)
+        return
+    end
     local ordinary=answer=="expired" or answer=="decline"
     if ordinary then Stats.offer(answer) elseif answer=="keep" then Stats.offer("decline") end
     Journal.notify(if answer=="expired" then "Booking missed" elseif answer=="withdraw" then "Booking unavailable" else "Booking declined",
@@ -753,6 +767,7 @@ local function choose_pickup(sh: Shift, dt: number)
     sh.choosing = nil
     if planned(p) == nil then
         plan_cancel(p)
+        if sh.survey then sh.survey.finish("Failed",p.reason or "No checked survey route") return end
         retry_search(sh,p.help or p.reason or "No matching route / Try again")
         return
     end
@@ -761,6 +776,7 @@ local function choose_pickup(sh: Shift, dt: number)
         return
     end
     offer(sh, p)
+    if sh.survey and not sh.offered then sh.survey.finish("Failed","Offer unavailable") end
 end
 
 local function start_shift()
@@ -806,6 +822,17 @@ local function start_shift()
     log(string.format("shift started: %s, additional wait %ds", level, delay))
 end
 
+-- The optional Suite invokes this only from its idle, signed-out tick.
+-- A one-shot shift has no demand sample, repeat search or return draw.
+function M.startSurvey(request:any):boolean
+    if shift or job or dismissed or Offer.pending() or not Vans.enabled() or not request.valid()
+        or not driverClear() or not readyForPickup(request.cab,request.count) then return false end
+    local profile=Tiers.check(request.cab)
+    if profile.reason or profile.model~=Vans.model then return false end
+    shift={survey=request,vans=true,cab=request.cab,streak=0,next_at=U.clock}
+    return true
+end
+
 local function cab_lost(cab: string): boolean
     local why = nil
     if not exists(cab) then
@@ -835,6 +862,10 @@ local function shift_tick(dt: number)
     if sh == nil or job ~= nil or cab_lost(sh.cab) then
         return
     end
+    if sh.survey and (sh.survey.done or not sh.survey.current()) then
+        dismissed="Survey ended"
+        return
+    end
     if sh.vans~=Vans.enabled() then dismissed="Developer session changed" return end
     -- Pause idle dispatch only. Accepted trips use the separate ride state machine.
     local unavailable=not Seat.inside or not Seat.sits or not at_wheel()
@@ -843,6 +874,7 @@ local function shift_tick(dt: number)
         unavailable=not Tiers.valid(sh.cab,sh.offered.quote,nil,true)
     end
     if dt>0 and unavailable then
+        if sh.survey then dismissed="Survey driver unavailable" return end
         if sh.choosing or sh.ready then
             plan_cancel(sh.choosing)
             plan_cancel(sh.ready)
@@ -1106,7 +1138,9 @@ local function step(j: Job, dt: number)
         if j.phase=="leave" then end_job(nil) else group_abort(j,"Passenger verification failed") end
         return
     end
-    if j.ticket.pair and not j.both and not j.reduced and j.record.arrivedAt and not j.record.closed
+    local singleSurvey=j.info and j.info.survey and j.info.pax==1
+    if j.ticket.pair and not j.both and not j.reduced and not (singleSurvey and j.boarded)
+        and j.record.arrivedAt and not j.record.closed
         and not j.recovering and U.clock-j.record.arrivedAt-(j.recoverySeconds or 0)>Groups.boardLimit then
         shared_failure(j,if j.third then "Third pickup timed out" elseif j.first then "Second pickup timed out" else "First pickup timed out")
         return
@@ -1224,8 +1258,24 @@ local function step(j: Job, dt: number)
         end
         if j.info.rideId=="RydeVans" and j.info.test and Profiles.dev() then Nav.priorityPickup() end
         if j.spot == nil or not j.door_done then
-            local state = Spot.settle(j, distance(at, j.pickup))
-            if j.info.kind=="Group" and state~="failed" then Party.prepare(j,at) end
+            local saved=j.info.survey==true and (j.pickup :: any).slot==-1
+            if saved then j.spot_cand,j.spotOwner=j.pickup.wait,"pickup spot" end
+            local state = Spot.settle(j, distance(at, j.pickup),saved)
+            if saved and state~="busy" then
+                if state~="done" or not j.spotReached then
+                    local nextWait=shift and shift.survey and not j.party and shift.survey.retryWalk()
+                    if nextWait then
+                        Spot.release()
+                        j.spot,j.spot_cand,j.spot_cleared=nil,nil,nil
+                        j.pickup.wait,j.pickup.front=nextWait,nextWait
+                        return
+                    end
+                    group_abort(j,"No local walk to saved point")
+                    return
+                end
+                j.door_done=true
+            end
+            if j.info.kind=="Group" and state~="failed" and (not saved or state=="done") then Party.prepare(j,at) end
             if state == "failed" then
                 if j.ticket.pair then shared_failure(j,"Pickup spot unavailable") return end
                 group_abort(j,"Pickup spot unavailable")
@@ -1241,7 +1291,14 @@ local function step(j: Job, dt: number)
             j.spawnPrepared=true
             return
         end
-        if j.info.kind=="Group" and (j.info.pax or 0)>3 then
+        if j.info.survey and not j.info.surveyChecked then
+            if not shift or not shift.survey or not shift.survey.valid() or not readyForPickup(cab,j.info.pax) then
+                group_abort(j,"Survey changed or seats unavailable")
+                return
+            end
+            j.info.surveyChecked=true
+        end
+        if j.info.kind=="Group" and (j.info.survey or (j.info.pax or 0)>3) then
             local state=Party.plan(j,at)
             if state=="blocked" then group_abort(j,"Group pickup unavailable") return end
             if state~="done" then return end
@@ -1276,7 +1333,8 @@ local function step(j: Job, dt: number)
             group_abort(j,"Passenger recovery exhausted")
             return
         end
-        if (j.info.pax or 0)>3 and (p.failed or p.issue) then
+        if shift and shift.survey then shift.survey.observe(j,state) end
+        if (j.info.survey or (j.info.pax or 0)>3) and (p.failed or p.issue) then
             group_abort(j,p.failed or p.issue)
             return
         end
@@ -1292,7 +1350,7 @@ local function step(j: Job, dt: number)
         end
         if state=="lost" or state=="blocked" then group_abort(j,"Group boarding failed") return end
         local count=Party.finish(j)
-        if count==1 and not j.reduced then
+        if count==1 and not j.reduced and not j.info.survey then
             reduced(j,"Boarding timeout")
         elseif count==2 and j.info.pax==3 then
             j.reduced=true
@@ -1824,7 +1882,8 @@ local function step(j: Job, dt: number)
             if not Pilot.confirm(j,true) then group_abort(j,"Passenger verification failed") return end
             local pull = Condition.tick(j.record,cab,true)
             if pull then return end
-            local ready=if (j.reduced or j.stopIndex) and not j.first then Group.confirmed(cab,fare)~=nil else j.both and Group.together(j)
+            local ready=if (j.reduced or j.stopIndex or singleSurvey) and not j.first
+                then Group.confirmed(cab,fare)~=nil else j.both and Group.together(j)
             if j.ticket.pair and not ready then
                 j.verifyAt=j.verifyAt or U.clock
                 if U.clock-(j.verifyAt :: number)>2 then group_abort(j,"Group incomplete") end
@@ -1864,7 +1923,7 @@ local function step(j: Job, dt: number)
                 return
             end
             if j.record.sample then j.record.sample.paid=U.clock end
-            if shift and shift.vans and j.ticket.simulated and j.info.rideId=="RydeVans" then
+            if shift and not shift.survey and shift.vans and j.ticket.simulated and j.info.rideId=="RydeVans" then
                 -- Only a completed receipt grants the next search a return draw.
                 shift.completed={from=j.pickup.slot,to=dest.slot,roll=math.random()}
             end
@@ -2133,6 +2192,7 @@ end
 
 function M.ride_tick(dt: number)
     if dismissed then return end
+    if shift and shift.survey and not shift.survey.current() then dismissed="Survey session changed" return end
     local j = job
     if j ~= nil then
         step(j, dt)

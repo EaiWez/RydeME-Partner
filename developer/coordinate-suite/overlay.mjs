@@ -13,6 +13,10 @@ local surveyOK, coordinates = pcall(function()
     test.install(function()
         return not ready and start_at == nil and not Ride.busy() and not Offer.pending()
             and Services.active == nil and jump_until == nil and not Services.mission
+    end,function(request)
+        if not Ride.startSurvey or refusal() or not Ride.startSurvey(request) then return false end
+        ready=true
+        return true
     end)
     return test
 end)

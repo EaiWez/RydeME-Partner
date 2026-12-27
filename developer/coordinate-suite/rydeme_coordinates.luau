@@ -912,16 +912,16 @@ end
 
 local function checklist()
     booking.poll()
-    local s=booking.state
+    local s=bookingCall("bookingReadiness") or booking.state
     local ok=matches(enabledRecord(booking.key),booking.record)
     local options={
         if s and s.developer then "OK   Developer" else "Check Developer profile",
         if ok then "OK   Enabled and unchanged" else "Reselect the saved location",
         booking.labels[booking.index],
         if booking.active or Travel.active() or survey.tests.active then "Busy / finish current test" else "OK   No Suite test active",
-        "Sign out and end active work",
-        "RydeVans only / parked Shuttle",
-        "Partner checks seats and route",
+        if s and s.idle then "OK   Signed out and idle" else "Sign out and clear passengers",
+        if s and s.filter then "OK   RydeVans only" else "Enable RydeVans only",
+        if s and s.shuttle then "OK   Shuttle / five free seats" else "Park as driver / empty Shuttle",
         if s then s.reason or "Partner connected" else "Booking bridge unavailable",
     }
     popup={id="checklist",options=options,index=1}
