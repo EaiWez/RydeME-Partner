@@ -407,6 +407,129 @@ local function checkLibrary()
     check(peak<360,"VISE sprite limit")
 end
 checkLibrary()
+local function checkBookings()
+    local key="survey_0002"
+    local read=api["rydeme.survey.read.v1"]
+    local r=staged[key]
+    check(read(key)==r and not read("testRun_01") and not read("lastSurveyId") and not read("survey_0003"),"record export scope")
+    check(staged.testRun_01.outcome=="Failed" and staged.testRun_02.outcome=="Fallback"
+        and staged.testRun_03.outcome=="Seated" and staged.testRun_03.seated==5,"direct attempt history")
+    check(staged.testRun_03.key==key and staged.testRun_03.point.id==r.tests.waitId,"bind draft after save")
+    local real=api["rydeme.coordinates.v1"]
+    local state={developer=false,active=false,reason="Developer required"}
+    local requests,polls={},0
+    api["rydeme.coordinates.v1"]=function(cmd,data)
+        if cmd=="bookingStatus" then
+            polls+=1
+            return state
+        elseif cmd=="booking" then
+            table.insert(requests,data)
+            state={active=true,developer=true,key=key,attempt="trip"..#requests,reason="Pending",
+                count=data.count,reference=data.reference,reverse=data.reverse,
+                waitId=if data.waitId=="Random" then "W3" else data.waitId}
+            return state
+        end
+        return real(cmd,data)
+    end
+    local function move(n)
+        for i=1,math.abs(n) do press(if n>0 then "down" else "up") end
+    end
+    local function finish(outcome)
+        state.active,state.outcome,state.reason=false,outcome,"Test ended"
+        state.riders={{id=1,seat=4,door=2,seconds=16.14,failure="Late entry"},{id=2,seat=0,door=0,seconds=3}}
+        for i=1,9 do step() end
+    end
+    step("bookings")
+    check(not UI.busy() and json:find("Developer driver"),"driver gate")
+    state.developer=true
+    r.disabled=true
+    check(not read(key),"disabled export")
+    step("bookings")
+    check(not UI.busy(),"disabled setup")
+    r.disabled=nil
+    local hotel=table.clone(r)
+    hotel.waitingPoints={table.clone(r.wait),table.clone(r.waitingPoints[2]),table.clone(r.wait)}
+    hotel.waitingPoints[1].x=hotel.stop.x+11
+    hotel.waitingPoints[2].id="W3"
+    hotel.waitingPoints[3].id="W6"
+    hotel.waitingPoints[3].z+=4
+    hotel.waitingPoints[3].groundZ=nil
+    hotel.wait=hotel.waitingPoints[1]
+    staged[key]=hotel
+    step("record") step("record")
+    step("bookings") step()
+    check(texts["DEVELOPER TEST"] and texts["River Hotel 2 > VCIA Central"],"hotel reference")
+    press("accept")
+    check(texts["Random   /   1 in range"],"range and deck filter")
+    move(1) press("accept")
+    check(texts["Out of range"],"fixed rejected")
+    move(3) press("accept")
+    check(texts["OK   Developer"] and texts["OK   Enabled and unchanged"],"readiness checklist")
+    press("back") move(1) press("accept")
+    check(#requests==0,"blocked point never sent")
+    move(2) press("right")
+    move(2) press("accept") move(1) press("accept")
+    move(2)
+    staged[key]=r
+    press("accept")
+    check(#requests==0 and texts["Location changed / reselect"],"stale record")
+    staged[key]=hotel
+    press("accept")
+    local a=requests[1]
+    check(a.key==key and a.record==hotel and a.waitId=="W3" and a.count==1 and not a.reverse
+        and a.reference==5585,"fixed sparse ID and complete snapshot")
+    press("accept") step("availability") step("spawn") step("enable",false)
+    check(#requests==1 and not hotel.disabled and not staged.testRun_04,"busy lock")
+    f2=true step() f2=false step()
+    finish("Failed")
+    local failed=staged.testRun_04
+    check(failed.attempt=="trip1" and failed.waitId=="W3" and failed.point.y==hotel.waitingPoints[2].y
+        and failed.riders[1].failure=="Late entry" and not staged.testRun_05,"terminal once with panel hidden")
+    local prior=polls
+    for i=1,12 do step() end
+    check(polls==prior,"no idle polling")
+    f2=true step() f2=false step()
+    move(1) press("accept")
+    check(texts["W3   Pickup   x1   Failed"],"per-point history")
+    press("accept")
+    check(texts["Set up repeat / W3"] and texts["#1   Seat 4   Door 2   16.14s"],"seat timing detail")
+    move(4) check(texts["  #1  Late entry"],"rider failure")
+    move(-2) press("accept")
+    check(texts["VCIA Central > River Hotel 2"] and #requests==1,"reverse needs explicit start")
+    press("accept")
+    check(requests[2].reverse and requests[2].waitId=="W3","reverse fixed attempt")
+    finish("Cancelled")
+    check(staged.testRun_05.outcome=="Cancelled" and not staged.testRun_06,"cancel distinct")
+    move(1) press("accept") press("accept") move(1) press("accept")
+    check(texts["<  Drop-off  >"] and #requests==2,"repeat restores parameters only")
+    press("back")
+    hotel=table.clone(hotel)
+    hotel.category="Airport"
+    staged[key]=hotel
+    step("record") step("record")
+    press("accept")
+    check(texts["River Hotel 2 > Banner"],"airport reference")
+    move(-1) press("accept")
+    check(texts["Old / W3   Drop   x1   Cancelled"],"old revision visible")
+    press("accept")
+    check(not texts["Set up repeat / W3"],"old revision cannot repeat")
+    press("back") press("back") move(-1) press("accept")
+    check(requests[3].reference==6185 and requests[3].waitId=="Random" and requests[3].count==5,"random airport request")
+    finish("Completed")
+    check(staged.testRun_06.waitId=="W3" and staged.testRun_06.outcome=="Completed" and not staged.testRun_07,"actual random result")
+    press("accept")
+    state.attempt="other"
+    finish("Completed")
+    check(not staged.testRun_07,"mismatched attempt ignored")
+    UI.close_all() step()
+    api["rydeme.coordinates.v1"]=real
+    staged[key]=r
+    step("record") step("record")
+    for _,line in logs do check(not line:find("ui_kit: .- failed:") and not line:find("Action failed"),line) end
+    check(peak<360 and credits==wallet and writes==beforeWrites,"booking UI budget and isolation")
+    print("Booking UI passed",peak)
+end
+checkBookings()
 staged.survey_0001={schema=1,name="Legacy",stop=saved.stop,wait=table.clone(saved.wait),category="Hotel",count=1}
 staged.survey_0001.wait.id=nil
 step("record") step("retest")

@@ -15,6 +15,8 @@ local survey,category,status
 local editing,confirmUntil,confirmation,editKey,original
 local popup,removed
 local history={}
+local booking={active=false}
+local logbook={recent={},draft={}}
 local waitChoice,run=0,nil
 local markers=true
 local section="home"
@@ -36,6 +38,8 @@ end
 local travelStatus="Ready"
 local function blank(message)
     editKey,original=nil,nil
+    logbook.source=nil
+    table.clear(logbook.draft)
     table.clear(history)
     waitChoice,run=0,nil
     survey={schema=2,waitingPoints={},waitSerial=0,name="",count=1,tests={spawn="untested",board="untested"}}
@@ -69,6 +73,69 @@ local function waiting(r)
     local q=table.clone(r.wait)
     q.id="W1"
     return {q}
+end
+
+-- One key per result keeps even a five-rider report below VISE's per-value
+-- node limit. Never evict a survey to make room for test history.
+local capacity=24
+local function reportKey(seq)
+    return string.format("testRun_%02d",(seq-1)%capacity+1)
+end
+for i=1,capacity do
+    local a=vise.storage.get(reportKey(i))
+    if type(a)=="table" and type(a.seq)=="number" and type(a.key)=="string"
+        and type(a.waitId)=="string" and type(a.outcome)=="string" then
+        table.insert(logbook.recent,a)
+    end
+end
+table.sort(logbook.recent,function(a,b) return a.seq>b.seq end)
+
+local function riderResults(riders)
+    if type(riders)~="table" then return end
+    local result={}
+    for _,r in ipairs(riders) do
+        if type(r)~="table" or #result>=5 then break end
+        table.insert(result,{id=r.id,seat=r.seat,door=r.door,seconds=r.seconds,
+            failure=if r.failure then tostring(r.failure):sub(1,100) else nil})
+    end
+    if #result>0 then return result end
+end
+
+function logbook.add(a,key)
+    if not key then
+        table.insert(logbook.draft,a)
+        if #logbook.draft>capacity then table.remove(logbook.draft,1) end
+        return
+    end
+    local list=logbook.recent
+    if a.attempt then
+        for _,other in list do if other.attempt==a.attempt then return end end
+    end
+    a.key=key
+    a.seq=if list[1] then list[1].seq+1 else 1
+    local k=reportKey(a.seq)
+    local ok,written=pcall(vise.storage.set,k,a)
+    local read=ok and written and vise.storage.get(k)
+    if not read or read.seq~=a.seq then
+        logbook.warning="History unsaved / memory only"
+        logbook.warnUntil=vise.time.clock()+5
+        vise.log(logbook.warning)
+    end
+    table.insert(list,1,a)
+    if #list>capacity then table.remove(list) end
+end
+
+function logbook.direct(r,fallback)
+    local a=run.attempt
+    if run.logged==a then return end
+    local outcome=if fallback then "Fallback" elseif r.board=="passed" then "Seated"
+        elseif r.reason=="Cleared" then "Dismissed" elseif r.spawn=="blocked" then "Blocked"
+        elseif r.reason=="Test timed out" then "Timeout" else "Failed"
+    logbook.add({waitId=a.id,mode=run.mode,category=categories[category],count=a.count,
+        stop=survey.stop,point=run.point,lead=r.lead,walk=r.walk,spawn=r.spawn,board=r.board,
+        spawned=r.spawned,seated=r.seated,outcome=outcome,reason=r.reason,riders=riderResults(r.riders)},
+        logbook.source)
+    run.logged=a
 end
 
 local function editWait(action,index,q)
@@ -134,14 +201,18 @@ local function capture(key,index)
     status=if key=="stop" and not survey.roadNode then "Captured - no road node" else "Captured"
 end
 
+local function nearStop(q,stop,bookingTest)
+    local z=if bookingTest then stop.groundZ or stop.z else stop.z
+    return Travel.valid(q) and U.distance(q,stop)<=10 and math.abs((q.groundZ or q.z)-z)<=2
+end
+
 -- Choose one anchor per group. Only a failed pre-spawn walk check may
 -- consume another candidate. The host still owns all placement and boarding.
 local function beginTest()
     local pool={}
     for i,q in survey.waitingPoints do
         if waitChoice~=0 and waitChoice~=i then continue end
-        if not Travel.valid(q) or U.distance(q,survey.stop)>10
-            or math.abs((q.groundZ or q.z)-survey.stop.z)>2 then continue end
+        if not nearStop(q,survey.stop) then continue end
         table.insert(pool,q)
     end
     if #pool==0 then status="Need a point within 10 m on this level" return false end
@@ -174,6 +245,7 @@ local function test(cmd)
     local value=send(cmd)
     if value and (cmd=="status" or cmd=="board") and not value.active
         and value.reason=="No local walk to waiting point" and value.spawned==0 and #run.pool>0 then
+        logbook.direct(value,true)
         value=send("spawn")
         if value and value.active and run.board then value=send("board") end
     end
@@ -183,6 +255,7 @@ local function test(cmd)
         if t.spawn=="running" then t.spawn="incomplete" end
         if t.board=="running" then t.board="incomplete" end
         t.reason="Partner hook unavailable"
+        logbook.direct(t,false)
         status=t.reason
         return
     end
@@ -192,6 +265,7 @@ local function test(cmd)
     survey.tests.testedCategory=tested
     survey.tests.waitMode,survey.tests.waitId=run.mode,run.point.id
     survey.tests.attempts=run.attempts
+    if value.active==false then logbook.direct(value,false) end
     status=value.reason or (if value.board=="passed" then "Boarding passed"
         elseif value.board=="running" then "Seated "..value.seated.." / "..survey.count
         elseif value.spawn=="passed" then "Spawn passed"
@@ -225,7 +299,10 @@ local function persist()
     survey.purpose=purposes[category]
     if not vise.storage.set(key,survey) then return end
     local saved=vise.storage.get(key)
-    if saved and matches(saved,survey) then return key end
+    if saved and matches(saved,survey) then
+        for _,a in logbook.draft do logbook.add(a,key) end
+        return key
+    end
 end
 
 local preset={label="VCIA South Alternate",point={x=-1976.6,y=-916.7,z=1.9,heading=270}}
@@ -252,6 +329,131 @@ local function reloadList()
     listSaved()
     selectRecord(0)
 end
+
+-- Partner re-reads by key on its own tick. Never call Partner from this
+-- export or expose settings, disabled entries, drafts or result keys.
+local function enabledRecord(key)
+    if type(key)~="string" or not key:match("^survey_%d+$") then return nil end
+    local r=readSaved(key)
+    if r and (r.disabled==nil or r.disabled==false) then return r end
+    return nil
+end
+vise.exports.provide("rydeme.survey.read.v1",enabledRecord)
+
+local references={Airport={id=6185,name="Banner"},Hotel={id=5585,name="VCIA Central"}}
+local function findPoint(r,id)
+    for _,q in waiting(r) do if q.id==id then return q end end
+end
+local function currentGeometry(a,r)
+    return a.category==r.category and matches(a.stop,r.stop)
+        and a.point~=nil and matches(a.point,findPoint(r,a.waitId))
+end
+
+local function bookingCall(cmd,data)
+    local ok,r=pcall(vise.exports.call,"rydeme.coordinates.v1",cmd,data)
+    if ok and type(r)=="table" and type(r.active)=="boolean" and type(r.developer)=="boolean" then
+        return r
+    end
+end
+
+-- Only attach a terminal result to the exact snapshot sent to Partner.
+-- A stale status, rejected click or lost connection is never a completion.
+local function receive(r)
+    booking.state=r
+    if not r then return "Booking bridge unavailable" end
+    booking.active=r.active
+    local req=booking.request
+    if not req then return r.reason end
+    if r.key and r.key~=req.key or req.attempt and req.attempt~=r.attempt then
+        if not r.active then booking.request=nil end
+        return "Attempt changed / check Partner"
+    end
+    if r.active then
+        req.attempt=r.attempt or req.attempt
+        return r.reason or "Test in progress"
+    end
+    booking.request=nil
+    if type(r.attempt)~="string" or r.attempt=="" or r.attempt==req.previous
+        or not (r.outcome=="Completed" or r.outcome=="Cancelled" or r.outcome=="Failed") then
+        return r.reason or "No terminal result"
+    end
+    local id=r.waitId or req.waitId
+    local q=findPoint(req.record,id)
+    if id~="Random" and not q or req.waitId~="Random" and id~=req.waitId
+        or r.reverse~=nil and r.reverse~=req.reverse or r.count and r.count~=req.count
+        or r.reference and r.reference~=req.reference then return "Unexpected test result" end
+    logbook.add({attempt=r.attempt,category=req.record.category,stop=req.record.stop,point=q,
+        waitId=id,mode=req.waitId,reverse=req.reverse,count=req.count,reference=req.reference,
+        outcome=r.outcome,reason=r.reason,riders=riderResults(r.riders)},req.key)
+    return r.outcome.." / "..id.." / see history"
+end
+
+function booking.poll()
+    local wasActive=booking.active
+    local message=receive(bookingCall("bookingStatus"))
+    if wasActive then
+        status=message or "Check Partner"
+        dirty=true
+    end
+    booking.nextPoll=vise.time.clock()+1
+end
+
+function booking.open()
+    local key=records[recordIndex]
+    local r=enabledRecord(key)
+    if not r then status="Choose an enabled location" return end
+    if not matches(r,selected) then reloadList() status="List changed / select again" return end
+    if not references[r.category] then status="Choose an Airport or Hotel" return end
+    if not Travel.valid(r.stop) or not Travel.valid(r.wait) then status="Invalid stop or wait" return end
+    local ids,labels,eligible={"Random"},{"Random"},0
+    for _,q in waiting(r) do
+        if not Travel.valid(q) or type(q.id)~="string" or not q.id:match("^W[1-9]%d*$")
+            or table.find(ids,q.id) then status="Check saved waiting points" return end
+        table.insert(ids,q.id)
+        local close=nearStop(q,r.stop,true)
+        if close then eligible+=1 end
+        local why=if close then "In range" elseif U.distance(q,r.stop)>10 then "Over 10 m" else "Wrong level"
+        table.insert(labels,string.format("%s    %.1f m    %s",q.id,U.distance(q,r.stop),why))
+    end
+    labels[1]=string.format("Random   /   %d in range",eligible)
+    booking.poll()
+    if not booking.state then status="Booking bridge unavailable" return end
+    if not booking.state.developer then status="Select the Developer driver" return end
+    if booking.key~=key or not matches(booking.record,r) then
+        booking.index,booking.reverse=1,false
+        booking.count=if type(r.count)=="number" and r.count%1==0 and r.count>=1 and r.count<=5 then r.count else 1
+    end
+    booking.key,booking.record,booking.ids,booking.ref=key,r,ids,references[r.category]
+    booking.labels,booking.eligible=labels,eligible
+    status=booking.state.reason or "Review the route and readiness"
+    go("booking")
+    if not UI.busy() then UI.focus(menu) end
+end
+
+local function inRange()
+    if booking.index==1 then return booking.eligible>0 end
+    return nearStop(findPoint(booking.record,booking.ids[booking.index]),booking.record.stop,true)
+end
+
+function booking.start()
+    booking.poll()
+    local s=booking.state
+    if not s then status="Booking bridge unavailable" return end
+    if not s.developer then status="Select the Developer driver" return end
+    if booking.active or survey.tests.active or Travel.active() then status="Finish current test first" return end
+    local key,r=booking.key,booking.record
+    if not matches(enabledRecord(key),r) then status="Location changed / reselect" return end
+    if not inRange() then status="Need a point within 10 m on this level" return end
+    local req={key=key,record=r,waitId=booking.ids[booking.index],count=booking.count,
+        reverse=booking.reverse,reference=booking.ref.id}
+    local previous=s.attempt
+    local result=bookingCall("booking",req)
+    if not result then status="Booking bridge unavailable" return end
+    booking.request=table.clone(req)
+    booking.request.previous=previous
+    status=receive(result) or "Check Partner"
+end
+
 local function manage(id,request)
     local key,r=records[recordIndex],selected
     if id=="remove" and request then
@@ -298,6 +500,7 @@ local function manage(id,request)
         return
     end
     blank("Loaded "..key)
+    logbook.source=key
     survey.name=Bridge.sanitize_text(r.name,36)
     survey.stop=r.stop
     survey.waitingPoints=table.clone(waiting(r))
@@ -385,9 +588,16 @@ end
 local function act(id,on,delta)
     local d=delta or 1
     if id~=confirmation then confirmation,confirmUntil=nil,nil end
+    if booking.active and id~="hud" and id~="markers" and id~="bookings" then
+        status="Test in progress / check Partner"
+        return
+    end
     if id=="enable" then
         enabled=on
-        if not enabled then Travel.cancel() clear() hud=false travelStatus="Ready" end
+        if not enabled then
+            Travel.cancel() clear() hud=false travelStatus="Ready"
+            if section=="booking" then go("home") end
+        end
         status=if enabled then "Ready" else "Disabled"
     elseif not enabled then status="Enable survey first"
     elseif id=="hud" then hud=on
@@ -399,6 +609,8 @@ local function act(id,on,delta)
         if survey.tests.active then travelStatus="Clear passengers first" return end
         travelStatus=Travel.start(target.point,target.foot)
     elseif Travel.active() then travelStatus="Cancel teleport first"
+    elseif id=="bookings" then
+        if survey.tests.active then status="Clear passengers first" else booking.open() end
     elseif id=="destination" then cycleTarget(d)
     elseif id=="custom" or id=="name" then
         editing={id=id,text=if id=="name" then survey.name else ""}
@@ -473,9 +685,10 @@ local pages={
     home={"SURVEY","enable","location","points","test","finish","saved","travel"},
     location={"01   LOCATION","name","category","points"},
     points={"02   CAPTURE POINTS","hud","markers","stop","wait","entrance","test"},
-    test={"03   PASSENGER TEST","count","anchor","spawn","board","clear","finish"},
+    test={"03   PASSENGER TEST","count","anchor","spawn","board","clear","finish","directLog"},
     finish={"04   FINISH SURVEY","save","test","reset"},
-    saved={"SAVED LOCATIONS","record","retest","visit","edit","availability","remove","restore"},
+    saved={"SAVED LOCATIONS","record","bookings","retest","visit","edit","availability","remove","restore","savedLog"},
+    booking={"DEVELOPER TEST","bookWait","direction","bookCount","checklist","sendTest","bookLog"},
     travel={"TELEPORT","destination","custom","travelAction"},
 }
 local homeAt={location=2,points=3,test=4,finish=5,saved=6,travel=7}
@@ -519,6 +732,7 @@ row("clear","Clear riders","Keep points and results. Wait for riders to exit.",n
 row("save","Save and start new","Write to staging, then clear the draft.",nil,"04")
 row("reset","Discard draft","Select twice. No saved record is deleted.",nil,"04")
 row("record","Location","Open the list. Press Right to remove a site.","choice","Saved")
+row("bookings","Test booking","Developer only. Configure one simulated trip.",nil,"Saved")
 row("retest","Test as new survey","Copy points. Saving creates a new record.",nil,"Saved")
 row("visit","Use stop for teleport","Select the stop. Teleport still requires Enter.",nil,"Saved")
 row("edit","Edit location","Load a draft. Save updates this record.",nil,"Saved")
@@ -528,6 +742,30 @@ row("restore","Undo removal","Restore the last saved location removed this sessi
 row("destination","To","Enter opens the list. Left or right cycles.","choice","Travel")
 row("custom","Enter XYZ and heading","Type X,Y,ground Z,heading with commas.",nil,"Travel")
 row("travelAction","Teleport","Stand still or park. Select again to cancel.",nil,"Travel")
+
+-- Keep setup on the F2 panel. VISE's action opens this same panel.
+rows.bookWait={id="bookWait",text="Waiting point",kind="choice",help="Random selects one point per party."}
+rows.direction={id="direction",text="Saved stop",kind="choice",help="Choose pickup or drop-off at the saved site."}
+rows.bookCount={id="bookCount",text="Passengers",kind="choice",help="Choose 1 to 5 riders."}
+rows.checklist={id="checklist",text="Readiness",help="Check the driver, vehicle and saved points."}
+rows.sendTest={id="sendTest",text="Request test",help="One simulated offer. Hide F2 to drive."}
+for _,id in {"directLog","savedLog","bookLog"} do
+    rows[id]={id=id,text="Test history",help="Inspect results and rider timings."}
+end
+rows.bookLog.text="History / repeat"
+rows.bookLog.help="Select a result to repeat or reverse it."
+rows.report={text="TEST RESULT"}
+
+local function updateBooking()
+    local s=booking.state
+    rows.bookWait.value=booking.ids[booking.index]
+    rows.direction.value=if booking.reverse then "Drop-off" else "Pickup"
+    rows.bookCount.value=tostring(booking.count)
+    rows.sendTest.value=if booking.active then "Active" elseif booking.count==1 then "1 rider" else booking.count.." riders"
+    rows.checklist.value=if not s then "Offline" elseif not s.developer then "Driver"
+        elseif not inRange() then "Out of range" else "Review  >"
+    rows.bookLog.value=rows.bookWait.value.."  >"
+end
 
 local function refresh()
     local t,n=survey.tests,survey.count
@@ -556,6 +794,8 @@ local function refresh()
     rows.reset.value=if confirmation=="reset" then "Confirm" else nil
     rows.saved.value=tostring(#records)
     rows.record.value=if selected then selected.name else "None"
+    rows.bookings.value=if booking.active then "Active" else "Developer  >"
+    rows.savedLog.value,rows.directLog.value=">",">"
     rows.availability.text=if selected and selected.disabled then "Enable location" else "Disable location"
     rows.availability.help=if selected and selected.disabled then "Restore this site for testing and review." else "Keep saved but exclude from use and review."
     rows.restore.value=if removed then removed.key else "None"
@@ -564,7 +804,7 @@ local function refresh()
     rows.travelAction.text=if Travel.active() then "Cancel loading" else "Teleport"
     rows.travelAction.value=travelStatus
     for id,r in rows do
-        if r.kind=="link" then continue end
+        if r.kind=="link" or (not r.prefix and id~="enable") then continue end
         local key=if id=="travelAction" then "travel" else id
         local label=if r.prefix then r.prefix.."   "..r.text else r.text
         if r.kind=="toggle" then page:set_toggle(key,r.on) end
@@ -621,9 +861,13 @@ local function pressed(action)
     return true
 end
 
+local counts={"1 passenger","2 passengers","3 passengers","4 passengers","5 passengers   /   Shuttle"}
 local function openList(id)
     local options,index={},1
-    if id=="anchor" or id=="wait" then
+    if id=="bookWait" then options,index=booking.labels,booking.index
+    elseif id=="bookCount" then options,index=counts,booking.count
+    elseif id=="direction" then options,index={"Pickup at saved site","Drop off at saved site"},if booking.reverse then 2 else 1
+    elseif id=="anchor" or id=="wait" then
         local choose=id=="anchor"
         table.insert(options,if choose then "Random per group" else "Add here")
         for _,q in survey.waitingPoints do
@@ -636,7 +880,7 @@ local function openList(id)
     elseif id=="category" then
         options,index=categories,category
     elseif id=="count" then
-        options,index={"1 passenger","2 passengers","3 passengers","4 passengers","5 passengers   /   Shuttle"},survey.count
+        options,index=counts,survey.count
     elseif id=="record" then
         index=recordIndex
         for i,k in records do
@@ -656,6 +900,96 @@ local function openList(id)
     end
     if #options==0 then status="No saved locations" return end
     popup={id=id,options=options,index=index,initial=index}
+end
+
+local function setBookingChoice(id,index)
+    if id=="bookWait" then booking.index=index
+    elseif id=="bookCount" then booking.count=index
+    elseif id=="direction" then booking.reverse=index==2 end
+    status=booking.labels[booking.index]
+    dirty=true
+end
+
+local function checklist()
+    booking.poll()
+    local s=booking.state
+    local ok=matches(enabledRecord(booking.key),booking.record)
+    local options={
+        if s and s.developer then "OK   Developer" else "Check Developer profile",
+        if ok then "OK   Enabled and unchanged" else "Reselect the saved location",
+        booking.labels[booking.index],
+        if booking.active or Travel.active() or survey.tests.active then "Busy / finish current test" else "OK   No Suite test active",
+        "Sign out and end active work",
+        "RydeVans only / parked Shuttle",
+        "Partner checks seats and route",
+        if s then s.reason or "Partner connected" else "Booking bridge unavailable",
+    }
+    popup={id="checklist",options=options,index=1}
+    dirty=true
+end
+
+local function role(a)
+    return if a.attempt then (if a.reverse then "Drop" else "Pickup") else "Survey"
+end
+local function openHistory(id)
+    local key,r,filter
+    if id=="bookLog" then key,r,filter=booking.key,booking.record,booking.ids[booking.index]
+    elseif id=="savedLog" then key,r=records[recordIndex],selected
+    else
+        key,r=logbook.source,table.clone(survey)
+        r.category=categories[category]
+        if waitChoice~=0 then filter=survey.waitingPoints[waitChoice].id end
+    end
+    if not r then status="Choose a location" return end
+    local p={id=id,index=1,options={},items={},site=r}
+    local function add(a)
+        if filter and filter~="Random" and a.waitId~=filter then return end
+        local mark=if currentGeometry(a,r) then "" else "Old / "
+        table.insert(p.options,string.format("%s%s   %s   x%d   %s",mark,a.waitId,role(a),a.count,a.outcome))
+        table.insert(p.items,a)
+    end
+    if key then
+        for _,a in logbook.recent do if a.key==key then add(a) end end
+    else
+        for i=#logbook.draft,1,-1 do add(logbook.draft[i]) end
+    end
+    if #p.items==0 then status="No results for this selection" return end
+    popup=p
+end
+
+local function openReport(parent)
+    local a=parent.items[parent.index]
+    local canRepeat=parent.id=="bookLog" and a.attempt and currentGeometry(a,parent.site)
+        and a.reference==booking.ref.id and table.find(booking.ids,a.waitId) and a.waitId~="Random"
+    local options={string.format("%s   %s   x%d   %s",a.waitId,role(a),a.count,a.outcome)}
+    if canRepeat then
+        table.insert(options,"Set up repeat / "..a.waitId)
+        table.insert(options,"Set up reverse / "..a.waitId)
+    end
+    if a.reason then table.insert(options,tostring(a.reason)) end
+    if not a.attempt then
+        table.insert(options,string.format("Spawned %d   /   Seated %d",a.spawned or 0,a.seated or 0))
+    end
+    for i,v in a.riders or {} do
+        local t=if type(v.seconds)=="number" then string.format("%.2fs",v.seconds) else "--"
+        table.insert(options,string.format("#%s   Seat %s   Door %s   %s",v.id or i,v.seat or "-",v.door or "-",t))
+        if v.failure then table.insert(options,"  #"..(v.id or i).."  "..v.failure) end
+    end
+    if a.point then table.insert(options,string.format("%s   %.2f, %.2f, %.2f",a.waitId,a.point.x,a.point.y,a.point.z)) end
+    popup={id="report",parent=parent,options=options,index=1,repeatable=canRepeat,item=a}
+end
+
+local function bookingInput(r,dir)
+    if not enabled then status="Enable survey first" return end
+    if r.id=="checklist" then checklist() return end
+    if r.id=="bookLog" then openHistory(r.id) return end
+    if booking.active then status="Test in progress / check Partner" return end
+    if r.id=="sendTest" then booking.start() return end
+    openList(r.id)
+    if dir then
+        setBookingChoice(r.id,(popup.index-1+dir)%#popup.options+1)
+        popup=nil
+    end
 end
 
 local function askRemoval(index,parent)
@@ -684,7 +1018,19 @@ local function listInput()
     elseif pressed("accept") then
         popup=nil
         local action=p.options[p.index]
-        if p.id=="remove" then
+        if p.id=="checklist" then return
+        elseif p.items then openReport(p)
+        elseif p.id=="report" then
+            if p.repeatable and (p.index==2 or p.index==3) and not booking.active then
+                booking.index=table.find(booking.ids,p.item.waitId)
+                booking.reverse=if p.index==2 then p.item.reverse else not p.item.reverse
+                booking.count=p.item.count
+                menu.cursor=5
+                status="Ready to review / select Request test"
+                dirty=true
+            else popup=p.parent end
+        elseif section=="booking" then setBookingChoice(p.id,p.index)
+        elseif p.id=="remove" then
             if p.index==1 then popup=p.parent else dispatch("remove",p) end
         elseif p.id=="record" and p.remove then
             askRemoval(p.index,p)
@@ -716,7 +1062,7 @@ function menu:update()
     if pressed("back") then
         if section=="home" then return false end
         if confirmation then status="Cancelled" end
-        go("home",homeAt[section])
+        if section=="booking" then go("saved",2) else go("home",homeAt[section]) end
         dirty=true
         return true
     end
@@ -729,7 +1075,9 @@ function menu:update()
     local r=rows[ids[self.cursor+1]]
     local dir=if pressed("left") then -1 elseif pressed("right") then 1 else nil
     if not pressed("accept") and (not dir or (r.kind~="choice" and r.kind~="toggle")) then return true end
-    if r.kind=="link" then
+    if section=="booking" then bookingInput(r,dir)
+    elseif r.id=="directLog" or r.id=="savedLog" then openHistory(r.id)
+    elseif r.kind=="link" then
         if not enabled then status="Enable survey first"
         else
             go(r.id)
@@ -757,6 +1105,10 @@ end
 
 local function guide()
     if not enabled then return "Enable Survey to begin" end
+    if section=="booking" then
+        local a,b=booking.record.name,booking.ref.name
+        return if booking.reverse then b.." > "..a else a.." > "..b
+    end
     if section=="travel" then return travelStatus end
     if section=="saved" then
         if not selected then return "No saved locations" end
@@ -838,6 +1190,7 @@ local function writeText(text,x,y,o)
     layout(text,f,size/f.px,x,y,o.color)
 end
 function menu:draw()
+    if section=="booking" then updateBooking() end
     local ids=pages[section]
     local x,y,w=32,38,444
     local function line(text,top,size,color,bold,right,width,inset)
@@ -888,6 +1241,9 @@ function menu:draw()
                 elseif pad then "Up / Down  Browse    A  Select    Right  Remove"
                 else "Up / Down  Browse    Enter  Select    Right  Remove"
         end
+        if p.id=="report" or p.id=="checklist" then
+            hint=if pad then "D-pad  Review     A  Select     B  Back" else "Arrows  Review     Enter  Select     Backspace  Back"
+        end
         line(hint,13,16,muted,false)
         return
     end
@@ -895,7 +1251,8 @@ function menu:draw()
     line(ids[1],12,18,blue,true)
     line(self.cursor.."  /  "..(#ids-1),12,17,muted,true,true)
     y+=37
-    for i=2,#ids do
+    local first=math.clamp(self.cursor-3,2,math.max(2,#ids-6))
+    for i=first,math.min(#ids,first+6) do
         local r=rows[ids[i]]
         local active=i-1==self.cursor
         local bg=if active then white elseif i%2==0 then {16,24,36,0.97} else {21,30,43,0.97}
@@ -930,7 +1287,8 @@ function menu:draw()
     else
         local help=if r.kind=="choice" and r.value and measure(r.value,19)>230 then r.value else r.help
         line(guide(),12,18,blue,true)
-        line(if section=="travel" then target.label else status,37,18,white,false)
+        local warning=logbook.warning and vise.time.clock()<logbook.warnUntil and logbook.warning
+        line(if section=="travel" then target.label else warning or status,37,18,white,false)
         line(help,62,17,muted,false)
         local pad=UI.input.device()=="pad"
         line(if pad then "Stick   Walk     D-pad   Menu     A   Select     B   Back" else "WASD  Walk    Arrows  Menu    Enter  OK    Backspace  Back",86,15,muted,false)
@@ -943,7 +1301,8 @@ local colors={stop=0x333FC632,wait=0x96085F9C,entrance=0x41DD2EAF}
 local pins={}
 local function visiblePoints()
     if not enabled or not markers then return nil end
-    if UI.busy() and section=="saved" then
+    if booking.active then return nil end
+    if UI.busy() and (section=="saved" or section=="booking") then
         if selected and not selected.disabled then return selected end
         return nil
     end
@@ -1027,6 +1386,7 @@ vise.on_tick(function(dt)
         bridge:poll()
         if bridge:is_dirty() then bridge:sync() end
     end
+    if enabled and booking.active and now>=booking.nextPoll then booking.poll() end
     if survey.tests.active and now>=nextTest then
         nextTest=now+0.25
         local previous,t=status,survey.tests
