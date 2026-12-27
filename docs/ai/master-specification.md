@@ -14,7 +14,11 @@ Always use the live start gate. An unavailable reason must never imply a differe
 
 ## v0.6.1 Developer RydeVans
 
-The owner authorized [location expansion after Session 78](../testing/0.6.1-locations.md). With **RydeVans only** enabled, offer one checked Group transfer between a selected lower VCIA terminal and a selected hotel in either direction. Randomize eligible bookings, keep nearby approaches and prefer a different pair when possible. Preserve the Vapid Shuttle gate, alternating four and five riders, shared passenger handling, navigation and simulated settlement. Ordinary profiles and separate airport survey fixtures keep their existing behavior. Further spawn immersion changes remain deferred.
+The owner approved [dev.2 Shuttle expansion, immersion and economic evidence](../testing/0.6.1-dev2.md). With **RydeVans only** enabled, dispatch a single checked airport–hotel Group transfer. Use the maximum natively demonstrated passenger load per verified vehicle configuration. The Vapid Shuttle currently qualifies for five. Retain the [three lower VCIA terminals and six hotels](../testing/0.6.1-locations.md) for Developer testing. Further vans and airports require native qualification.
+
+Choose tourists, families or business travellers once per party using existing wardrobe permissions. Distinguish arrivals and departures in current booking surfaces and messages. Favor eligible returns after successful settlement without guaranteeing work. Compare simulated earnings and journey time against RydeXL Group before changing any fare formula.
+
+Keep the shared passenger controller, Adaptive Placement V2, appearance recovery, individual readiness, progressive boarding, whole-party reservations, navigation, settlement and cleanup. Developer simulation, observations and receipts stay isolated from ordinary profiles and payments. Deployment and native acceptance are separate.
 
 ## Future release planning
 

@@ -1,6 +1,6 @@
 # RydeVans only
 
-The Developer session filter limits the normal dispatcher to RydeVans Group bookings in a Vapid Shuttle. The [Developer location trial](../../../docs/testing/0.6.1-locations.md) covers three lower VCIA terminals and six hotels. The planner randomizes eligible transfers in either direction and keeps the previous pair as a fallback. Accepted requests alternate between four and five passengers.
+The Developer session filter limits the normal dispatcher to RydeVans Group bookings in a Vapid Shuttle. The [Developer location trial](../../../docs/testing/0.6.1-locations.md) covers three lower VCIA terminals and six hotels. The [dev.2 candidate](../../../docs/testing/0.6.1-dev2.md) uses five verified seats, one party theme and a weighted return draw after completion. Four-rider control cases remain in the offline fixture. Run the separate read-only diagnostics fixture with `node tests/vans_diagnostics.mjs`.
 
 The normal booking card, pickup, GPS, passenger controller, boarding, drop-off and cancellation behavior apply. The Developer ticket uses the standard base rate for its simulated estimate and receipt. No player money is credited. A missing or unverified rider prevents a full Shuttle trip from settling.
 
