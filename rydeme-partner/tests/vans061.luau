@@ -1134,6 +1134,36 @@ local function commercial(id)
         check(not alternate.reason and alternate.pick.result.slot~=city.pick.result.slot
             and alternate.pick.length>shortest and not next(roads),"unreachable nearest stop skipped")
     end
+    if id==1 then
+        local origins,distinct={},0
+        for trial=1,32 do
+            local plan=C.new(places[5617],10,true,"Group",500,2000,800,"RydeVans",nil,6185,5617)
+            plan.citywide=true
+            plan.maxRide=7000
+            C.afterDrop(plan,5617)
+            run(plan)
+            check(not plan.reason and plan.probes<=36 and not next(roads),"checked rotation with bounded probes")
+            local a,b=plan.pick.result,plan.dest.result
+            check(a.slot~=6185 and a.tag~=1 and a.slot~=b.slot,"avoid Banner and all VCIA curbs when alternatives exist")
+            if not origins[a.slot] then origins[a.slot]=true distinct+=1 end
+        end
+        check(distinct>=2,"randomized eligible near pickups")
+        print("Fresh Shuttle origins after Banner to VCIA",distinct)
+        local transfers=0
+        for trial=1,32 do
+            local plan=C.new(places[5617],10,true,"Group",500,2000,800,"RydeVans",nil,6185,5617)
+            plan.citywide=true
+            plan.maxRide=3000
+            C.afterDrop(plan,5617)
+            run(plan)
+            check(not plan.reason and plan.probes<=36 and not next(roads),"rated rotation")
+            local a,b=plan.pick.result,plan.dest.result
+            check(a.slot~=5617 and a.slot~=b.slot and plan.dest.length<=3000,"rated trip and curb exclusion")
+            if a.tag==2 and b.tag==2 then transfers+=1 end
+        end
+        check(transfers>0,"hotel option at 3 km")
+        print("Hotel transfers after Banner to VCIA at 3km",transfers,32)
+    end
     -- Start at opposite approved curbs so both directions are exercised
     -- independently of random draws consumed by dashboard navigation.
     math.randomseed(6105+id)
@@ -1157,9 +1187,17 @@ local function commercial(id)
         check(j.party and j.party.placementV2,"commercial placement")
         waitFor(function() return j.phase=="ride" or not Ride.trip() end,"commercial boarding")
         check(j.phase=="ride" and Group.together(j) and #roster==n,"progressive paid boarding")
-        check(places[j.pickup.slot] and places[j.dest.slot] and j.pickup.tag+j.dest.tag==3,"approved transfer")
+        check(places[j.pickup.slot] and places[j.dest.slot] and j.pickup.slot~=j.dest.slot,"distinct approved stops")
+        if j.pickup.tag==2 and j.dest.tag==2 then
+            check(j.info.displayPurpose=="Hotel transfer" and j.info.purpose=="Hotel Transfer"
+                and j.info.heading:find("Hotel transfer",1,true) and distance(j.pickup,j.dest)>400,"hotel transfer")
+            directions.hotel=true
+        else
+            check(j.pickup.tag+j.dest.tag==3,"approved airport transfer")
+            directions[j.pickup.tag]=true
+        end
         previous=j.dest.slot
-        sizes[n],directions[j.pickup.tag]=true,true
+        sizes[n]=true
         travel(j.pickup,j.dest)
         waitFor(function() return not Ride.trip() end,"commercial exit")
         local row=j.record.row
@@ -1208,6 +1246,7 @@ commercial(2)
 check(main.money==lucia,"isolated normal payouts")
 check(sizes[4] and sizes[5],"both commercial party sizes")
 check(directions[1] and directions[2],"both commercial directions")
+check(directions.hotel,"commercial hotel settlement")
 driver(1)
 check(vanRow().on and Tiers.toggle(vanRow()) and Group.capacity(cab)==3,"restore ordinary Ride Types")
 driver(2)

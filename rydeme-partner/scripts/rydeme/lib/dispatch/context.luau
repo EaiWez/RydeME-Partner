@@ -152,6 +152,11 @@ local hotels = {6185,2809,10177,10881,10889,10897}
 local vanStops = table.clone(terminals)
 for _,slot in hotels do table.insert(vanStops,slot) end
 
+-- Treat all three VCIA curbs as one location for repeat suppression only.
+local function sameStop(a,b)
+    return a~=nil and b~=nil and (a==b or (table.find(terminals,a) and table.find(terminals,b))~=nil)
+end
+
 local function atCurb(from,d)
     return Pick.distance(from,d)<require("rydeme/core/config").arriveRange and math.abs(from.z-d.z)<2
 end
@@ -257,6 +262,15 @@ local function miss(p,why)
     -- A reachable curb may have no checked onward route. Move on without
     -- resetting the shared search deadline or probe budget.
     if p.airport=="RydeVans" and p.leg=="dest" and p.probes<36 then
+        -- A checked approach remains valid for this search only. Reuse it
+        -- after a failed onward leg instead of probing the same nine roads.
+        if p.remaining then
+            local nextStop=table.remove(p.remaining,1)
+            if not nextStop then M.cancel(p,why) return end
+            p.pick={done=true,result=nextStop.result,length=nextStop.length,attempts=0}
+            p.leg,p.dest,p.floor,p.limit="pick",nil,nil,nil
+            return
+        end
         p.skipped[p.pick.result.slot]=true
         p.pick,p.dest,p.floor,p.limit=nil,nil,nil,nil
         begin(p,"pick",p.cab,vanStops)
@@ -367,6 +381,9 @@ local function add(p,slot)
             d.rank=-0.5
         elseif drop and prior and prior.roll<0.30 and p.pick.result.slot==prior.to and slot==prior.from then
             d.rank=-1
+        elseif drop and p.citywide and ((sameStop(p.pick.result.slot,p.previousDrop) and sameStop(slot,p.previousPickup))
+            or (sameStop(p.pick.result.slot,p.previousPickup) and sameStop(slot,p.previousDrop))) then
+            d.rank+=1
         elseif drop and ((p.pick.result.slot==p.previousDrop and slot==p.previousPickup)
             or (p.pick.result.slot==p.previousPickup and slot==p.previousDrop)) then
             d.rank+=1
@@ -510,9 +527,35 @@ function M.tick(p,dt)
         miss(p,leg..": "..why)
         return
     end
+    if leg=="pick" and c.checkedStops and #c.checkedStops>0 then
+        local options=c.checkedStops
+        for _,option in options do
+            local slot=option.result.slot
+            -- First offer uses shortest road distance. On later draws, prefer
+            -- a different origin and keep recent locations as fallbacks.
+            option.recent=sameStop(slot,p.previousPickup) or sameStop(slot,p.previousDrop)
+        end
+        table.sort(options,function(a,b)
+            if a.recent~=b.recent then return not a.recent end
+            return a.length<b.length
+        end)
+        -- First draw stays nearest. Then rotate the nearest three fresh
+        -- origins with descending weights, retaining the rest as backups.
+        local pool=1
+        if p.previousPickup then
+            while pool<3 and pool<#options and not options[pool+1].recent do pool+=1 end
+        end
+        local roll=if pool>1 then math.random(1,pool*(pool+1)/2) else 1
+        local index=1
+        while roll>pool do roll-=pool pool-=1 index+=1 end
+        local selected=table.remove(options,index)
+        c.result,c.length=selected.result,selected.length
+        p.remaining=options
+    end
     p.routes+=1
     if leg=="extension" then extend(p,c)
     elseif leg=="dest" then
+        if p.citywide and c.result.tag==2 then p.target="hospitality" end
         classify(p)
         p.displayPurpose=M.displayPurpose(p)
         extend(p,c)
@@ -536,7 +579,7 @@ function M.tick(p,dt)
             local outbound=c.result.tag==1
             p.origin=if outbound then "airport_transfer" else "hospitality"
             p.target=if outbound then "hospitality" else "airport_transfer"
-            begin(p,"dest",c.result,if p.survey then {p.survey.drop.slot} elseif outbound then hotels else terminals)
+            begin(p,"dest",c.result,if p.survey then {p.survey.drop.slot} elseif outbound then hotels elseif p.citywide then vanStops else terminals)
         else
             begin(p,"dest",c.result,if p.testTarget then {p.testTarget} else pools[p.target])
         end

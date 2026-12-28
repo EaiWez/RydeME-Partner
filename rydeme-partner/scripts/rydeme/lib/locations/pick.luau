@@ -434,6 +434,7 @@ export type Options = {
 }
 
 export type Choice = {
+    checkedStops: {{result: Place, length: number}}?,
     survey: boolean?,
     retryNode: Point?,
     rejection: string?,
@@ -751,6 +752,9 @@ function M.choose_tick(c: Choice, dt: number)
         end
         if judge(c, pr) then
             if c.o.nearest then
+                if pr.len<math.huge and c.checkedStops then
+                    table.insert(c.checkedStops,{result=pr.p,length=pr.len})
+                end
                 if pr.len<math.huge and (not c.best or pr.len<c.best_len) then
                     c.best,c.best_len=pr.p,pr.len
                 end
@@ -842,6 +846,7 @@ function M.contextChoice(from,lists,leg,wish,floor,limit,approach,shuttle: boole
         o.ratio_max=math.huge
     end
     local c=choice("C "..leg,from,o)
+    if o.nearest then c.checkedStops={} end
     c.survey=survey and shuttle
     c.attempts=0
     return c

@@ -655,7 +655,8 @@ local function offer(sh: Shift, p: Plan)
         local context=card.context
         card.party=Vans.party(context.period,context.arriving,p.partyRoll)
         context.shuttleParty=card.party
-        card.displayPurpose=if context.arriving then "Airport arrival" else "Airport departure"
+        card.displayPurpose=if context.pickup==2 and context.dropoff==2 then "Hotel transfer"
+            elseif context.arriving then "Airport arrival" else "Airport departure"
         card.returnKind=if not p.completed or q.slot~=p.completed.to then "other"
             elseif d.slot==p.completed.from then "reverse" else "curb"
     end

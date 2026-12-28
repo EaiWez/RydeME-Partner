@@ -103,6 +103,7 @@ local pickupLines={
     door={"Hey, I'm by the entrance.", "I'm just outside the door. See you in a sec!", "I'll wait by the door for you."},
     walking={"Hey, I'm walking over now.", "On my way over. See you in a sec!", "Just heading over to meet you!"},
     terminal={"We've just landed. We're waiting outside the terminal.", "We're all outside arrivals, ready for the hotel."},
+    hotelTransfer={"We are outside the hotel entrance.", "Our group is ready at the hotel."},
     hotel={"We're outside the hotel, ready for the airport.", "We've checked out. See you at the hotel entrance!"},
     group={"Hey, we're here!", "We're ready. We'll keep an eye out for you.", "Hi! We're together at pickup. See you soon!"}
 }
@@ -144,7 +145,7 @@ function J.passenger(j)
         -- Respect custom group text, including live edits. The unmodified
         -- two-line example is equivalent to the built-in defaults.
         if not custom or (#custom==2 and custom[1]==pickupLines.group[1] and custom[2]==pickupLines.group[3]) then
-            key=if j.info.context.arriving then "terminal" else "hotel"
+            key=if j.info.displayPurpose=="Hotel transfer" then "hotelTransfer" elseif j.info.context.arriving then "terminal" else "hotel"
         end
     end
     local body=choose(key):gsub("{driver}",P.name())
