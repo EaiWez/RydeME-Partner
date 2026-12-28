@@ -8,10 +8,10 @@ import { createHash } from 'node:crypto'
 const baseline = process.argv.includes('--baseline')
 const glyph = 'rdyeme_glyphs', label = 'rdyeme_labels'
 // Verified against label-local glyph replay. Pin UVs as well as submission counts.
-// dev.2 changes only the version text in these existing scenes. Verified
-// against the dev.1 renderer with only its version string changed.
+// #7 replaces locked Ride Types captions with model examples. The 50 phone
+// captures use 17 fewer reference glyphs with the same peak of 465.
 const optimized = {
-  phone: '3e782dd3f50b58482a65dbe7997c84702ada7a33c4178062d2b1df827c7fd76b',
+  phone: '77bdd7f9cd81dcab776c7638d5f5efb841348f4e75c943bc1a768e3072dcf671',
   hud: '615d2e93bdc1f6b71bed3dfd1315b43c32f40ec3921120576e040b189d0d5dc0'
 }
 const reference = {
