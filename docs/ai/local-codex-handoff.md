@@ -26,7 +26,7 @@ node tools/test_wardrobe.mjs
 python -B tools/test_driver_report.py
 ```
 
-Start in a fresh shell without local selector flags. For the installed trial rerun the suite with `RYDE_EXPANSION=C` and trace verification. Use `RYDE_TEST34=1` separately for the original 270. Do not combine private selectors. The full `test_foundation.py` and `test_update.py` generate installer fixtures. Reserve them for authorized packaging work. On Windows, use the existing phone preview tool for relevant visual changes. Skip installer/ZIP generation and package-dependent test suites for routine development; retain targeted installer-source tests when changing installation logic and use disposable fixtures as necessary. Record what was actually run and skipped.
+Start in a fresh shell without local selector flags. For the installed trial rerun the suite with `RYDE_EXPANSION=C` and trace verification. Use `RYDE_TEST34=1` separately for the original 270. Do not combine private selectors. The full `test_foundation.py` and `test_update.py` generate installer fixtures. Keep those legacy suites out of manual-only builds. On Windows, use the existing phone preview tool for relevant visual changes. Skip installer/ZIP generation and package-dependent test suites for routine development; retain targeted installer-source tests when changing installation logic and use disposable fixtures as necessary. Record what was actually run and skipped.
 
 ## Direct development deployment
 
@@ -43,4 +43,6 @@ Never run the synthetic migration fixture on player data. Stop on ambiguous paym
 
 ## Release builds
 
-Only for release preparation (or an explicit owner exception), perform clean rebuilds and generate the standalone Python installer and stable ZIP containing installer and manual drag-and-drop files. Use the current release build tools, not an obsolete version-specific command. Run full regression, package integrity, checksum, fresh installation, upgrade, removal and rollback checks in disposable fixtures, including preservation of user data and reconciliation of direct development overlays. Consult the [owner installation guide](../../rydeme-partner/README.md#owner-testing) for release installer procedures. Publication and integration require separate owner approval.
+The owner's dev.5 instruction applies to all future releases. Provide a manual-install ZIP only. Never generate or include installers. A private development ZIP requires an explicit request. Build from the reviewed runtime inventory using game-relative paths under `scripts/`. Omit player stores, editable settings, shared host files and development tools. Keep existing receipts intact.
+
+Verify checksums, fresh extraction, upgrade, repeat extraction and rollback in disposable fixtures. Check populated profiles and settings by hash. Instruct users to merge the `scripts` folder into the game root with the game closed. Never delete or replace the existing folder. Publication and integration require separate owner approval.
