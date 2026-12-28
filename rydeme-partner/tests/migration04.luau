@@ -1,12 +1,12 @@
 local Config=require("rydeme/core/config")
 local Profiles=require("rydeme/career/profiles")
 local Pref=require("rydeme/storage/preferences")
-local names={"RydeBike","RydeLite","RydeGo","RydeXL","RydePlus","RydePlus XL","RydeBlack"}
+local names={"RydeBike","RydeLite","RydeGo","RydeXL","RydePlus","RydePlus XL","RydeBlack","RydeVans"}
 local function car(t)
     return t.classify({model="0xBF0A70C52349C98F",class=1,bike=false,doors=6,usable=3,free=2,condition=100})
 end
 local fresh=car(Tiers)
-check(#fresh.rows==7 and #fresh.enabled==2 and fresh.usable==3,"all eligible types on")
+check(#fresh.rows==8 and #fresh.enabled==2 and fresh.usable==3,"all eligible types on")
 for i,row in fresh.rows do
     check(Config.rideName(row.name)==names[i],"catalogue "..i)
     check(row.name~="Comfort" and row.name~="Shared","only active vehicle tiers")

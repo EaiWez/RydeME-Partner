@@ -10,7 +10,7 @@ H.vehicleExamples={
     ["Premium XL"]="e.g. Aleutian",Executive="e.g. Schafter S",
 }
 H.descriptions={
-    RydeVans="Airport / hotel shuttle",
+    RydeVans="Vapid Shuttle only",
     Moto="Motorcycle ride",Saver="Budget ride",Economy="Everyday ride",
     ["Economy XL"]="Extra room",Premium="Premium ride",
     ["Premium XL"]="Premium ride with extra room",Executive="Executive ride",

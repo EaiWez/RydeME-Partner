@@ -1054,16 +1054,43 @@ local function commercial(id)
     pref.values.group=false
     check(vanRow().why and not Tiers.toggle(vanRow()),"Group preference required")
     pref.values.group=true
+    occupants[4]="occupied"
+    check(vanRow().why and not Tiers.toggle(vanRow()),"fifth seat required before opt-in")
+    occupants[4]=nil
+    local ordinary=Tiers.check(cab,true)
+    check(#ordinary.rows==8 and #ordinary.enabled>0 and Group.capacity(cab)==3,"standard services until opt-in")
+    if id==1 then
+        open() tabs(1)
+        for i=1,7 do table.clear(lines) move(40) end
+        check(lines["RydeVans"] and lines["Available"] and lines["End   /   8 of 8"],"Shuttle ready on last page")
+        table.clear(lines)
+        selectRow() frame(.2)
+        check(lines["Go offline to change RydeVans"] and not vanRow().on,"online selection blocked")
+        tabs(-1) selectRow() frame(.3)
+        tabs(1)
+        for i=1,7 do move(40) end
+        table.clear(lines)
+        selectRow() frame(.2)
+        check(lines["Selected"] and lines["1 enabled"] and lines["1 ride type available with your vehicle"],"selected Shuttle only")
+        selectRow() frame(.2)
+        local restored=Tiers.check(cab,true)
+        check(#restored.enabled==#ordinary.enabled,"restore standard choices")
+        for i,r in ordinary.enabled do check(restored.enabled[i].name==r.name,"restore standard choice "..i) end
+        close()
+    end
     check(Tiers.toggle(vanRow()) and V.commercial(model) and Group.capacity(cab)==5,"commercial seat access")
     local saved=model
     model="0xBCAF15C845737BDD"
-    check(not V.commercial(model) and Group.capacity(cab)<=3 and #Tiers.check(cab,true).rows==7,"no other van")
+    check(not V.commercial(model) and Group.capacity(cab)<=3 and #Tiers.check(cab,true).rows==8 and vanRow().why and not vanRow().on and not Tiers.toggle(vanRow()),"no other van")
     model=saved
     layout=0
     check(Tiers.check(cab,true).reason,"no unverified layout")
     layout=0xE67690A6
     require("rydeme/vehicles/cabs").refreshLayout(cab)
-    point=atAirport
+    -- Start at opposite approved curbs so both directions are exercised
+    -- independently of random draws consumed by dashboard navigation.
+    math.randomseed(6105+id)
+    point=if id==1 then atAirport else places[6185]
     Ride.start_shift()
     check(Ride.on_shift(),"commercial online")
     local previous
@@ -1096,12 +1123,44 @@ local function commercial(id)
         for _,ped in roster do check(exits[ped]==1,"commercial unload") end
         released()
     end
+    if id==2 then
+        -- A real progressive Group may have seated the lead while the remaining
+        -- passengers are still approaching. Inject only the danger observation.
+        waitFor(function() return Offer.peek() and Offer.peek().started end,"next Shuttle offer",1100)
+        Offer.respond(Offer.peek(),"accept")
+        frame(.1)
+        local j=Ride.trip()
+        point=j.pickup
+        waitFor(function()
+            if not j.confirmed then return false end
+            for _,r in j.party.members do
+                if r.fare and not seatOf[r.fare] then return true end
+            end
+            return false
+        end,"lead aboard and companion on foot")
+        local original=fare.danger
+        local seen=false
+        fare.danger=function(at,driver,trip)
+            check(trip==j and seatOf[j.fare]~=nil,"scan while lead is seated")
+            seen=true
+            return "NPC melee 8.0m",true
+        end
+        j.danger_t=fare.DANGER_EVERY
+        waitFor(function() return not Ride.trip() end,"unsafe Shuttle pickup",30)
+        fare.danger=original
+        check(seen and j.record.row.status=="Pickup cancelled" and j.record.row.total==0,"unpaid partial Shuttle")
+        check(driverStats.rides==rides+4 and driverStats.reviews==reviews+4 and credits==8,"no new payout or review")
+        released()
+        waitFor(function() return Offer.peek() and Offer.peek().started end,"new offer after unsafe pickup",1100)
+    end
     Ride.stop_shift(nil)
 end
 commercial(1)
 local lucia=main.money
 commercial(2)
-check(main.money==lucia and sizes[4] and sizes[5] and directions[1] and directions[2],"isolated normal payouts and both directions")
+check(main.money==lucia,"isolated normal payouts")
+check(sizes[4] and sizes[5],"both commercial party sizes")
+check(directions[1] and directions[2],"both commercial directions")
 driver(1)
 check(vanRow().on and Tiers.toggle(vanRow()) and Group.capacity(cab)==3,"restore ordinary Ride Types")
 driver(2)

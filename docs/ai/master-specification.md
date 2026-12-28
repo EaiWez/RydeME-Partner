@@ -12,6 +12,12 @@ At the dev.14 checkpoint, Developer opens [Home → Overview](../testing/0.5.5-d
 
 Always use the live start gate. An unavailable reason must never imply a different specific violation. Pending sign-in still waits for phone closure. Require explicit acceptance and keep dispatch running between requests. Online work, pending offers, trips and service navigation lock edits, including an open selection sheet. Incoming work takes priority over the workspace. Keep simulated earnings, overrides, receipts and ordinary saves isolated.
 
+## v0.6.1-dev.5 owner UAT candidate
+
+The [dev.5 plan](0.6.1-dev5-plan.md) and [offline handoff](../testing/0.6.1-dev5.md) supersede dev.4 on two points. Always show RydeVans as the eighth Ride Types row with temporary XL artwork, even when locked. Only the Vapid Shuttle qualifies. Keep Developer selection separate and retain commercial gates and saved standard choices.
+
+While waiting or boarding, apply a 15 m inclusive limit to confirmed unrelated unarmed NPC melee. Retain the 40 m safety scan for gunfire, explosions, armed, direct or uncertain threats. Show “Pickup cancelled — Unsafe area” with the cause in the receipt and diagnostics. Confirmed unrelated NPC combat preserves the streak without payout, review or use of a voluntary cancellation allowance. Preserve all existing driver-fault and damage rules.
+
 ## v0.6.1-dev.4 commercial acceptance candidate
 
 The [approved scope](0.6.1-dev4-plan.md) and [offline handoff](../testing/0.6.1-dev4.md) extend RydeVans to normal Lucia and Jason profiles by explicit Ride Types selection in a Vapid Shuttle. Require Group enabled and five verified free seats. Draw four or five riders for one checked airport–hotel transfer. Retain rating limits, the 7 km Shuttle ceiling, the nine existing stops, deferred returns, existing prices and isolated Developer simulation.

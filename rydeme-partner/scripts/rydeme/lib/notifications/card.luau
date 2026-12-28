@@ -233,6 +233,7 @@ local styles: {[string]:{number}} = {
     ["Fuel stop"]={icons.fuel,AMBER},["Fuel stop overdue"]={icons.fuel,RED},
     ["Rollover"]={icons.shield,RED},["Vehicle destroyed"]={icons.shield,RED},
     ["Ride cancelled"]={icons.warn,RED},["Driver cancelled"]={icons.close,RED},["Passenger cancelled"]={icons.warn,RED},
+    ["Pickup cancelled"]={icons.warn,RED},
     ["Damage cancellation"]={icons.warn,RED},["Safety cancellation"]={icons.shield,RED},
 }
 local function clockText(seconds:number):string

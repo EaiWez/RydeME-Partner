@@ -178,10 +178,14 @@ function M.classify(v: any): any
         if not why then result.rank = name end
         if row.on then table.insert(result.enabled, row) end
     end
-    if not Profiles.dev() and key==Vans.model then
+    if Profiles.dev() or key~=Vans.model then
+        local why=if Profiles.dev() then "Use RydeVans only in Developer" else "Drive a Vapid Shuttle"
+        table.insert(result.rows,{name="RydeVans",rate=1,on=false,why=why})
+    else
         local selected=Vans.commercial(key)
         local gate=reason or Pref.lock("Economy",Stats.now)
         if not Pref.values.group then gate=gate or "Enable Group in Booking preferences" end
+        if not selected and not v.shuttleReady then gate=gate or "Five accessible free seats required" end
         if selected then
             -- Dedicated Shuttle dispatch. Do not change any saved standard choices.
             for _,row in result.rows do
@@ -320,6 +324,7 @@ end
 function M.valid(cab: string, quote: any, current: any?, displayed:boolean?): boolean
     local profile = current or M.check(cab,true)
     if not quote or profile.model ~= quote.model then return false end
+    if quote.name=="RydeVans" and not Vans.active(profile.model) then return false end
     -- A request already on screen keeps its service even after a preference
     -- toggle. A lock, physical restriction or changed rate still invalidates it.
     local rows=if displayed then profile.rows else profile.enabled

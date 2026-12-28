@@ -74,8 +74,8 @@ end
 
 local function geometry(veh:string,model:string,class:number,seats:number,doors:number):any
     if class==8 or class==13 then cache=nil return nil end
-    local spec=if Vans.active(model) then Vans.vehicle(model) else nil
-    local expanded=spec~=nil
+    local spec=Vans.vehicle(model)
+    local expanded=spec~=nil and Vans.active(model)
     local last=cache
     if last and last.expanded==expanded and last.veh==veh and last.model==model and last.class==class and last.count==seats
         and last.doors==doors and U.clock>=last.at and U.clock-last.at<1 then return last.result end
@@ -92,7 +92,10 @@ local function geometry(veh:string,model:string,class:number,seats:number,doors:
     else
         spec=nil
     end
-    local result:any={ids=ids,van=spec,side={},ahead={},capacity=math.min(seats,math.max(0,total-1))}
+    -- Inspect the verified layout even before opt-in, but keep ordinary
+    -- booking indices and capacity isolated from the two extra positions.
+    local result:any={ids=if spec and not expanded then normal else ids,
+        shuttle=spec,van=if expanded then spec else nil,side={},ahead={},capacity=math.min(seats,math.max(0,total-1))}
     cache.result=result
     if total<2 or seats==0 then return result end
     local ped,at=H.player_ped(),U.position(veh)
@@ -211,7 +214,19 @@ function M.inspect(veh: string): any
             end
         end
     end
-    if geo then v.van=geo.van end
+    if geo then
+        v.van=geo.van
+        if geo.shuttle and not geo.van and v.free==#normal then
+            v.shuttleReady=true
+            for i=#normal+1,#geo.shuttle.ids do
+                local id=geo.shuttle.ids[i]
+                if not seatAccess(veh,id,class,seats,geo) or not vacant(veh,id,false) then
+                    v.shuttleReady=false
+                    break
+                end
+            end
+        end
+    end
     if geo then v.usable=math.min(v.usable,geo.capacity) end
     if sample then
         vise.log(string.format("[RydeBike D2] model=%s class=%s bike=%s passengers=%s seat=0 warpOnly=%s state=%s usable=%s available=%s",

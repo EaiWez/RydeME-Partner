@@ -1,6 +1,6 @@
 # RydeME Partner documentation
 
-Start with [Master Coordination](ai/MASTER-COORDINATION.md) and the [Master Specification](ai/master-specification.md). Use the [dev.4 offline results and manual checklist](testing/0.6.1-dev4.md) for current testing. See the earlier [v0.6.1 stabilization record and UAT checklist](testing/0.6.1-stabilization.md). Developer Home contains Overview, Scenario, Driver and Runtime. Use `develop` for development, testing, research and documentation. Reserve `main` for owner-approved stable releases. See [checkpoint tags](ai/MASTER-COORDINATION.md#branches-and-checkpoints). Check the actual development ref and runtime version before using any build-specific evidence.
+Start with [Master Coordination](ai/MASTER-COORDINATION.md) and the [Master Specification](ai/master-specification.md). Use the [dev.5 offline results and manual checklist](testing/0.6.1-dev5.md) for current testing. See the earlier [v0.6.1 stabilization record and UAT checklist](testing/0.6.1-stabilization.md). Developer Home contains Overview, Scenario, Driver and Runtime. Use `develop` for development, testing, research and documentation. Reserve `main` for owner-approved stable releases. See [checkpoint tags](ai/MASTER-COORDINATION.md#branches-and-checkpoints). Check the actual development ref and runtime version before using any build-specific evidence.
 
 ## Document responsibilities
 

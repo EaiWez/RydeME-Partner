@@ -27,6 +27,9 @@ vise.native.call=function(n,sig,...)
                 sprites.vehicles=(sprites.vehicles or 0)+1
                 if w>0.25 then
                     assert(r==158 and g==r and b==r and a==255,"opaque neutral Ride Types tint")
+                    if page==13 and sprites.vehicles==2 then
+                        check(v==780/1632,"RydeVans uses the RydeXL placeholder")
+                    end
                     tinted[v]=true
                 end
             end
@@ -97,7 +100,7 @@ local function snapshot(n)
     recordScreens=false
     check(count>10 and (if n==1 or n==14 or n==15 or n==33 then sprites.portrait else sprites.brand),"approved art on page "..n)
     if n==3 or n==12 or n==13 then
-        check(sprites.vehicles==(if n==13 then 1 else 3) and sprites.lettering,"paged vehicle cards and wordmark")
+        check(sprites.vehicles==(if n==13 then 2 else 3) and sprites.lettering,"paged vehicle cards and wordmark")
     end
     check(count<480,"sprite budget exceeded for page "..n..": "..count)
     peak=math.max(count,peak)

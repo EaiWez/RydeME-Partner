@@ -231,7 +231,7 @@ function M.forget_world()
     dismissed = nil
 end
 
-local function end_job(text: string?, failed: boolean?, fled: boolean?, dragged: boolean?, angry: boolean?, own: boolean?, technical:boolean?)
+local function end_job(text: string?, failed: boolean?, fled: boolean?, dragged: boolean?, angry: boolean?, own: boolean?, technical:boolean?, unsafe:string?)
     local j = job
     if j == nil then
         return
@@ -248,11 +248,15 @@ local function end_job(text: string?, failed: boolean?, fled: boolean?, dragged:
     Line.off("stop")
     Pick.cancel(j.choice)
     local previousReviews = Stats.now.reviews
-    Pay.cancel(j.ticket, failed)
+    Pay.cancel(j.ticket, failed and not technical)
     if not j.record.closed then
         local review = if Stats.now.reviews > previousReviews then 1 else nil
         local reason = if failed then "Ride interrupted" else "Shift interrupted"
-        Journal.finish(j.record,"Interrupted",j.record.reason or dismissed or reason,nil,review,Stats.rating())
+        if unsafe then
+            Journal.finish(j.record,"Pickup cancelled","Unsafe area / "..unsafe,nil,review,Stats.rating())
+        else
+            Journal.finish(j.record,"Interrupted",j.record.reason or dismissed or reason,nil,review,Stats.rating())
+        end
     end
     if currentWorld then
         Nav.drop(j.spot_ask)
@@ -1209,17 +1213,38 @@ local function step(j: Job, dt: number)
             end
             return
         end
-        if j.phase == "wait" or j.phase == "board" then
+        if (j.phase == "wait" or j.phase == "board") and not j.record.pull and not j.record.closed then
             j.danger_t = (j.danger_t or 0) + dt
             if (j.danger_t :: number) >= Fare.DANGER_EVERY then
                 j.danger_t = 0
                 local okv, riding = call("PED::IS_PED_IN_ANY_VEHICLE", "h,b,b,b->b", fare, false, false, false)
-                local fp = position(fare)
-                local why = if fp ~= nil and not (okv and riding) then Fare.danger(fp :: Point, H.player_ped()) else nil
-                if why ~= nil then
-                    log(string.format("danger near the waiting fare (%s, %s): they flee, ride cancelled", why, j.phase))
-                    end_job(Text.get(Text.TRIP_CANCELED), true, true)
-                    return
+                local waiting=if okv and riding then nil else fare
+                -- The lead can board before companions. Keep one scan per
+                -- interval, centred on a remaining rider in that case.
+                if not waiting and j.party then
+                    for _,r in j.party.members do
+                        if r.fare and r.fare~=fare and not r.confirmed then
+                            waiting=r.fare
+                            break
+                        end
+                    end
+                end
+                local fp=if waiting then position(waiting) else nil
+                if fp then
+                    local why,unrelated=Fare.danger(fp,H.player_ped(),j)
+                    -- A companion may just have entered since the party tick.
+                    -- Only re-read the vehicle flag before acting on a threat.
+                    if why and waiting~=fare then
+                        local ok,inside=call("PED::IS_PED_IN_ANY_VEHICLE","h,b,b,b->b",waiting,false,false,false)
+                        if not ok or inside~=false then why=nil end
+                    end
+                    if why then
+                        log(string.format("unsafe pickup #%d phase=%s reason=%s streak=%s",j.ticket.id,j.phase,why,
+                            if unrelated then "preserved" else "reset"))
+                        if shift then (shift :: Shift).stop=nil end
+                        end_job("Pickup cancelled — Unsafe area",true,waiting==fare,nil,nil,nil,unrelated,why)
+                        return
+                    end
                 end
             end
         end

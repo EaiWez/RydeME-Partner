@@ -1085,20 +1085,83 @@ M.DANGER_EVERY = 0.5
 local NOBODY = string.rep("\0", 16)
 local danger_t = 0
 type Crowd = { at: Point, quiet: {[string]: boolean} }
-local function danger(p: Point, player: string?, prior: Crowd?, retain: boolean): (string?, Crowd?)
+-- Never infer melee from IS_PED_IN_COMBAT alone. Only classify a fight as
+-- unrelated after proving another civilian opponent and excluding everyone
+-- on this booking in both directions. Unknowns retain the wider safety rule.
+local MELEE_RANGE = 15
+local function combat(a:string,b:string):boolean?
+    local ok,yes=call("PED::IS_PED_IN_COMBAT","h,h->b",a,b)
+    return if ok and type(yes)=="boolean" then yes else nil
+end
+
+local function pickupThreat(p:Point, player:string?, j:any, ped:string, shooting:boolean?,
+    fighting:boolean?, nearby:{string}):(string?,boolean)
+    local kind=if shooting then "gunfire" else "combat"
+    if not player or not j.fare or shooting==nil then return kind.." unknown",false end
+    local protected={[player]=true,[j.fare]=true}
+    if j.first then protected[j.first]=true end
+    if j.third then protected[j.third]=true end
+    for _,other in j.extras or {} do protected[other]=true end
+    if j.party then
+        for _,r in j.party.members do if r.fare then protected[r.fare]=true end end
+    end
+    if protected[ped] then return kind.." involving party",false end
+    for other in protected do
+        local from,to=combat(ped,other),combat(other,ped)
+        if from or to then return kind.." involving "..(if other==player then "driver" else "rider"),false end
+        if from==nil or to==nil then return kind.." unknown",false end
+    end
+    if not fighting then return kind.." unknown",false end
+
+    local ok,melee=call("PED::IS_PED_IN_MELEE_COMBAT","h->b",ped)
+    if not ok or type(melee)~="boolean" then return kind.." unknown",false end
+    if melee and not shooting then
+        local read,target=call("PED::GET_MELEE_TARGET_FOR_PED","h->h",ped)
+        if not read or type(target)~="string" or target==NOBODY or target==ped or protected[target]
+            or not exists(target) or not Peds.ordinary(target,true) or combat(ped,target)~=true then
+            return "melee target unconfirmed",false
+        end
+        local checked,armed=call("WEAPON::IS_PED_ARMED","h,i32->b",ped,7)
+        if not checked or type(armed)~="boolean" then return "weapon unknown",false end
+        if armed then return "armed NPC combat",true end
+        local at=position(ped)
+        if not at then return "melee distance unknown",false end
+        local metres=math.sqrt(distance(p,at)^2+(p.z-at.z)^2)
+        if not (metres>=0 and metres<math.huge) then return "melee distance unknown",false end
+        if metres>MELEE_RANGE then
+            if not j.loggedDistantMelee then
+                log(string.format("pickup safety / unrelated NPC melee %.1fm outside %dm / ignored",metres,MELEE_RANGE))
+                j.loggedDistantMelee=true
+            end
+            return nil,false
+        end
+        return string.format("NPC melee %.1fm",metres),true
+    end
+    -- No expansion of the melee exception to gunfire or generic combat.
+    -- Bound additional pair checks even in a crowded item set.
+    for i,other in nearby do
+        if i>8 then break end
+        if ped~=other and not protected[other] and combat(ped,other)==true and Peds.ordinary(other,true) then
+            return "NPC "..kind,true
+        end
+    end
+    return kind.." unknown",false
+end
+
+local function danger(p: Point, player: string?, prior: Crowd?, retain: boolean, job:any?): (string?, Crowd?, boolean?)
     local okx, boom = call("FIRE::IS_EXPLOSION_IN_SPHERE", "i32,v3,f32->b", -1, p.x, p.y, p.z, DANGER_RANGE)
     if okx and boom == true then
-        return "an explosion",nil
+        return "an explosion",nil,false
     end
     local pp = if player ~= nil then position(player :: string) else nil
     if pp ~= nil and distance(pp :: Point, p) <= DANGER_RANGE then
         local oks, shooting = call("PED::IS_PED_SHOOTING", "h->b", player)
         if oks and shooting == true then
-            return "the player shooting",nil
+            return "the player shooting",nil,false
         end
         local okm, melee = call("PED::IS_PED_IN_MELEE_COMBAT", "h->b", player)
         if okm and melee == true then
-            return "the player fighting",nil
+            return "the player fighting",nil,false
         end
     end
     -- Every origin gets its own search. Only share explicit negative pairs
@@ -1114,6 +1177,8 @@ local function danger(p: Point, player: string?, prior: Crowd?, retain: boolean)
             unique[ped]=false
         end
     end
+    local external:string?=nil
+    local suspects=0
     for _, ped in scan.handles do
         if quiet and prior and prior.quiet[ped] and ped~=player then
             quiet[ped]=true
@@ -1125,15 +1190,26 @@ local function danger(p: Point, player: string?, prior: Crowd?, retain: boolean)
             quiet[ped]=true
         end
         if ((oks and shooting == true) or (okc and fighting == true)) and Peds.ordinary(ped, true) then
-            return if oks and shooting == true then "someone shooting" else "someone fighting",nil
+            if not job then return if oks and shooting == true then "someone shooting" else "someone fighting",nil,false end
+            suspects+=1
+            if suspects>6 then return "crowd combat",nil,false end
+            local why,unrelated=pickupThreat(p,player,job,ped,
+                if oks and type(shooting)=="boolean" then shooting else nil,
+                if okc and type(fighting)=="boolean" then fighting else nil,scan.handles)
+            if why then
+                if not unrelated then return why,nil,false end
+                external=why -- keep checking for a direct threat in this same scan
+            end
         end
     end
-    return nil,if retain and quiet then {at=p,quiet=quiet} else nil
+    if external then return external,nil,true end
+    return nil,if retain and quiet then {at=p,quiet=quiet} else nil,nil
 end
 
-function M.danger(p: Point, player: string?): string?
+function M.danger(p: Point, player: string?, job:any?): (string?,boolean)
     -- Waiting riders never inherit exit or earlier booking observations.
-    return (danger(p,player,nil,false))
+    local why,_,unrelated=danger(p,player,nil,false,job)
+    return why,unrelated==true
 end
 
 function M.flee(ped: string)
@@ -1463,7 +1539,7 @@ function M.tick(dt: number)
             observed = observed or position(e.ped)
             local why: string? = nil
             if observed then
-                why,current=danger(observed,player,prior,i>1 and (e.phase=="strand" or e.phase=="wander"))
+                why,current=danger(observed,player,prior,i>1 and (e.phase=="strand" or e.phase=="wander"),nil)
             end
             if why ~= nil then
                 log(string.format("danger near the fare (%s, %s after %.0f s): let go, reacts as any passer-by", why,

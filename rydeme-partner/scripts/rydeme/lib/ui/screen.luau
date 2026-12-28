@@ -592,7 +592,9 @@ local function dashboard(a:number)
         if not Phone.menu(if row.on then "rowOn" else "rowOff",LEFT,y,607,180,nil,a) then
             Phone.round_rect(LEFT,y,607,180,26,if row.on then SELECTED else CARD,a)
         end
-        if not Phone.menu(row.name,54,y+20,190,139,TYPE_ART,a) then
+        -- Temporary XL art only. The service and eligibility still use RydeVans.
+        local art=if row.name=="RydeVans" then "Economy XL" else row.name
+        if not Phone.menu(art,54,y+20,190,139,TYPE_ART,a) then
             Phone.drawing("car",105,y+48,84,84,GREY,a)
         end
         label(261,y+47,Config.rideName(row.name),28,285,WHITE,a,"rideType")
@@ -2762,7 +2764,7 @@ function M.select(toggle: () -> (), ready:boolean?)
         return
     end
     if Offer.pending() then feedback("Respond on Home first") return end
-    refresh(false)
+    refresh(cursor==8)
     local row = profile.rows[cursor]
     if not row then return end
     if row.name=="RydeVans" and (view.online or Ride.busy()) then feedback("Go offline to change RydeVans") return end

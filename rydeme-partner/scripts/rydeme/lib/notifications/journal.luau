@@ -209,7 +209,7 @@ function J.notify(title, detail, warning, value, template, field)
     local q = J.queue
     -- Discard obsolete notices if a trip ends or a new urgent event supersedes them.
     if title=="At pickup" or title=="Passenger onboard" or title=="Ride complete" or title=="Both riders aboard" or title=="5 riders aboard" or title=="4 riders aboard" or title=="3 riders aboard" or title=="2 riders aboard" or title=="Driver cancelled"
-        or title=="Damage cancellation" or title=="Passenger cancelled" or title=="Interrupted"
+        or title=="Damage cancellation" or title=="Passenger cancelled" or title=="Pickup cancelled" or title=="Interrupted"
         or title=="Grace period" or title=="Late pickup" or title=="Booking accepted" or title=="Unconfirmed" then
         for i=#q,1,-1 do
             local name=q[i].title
@@ -570,7 +570,7 @@ function J.finish(s,status,reason,result,review,rating)
         J.notify("Ride complete",detail,false,if result.simulated then nil else "+$"..row.total,
             key,if amount then "$"..amount else nil)
     else
-        J.notify(status,detail,true)
+        J.notify(status,if status=="Pickup cancelled" then "Unsafe area" else detail,true)
     end
     if row.stars>0 then
         J.notify("Driver rating",if result then "Passenger review" else "Cancellation rating",false,row.stars.." / 5")

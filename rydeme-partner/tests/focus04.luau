@@ -182,8 +182,8 @@ do
     sample("RydeBike")
     sample("RydeBike")
     action=5
-    sample("Ride Types   /   2 of 7")
-    sample("Ride Types   /   2 of 7")
+    sample("Ride Types   /   2 of 8")
+    sample("Ride Types   /   2 of 8")
     action=nil
     sample("RydeBike")
     buttons[3]=true
@@ -193,32 +193,36 @@ do
     vise.native.call,vise.input.pad_connected=original,connected
 end
 press("RB","RydeBike")
-press("DPAD_UP","Top   /   1 of 7")
-press(38,"Top   /   1 of 7")
+press("DPAD_UP","Top   /   1 of 8")
+press(38,"Top   /   1 of 8")
 press("select","RydeBike")
 check(not lines["Settings"] and not lines["General"],"top of catalogue stays on first card")
-press("DPAD_DOWN","Ride Types   /   2 of 7")
+press("DPAD_DOWN","Ride Types   /   2 of 8")
 local function rideSheet(key,position,a,b,c)
     press(key,a)
     local visible=0
-    for _,name in {"RydeBike","RydeLite","RydeGo","RydeXL","RydePlus","RydePlus XL","RydeBlack"} do
+    for _,name in {"RydeBike","RydeLite","RydeGo","RydeXL","RydePlus","RydePlus XL","RydeBlack","RydeVans"} do
         if lines[name] then
             visible+=1
             check(name==a or name==b or name==c,"no cards from neighbouring pages")
         end
     end
-    check(visible==(if b then 3 else 1),"fixed service page size")
+    check(visible==(if c then 3 else 2),"fixed service page size")
     check(thumb and math.abs(thumb.y-(289+(position-1)*(761-thumb.h)/2))<=0.5,"page scrollbar position")
 end
 rideSheet(40,1,"RydeBike","RydeLite","RydeGo")
 rideSheet(40,2,"RydeXL","RydePlus","RydePlus XL")
 rideSheet(40,2,"RydeXL","RydePlus","RydePlus XL")
 rideSheet(40,2,"RydeXL","RydePlus","RydePlus XL")
-rideSheet(40,3,"RydeBlack")
+rideSheet(40,3,"RydeBlack","RydeVans")
 rideSheet("DPAD_UP",2,"RydeXL","RydePlus","RydePlus XL")
-check(lines["Ride Types   /   6 of 7"],"returns to last item on previous page")
-rideSheet("DPAD_DOWN",3,"RydeBlack")
-check(lines["End   /   7 of 7"],"bottom position")
+check(lines["Ride Types   /   6 of 8"],"returns to last item on previous page")
+rideSheet("DPAD_DOWN",3,"RydeBlack","RydeVans")
+check(lines["Ride Types   /   7 of 8"],"seventh service")
+rideSheet(40,3,"RydeBlack","RydeVans")
+check(lines["End   /   8 of 8"] and lines["Vapid Shuttle only"] and lines["Unavailable"],"locked final row")
+press(40,"End   /   8 of 8")
+press("select","Use RydeVans only in Developer")
 press("X","General")
 press("LB","General")
 check(not pagesActive(),"no bumpers on Settings")
