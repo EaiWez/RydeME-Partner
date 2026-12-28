@@ -1,5 +1,7 @@
 # RydeME Partner — Master Coordination
 
+**[v0.6.1-dev.3](https://github.com/diskondire/RydeME-Partner/tree/v0.6.1-dev.3)** · [Native UAT plan](../testing/0.6.1-dev3-native-uat.md) for the verified checkpoint at `4a4909e`. Wait for RTS handover and owner authorization.
+
 **v0.6.1 stabilization** · The [offline evidence and native UAT checklist](../testing/0.6.1-stabilization.md) supersede the dev.3 proposal for this scope. Preserve the dev.2 rollback, historical return tests and optional Suite separately. No deployment, native session, release build or stable integration is authorized.
 
 **Historical development publication** · Resume from the [v0.6.1-dev.2 handoff](0.6.1-next-session.md). The branch divergence recorded at local closeout was reconciled. Check the remote and exact tagged CI run before resuming.
