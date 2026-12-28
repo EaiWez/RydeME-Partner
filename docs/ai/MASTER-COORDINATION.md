@@ -1,5 +1,7 @@
 # RydeME Partner — Master Coordination
 
+**v0.6.1-dev.5 · Owner UAT follow-up** · Follow the [dev.5 plan](0.6.1-dev5-plan.md) for persistent RydeVans catalogue visibility and unrelated-combat pickup cancellation fairness. Session 97 was manual gameplay; implement and verify offline, then safely deploy for owner manual UAT. No automated NAT or public release authorization.
+
 **v0.6.1-dev.4 · [Offline results and owner manual UAT](../testing/0.6.1-dev4.md)** · Follow the [approved dev.4 plan](0.6.1-dev4-plan.md) and [active ride UI handoff](../ui-preview/v0.6.1-dev4/README.md). Session 96 was owner-conducted manual gameplay. The dev.4 runtime adds normal-profile Shuttle opt-in, bounded pickup recovery and the native active ride page. Confirm the installed digest separately. Owner gameplay is pending. No automated NAT, stable integration or public release authorization.
 
 ### Earlier handoffs
