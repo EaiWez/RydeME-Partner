@@ -1,6 +1,8 @@
 # RydeME Partner
 
-## v0.6.2 · Local UAT
+## v0.6.2 · Hotfix
+
+[Owner UAT passed](docs/testing/0.6.2-uat.md). Source integration approved for develop and main. The latest published package remains v0.6.1.
 
 ### Quick Phone Access
 

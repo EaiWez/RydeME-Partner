@@ -1,5 +1,7 @@
 # RydeME Partner documentation
 
+[v0.6.2 hotfix and owner UAT](testing/0.6.2-uat.md) · [Changelog](../CHANGELOG.md)
+
 Start with [Master Coordination](ai/MASTER-COORDINATION.md) and the [Master Specification](ai/master-specification.md). See the [v0.6.1 manual package](../rydeme-partner/releases/v0.6.1/) and [release verification record](testing/0.6.1-release.md). See the earlier [v0.6.1 stabilization record and UAT checklist](testing/0.6.1-stabilization.md). Developer Home contains Overview, Scenario, Driver and Runtime. Use `develop` for development, testing, research and documentation. Reserve `main` for owner-approved stable releases. See [checkpoint tags](ai/MASTER-COORDINATION.md#branches-and-checkpoints). Check the actual development ref and runtime version before using any build-specific evidence.
 
 ## Document responsibilities

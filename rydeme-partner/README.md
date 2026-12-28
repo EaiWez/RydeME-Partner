@@ -1,6 +1,8 @@
-# RydeME Partner v0.6.1
+# RydeME Partner v0.6.2
 
-[Release files and rollback](releases/v0.6.1/) · [Driver guide](#driver-guide) · [Driver profiles](#driver-profiles) · [Credits](#credits)
+[Owner UAT passed](../docs/testing/0.6.2-uat.md). The latest published download is v0.6.1. Its installation steps and startup message below refer to that package.
+
+[v0.6.1 release files and rollback](releases/v0.6.1/) · [Driver guide](#driver-guide) · [Driver profiles](#driver-profiles) · [Credits](#credits)
 
 Use **GTA VI 1.0.2.1 on Windows** with the full [VISE 1.0.0 runner](https://github.com/letilav0/VISE/releases/tag/v1.0.0). Install VISE separately. Partner depends on the shared helpers supplied with the runner.
 
@@ -37,6 +39,10 @@ Open **Settings → Configuration** before going online. Use Left and Right to a
 Use the phone configuration menu. The release includes no external settings watcher.
 
 **Daylight contrast** darkens the phone between 07:00 and 19:00 using the game clock. Switch it off to compare the original palette. Scene lighting and the HUD remain unchanged.
+
+**Quick Phone Access (v0.6.2)** opens RydeME automatically when you open the phone online. Back from RydeME Home returns to the native grid for the rest of that opening. Offline, the phone opens normally. You can still launch RydeME from its tile.
+
+To change the shortcut, finish your shift and open **Settings → Configuration → Quick Phone Access**, just above Passenger conversation. It starts on unless you previously turned it off.
 
 **Settings → Help Centre** opens seven topics. Use the D-pad or arrow keys, Select to expand a question and Back to return to the last topic. Walking and riding as a passenger allow browsing. Leaving the driver seat withdraws pending offers without a rating penalty. An online driver can resume dispatch by returning to an eligible vehicle. Accepted trips retain their existing rules.
 
@@ -116,9 +122,9 @@ You can go online on foot. Offers start once you are driving an eligible vehicle
 
 ### Ride Types and vehicle eligibility
 
-**Unreleased on develop:** RydeXL and RydePlus XL now identify curated larger SUVs and MPVs. This owner-approved classification update is pending release; the published v0.6.1 ZIP retains its earlier five-passenger-position XL requirement.
+**v0.6.2** uses curated larger SUVs and MPVs for RydeXL and RydePlus XL. The published v0.6.1 ZIP retains its earlier five-passenger-position XL requirement.
 
-In the development source, XL eligibility requires an approved larger model, three usable passenger positions, rear passenger door access and at least one accessible free seat. RydePlus XL also requires the Premium vehicle class. The Vapid Aleutian and Albany Cavalcade XL are included in the larger-vehicle category. Vehicle condition, driver rating and live seat checks still determine availability. A model name containing "XL" alone does not qualify it.
+In v0.6.2, XL eligibility requires an approved larger model, three usable passenger positions, rear passenger door access and at least one accessible free seat. RydePlus XL also requires the Premium vehicle class. The Vapid Aleutian and Albany Cavalcade XL are included in the larger-vehicle category. Vehicle condition, driver rating and live seat checks still determine availability. A model name containing "XL" alone does not qualify it.
 
 Ordinary car bookings, including RydeXL and RydePlus XL, carry at most **three passengers plus the driver**. RydeBike carries one passenger. RydeVans carries four or five passengers in the Vapid Shuttle and still requires five accessible free passenger seats. Selecting XL does not enable the Shuttle's extra booking positions.
 
@@ -210,7 +216,7 @@ Developers can tune [career, pickup, safety, surge and HUD settings](scripts/ryd
 
 ## Verification
 
-See the [v0.6.1 verification record](../docs/testing/0.6.1-release.md). For source checks, run `npm ci --ignore-scripts` and `npm test` from `rydeme-partner` with Node.js 22 or newer. From the release checkout, `python tools/manual_release.py --verify` compares the checked-in ZIP and checksum with a clean build. Offline checks cannot confirm in-game performance.
+See the [v0.6.1 verification record](../docs/testing/0.6.1-release.md). For source checks, run `npm ci --ignore-scripts` and `npm test` from `rydeme-partner` with Node.js 22 or newer. Only from a version with a checked-in manual package, `python tools/manual_release.py --verify` compares the checked-in ZIP and checksum with a clean build. Offline checks cannot confirm in-game performance.
 
 ## Project history
 
@@ -220,7 +226,7 @@ See the [changelog](../CHANGELOG.md) for earlier releases and the [master specif
 
 - [ ] Verify daily and weekly limits, an exhausted cancellation with no debit, manual streak protection, save changes, clock rollback and Monday midnight. Check Lucia, Jason and Developer independently.
 
-**0.6.1 · Windows · GTA VI 1.0.2.1 · VISE 1.0.0**. See the [local testing handoff](../docs/ai/local-codex-handoff.md#direct-development-deployment).
+**0.6.2 · Windows · GTA VI 1.0.2.1 · VISE 1.0.0**. See the [local testing handoff](../docs/ai/local-codex-handoff.md#direct-development-deployment).
 
 **Developer shifts** continue between bookings. Select Developer, set your test options and choose **Home → Start testing** in an eligible vehicle. Completing, declining, missing or cancelling a ride keeps you online for the next eligible request. Each booking still needs your acceptance. Temporary route failures retry automatically. Even with Instant timing, a decline leaves at least three seconds to choose **Stop testing** on Home. Test earnings remain simulated.
 
@@ -256,7 +262,7 @@ For indented JSON including tips and deductions, run `python tools/driver_report
 
 ### Settings and passenger messages
 
-Use phone settings for the manual package. If you maintain the optional source watcher, keep existing INI and message overrides backed up. Do not replace customized files with defaults.
+Use phone settings for the manual package. VISE stores shared preferences in `scripts/.data/rdyeme_partner.json` under `pro_settings_v1`. Preserve the entire `scripts/.data` folder during upgrades. The ZIP contains runtime defaults and leaves player JSON and INI files alone. Quick Phone Access is a phone-only setting. If you maintain the optional source watcher, keep existing INI and message overrides backed up. Do not replace customized files with defaults.
 
 VISE reads the watcher cache. Copy [messages.json](scripts/rydeme/config/messages.json) only if no custom file exists. The 23 arrays cover all Partner phone banners and Driver updates including passenger names and texts, second pickup, waiting, safety holds, cooldowns and ride payment variants. Booking offers remain in-app. HUD-only notices, other apps and game system notifications are separate.
 

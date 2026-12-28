@@ -1,12 +1,14 @@
 # RydeME Partner — Master Coordination
 
-**v0.6.1 · Owner-approved stable release** · [Manual ZIP](../../rydeme-partner/releases/v0.6.1/) · [Verification and native follow-up](../testing/0.6.1-release.md). The owner authorized this release on main, its version tag and GitHub Release. Continue new work on develop. Keep future packages manual-only and preserve player stores.
+**v0.6.2 · Owner UAT passed.** Source integration on develop and main is approved for the [tested hotfix](../testing/0.6.2-uat.md). Quick Phone Access defaults on and respects saved opt-outs. This approval covers the source and documentation only. Continue new work on develop.
 
-### Active development · vehicle classification and wording
+**v0.6.1 · Latest published package** · [Manual ZIP](../../rydeme-partner/releases/v0.6.1/) · [Verification and native follow-up](../testing/0.6.1-release.md). The owner authorized this release on main, its version tag and GitHub Release. Continue new work on develop. Keep future packages manual-only and preserve player stores.
 
-The owner approved **XL as an approved larger SUV/MPV category**, with ordinary bookings still limited to three passengers plus the driver. Follow the [current specification](master-specification.md#current-vehicle-policy--owner-approved-development-correction) and [vehicle audit](../testing/vehicle-db-audit-2026-12-28.md). The correction retains Aleutian, restores Cavalcade XL and preserves standalone RydeVans. This is unreleased development work; the published v0.6.1 ZIP remains unchanged.
+### v0.6.2 · Vehicle classification and wording
 
-The owner also authorized the follow-up [UI and runtime consistency corrections](../testing/ui-logic-consistency-2026-12-28.md): verified reset persistence, truthful safety and benefit availability, RydeVans blocker visibility, booking labels, distance units and keyboard instructions. Keep the existing dispatch, capacity, fare and membership policies. Native verification and stable integration remain separate.
+The owner approved **XL as an approved larger SUV/MPV category**, with ordinary bookings still limited to three passengers plus the driver. Follow the [current specification](master-specification.md#current-vehicle-policy--v062) and [vehicle audit](../testing/vehicle-db-audit-2026-12-28.md). The correction retains Aleutian, restores Cavalcade XL and preserves standalone RydeVans. The published v0.6.1 ZIP remains unchanged.
+
+The owner also authorized the follow-up [UI and runtime consistency corrections](../testing/ui-logic-consistency-2026-12-28.md): verified reset persistence, truthful safety and benefit availability, RydeVans blocker visibility, booking labels, distance units and keyboard instructions. Keep the existing dispatch, capacity, fare and membership policies. See the v0.6.2 acceptance record above.
 
 ### Earlier development checkpoints
 

@@ -2,9 +2,9 @@
 
 # RydeME Partner
 
-**v0.6.1 · RydeVans · Windows · GTA VI 1.0.2.1 · VISE 1.0.0**
+**v0.6.2 source · Quick Phone Access · Windows · GTA VI 1.0.2.1 · VISE 1.0.0**
 
-[Download v0.6.1](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.1) · [Manual installation and checksum](rydeme-partner/releases/v0.6.1/) · [Previous v0.5.6 package](rydeme-partner/releases/v0.5.6/)
+[Download the published v0.6.1 ZIP from GitHub](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.1) · [Manual installation and checksum](rydeme-partner/releases/v0.6.1/) · [Previous v0.5.6 package](rydeme-partner/releases/v0.5.6/)
 
 RydeME Partner is an independent ride-hailing career mod for GTA VI. Choose the requests you want, pick up riders in Leonida and build your reputation as a driver.
 
@@ -12,13 +12,21 @@ RydeME Partner is an independent ride-hailing career mod for GTA VI. Choose the 
 
 [Trello board](https://trello.com/b/7eM3HZRl/gta6-rdyme-partner) · [Roadmap](rydeme-partner/ROADMAP.md) · [Earlier performance tests](docs/testing/performance-vise-0.9.5.md) · [Historical UI notification previews](docs/screenshots/0.4/hud/) · [Historical group ride preview](docs/screenshots/0.4/group-ride.png) · [Historical driver chooser preview](docs/screenshots/0.4/career-drivers.png)
 
+## v0.6.2 hotfix
+
+Owner UAT passed for the [v0.6.2 source](docs/testing/0.6.2-uat.md). The published v0.6.1 package does not include these changes.
+
+- **Quick Phone Access** opens RydeME when you open the phone online. Press Back from Home to use the native phone menu. To turn it off, go offline and open **Settings → Configuration → Quick Phone Access**. New and upgrading players start with it on unless they saved an off preference.
+- **Vehicle eligibility** includes the Aleutian and Cavalcade XL for eligible XL bookings. Ordinary rides still take up to three passengers. RydeVans remains a separate Shuttle service.
+- **Career resets** verify booking preferences and ride types along with career data. The phone and HUD also show clearer boarding, safety and service availability information. See the [changelog](CHANGELOG.md).
+
 ## Installation
 
 Install the full [VISE 1.0.0 runner](https://github.com/letilav0/VISE/releases/tag/v1.0.0) separately. Download the manual ZIP from the [release page](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.1), verify its SHA-256 and extract it outside the game folder. Close the game, launcher and any settings watcher. Back up `scripts` including hidden files, profiles and story saves.
 
 Merge the extracted `scripts` folder into the game root. Overwrite matching Partner runtime files only. Keep `scripts/.data`, existing settings and all other mods. Check `vise.log` for `v0.6.1 loaded`. See the [upgrade and rollback instructions](rydeme-partner/releases/v0.6.1/) before upgrading a customized copy.
 
-## What's new in v0.6.1
+## RydeVans in v0.6.1
 
 - **Drive a Vapid Shuttle.** Enable Group in Booking preferences. While offline, choose RydeVans on page three of Ride Types with five accessible free passenger seats. Carry four or five riders between hotels or between a hotel and VCIA. Switch RydeVans off to restore your usual choices.
 - **Find a pickup across the city.** The first offer favors the nearest reachable pickup. Later offers rotate locations. After a hotel-to-hotel offer, qualifying airport trips get priority. The target is roughly 55% airport and 45% hotel transfers across many offers. Road access, trip limits and nearby stops affect what you see.
@@ -77,7 +85,7 @@ You can go online on foot. Requests start once you’re driving an eligible vehi
 
 ### 🚕 Ride Services
 
-The XL definitions below describe the **unreleased development update**. The published v0.6.1 ZIP retains the earlier XL eligibility checks. See the [current vehicle policy](rydeme-partner/README.md#ride-types-and-vehicle-eligibility).
+The XL definitions below describe the **v0.6.2 source**. The published v0.6.1 ZIP retains the earlier XL eligibility checks. See the [current vehicle policy](rydeme-partner/README.md#ride-types-and-vehicle-eligibility).
 
 | Ride service | Vehicle category | Passengers per booking, excluding the driver |
 | --- | --- | --- |

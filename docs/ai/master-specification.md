@@ -6,9 +6,13 @@ The owner designated `develop` as the default for every agent on 26 December 202
 
 The starting source is tag `v0.5.5-dev.14` at [`975a1103502b9b006243120f53b14f5d8d2e96c8`](https://github.com/diskondire/RydeME-Partner/commit/975a1103502b9b006243120f53b14f5d8d2e96c8). See [checkpoint tags and rollback](MASTER-COORDINATION.md#branches-and-checkpoints) for the earlier tips. Use the current `develop` commit for new work. Prior branch names identify historical evidence. The [research register](../research/README.md) separates verified findings, proposals and owner decisions. Its publication changes no gameplay rules.
 
-## Current vehicle policy · owner-approved development correction
+## Quick Phone Access · v0.6.2
 
-**28 December 2026 · Unreleased on develop.** The owner approved defining XL by larger vehicle size while retaining the existing passenger limits. This supersedes the five-passenger-position XL requirement in the published v0.6.1 source. Stable integration and release remain separate actions.
+Default `pro_settings_v1.quickPhone` to true when absent and preserve explicit false. This phone-only toggle leaves the 27 companion INI keys unchanged. When online, claim an available VISE Home overlay once per opening. Back from RydeME Home releases the overlay until the next phone opening. Preserve manual tile access and native offline behavior. See [verification and owner acceptance](../testing/0.6.2-uat.md).
+
+## Current vehicle policy · v0.6.2
+
+**v0.6.2 · Owner UAT passed.** The owner approved defining XL by larger vehicle size while retaining the existing passenger limits. This supersedes the five-passenger-position XL requirement in the published v0.6.1 source. The owner approved source integration separately from publication.
 
 `xl=true` marks a curated larger SUV or MPV in the vehicle database. Keep the Vapid Aleutian in this category and restore the Albany Cavalcade XL. A model name, its display-only catalogue entry or a raw seat count cannot grant XL approval. Keep the existing Premium rank requirement for RydePlus XL.
 
