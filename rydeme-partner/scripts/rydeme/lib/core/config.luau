@@ -90,6 +90,5 @@ return {
         { name = "Premium XL", rate = 2.0 },
         { name = "Executive",  rate = 2.4 },
     },
-    xlSeats = 5, -- passenger positions, excluding driver.
     maxSafeSpeed = 190 / 3.6, -- m/s. Set to 0 to disable the sustained speed penalty.
 }

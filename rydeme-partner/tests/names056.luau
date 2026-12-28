@@ -4,8 +4,8 @@ local help=require("rydeme/ui/help")
 local phone=require("rydeme/ui/phone")
 local expected={
     Moto={"RydeBike","Motorcycle ride"},Saver={"RydeLite","Budget ride"},
-    Economy={"RydeGo","Everyday ride"},["Economy XL"]={"RydeXL","Extra room"},
-    Premium={"RydePlus","Premium ride"},["Premium XL"]={"RydePlus XL","Premium ride with extra room"},
+    Economy={"RydeGo","Everyday ride"},["Economy XL"]={"RydeXL","Larger SUV/MPV / up to 3"},
+    Premium={"RydePlus","Premium ride"},["Premium XL"]={"RydePlus XL","Larger premium / up to 3"},
     Executive={"RydeBlack","Executive ride"},
 }
 check(#config.services==7 and config.rideName("Comfort")=="RydeGo","seven services and legacy ID")

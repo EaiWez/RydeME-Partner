@@ -75,12 +75,24 @@ You can go online on foot. Requests start once you’re driving an eligible vehi
 - **Activity** — Review previous trips, earnings, receipts and driving performance.
 - **Career** — Track your reputation, unlock membership benefits, view achievements and manage driver profiles.
 
-### 🚕 Updated Ride Services
+### 🚕 Ride Services
 
-- **RydeGo** — Economy and Comfort are now combined into one convenient, affordable service.
-- **RydeVans** — The Vapid Shuttle supports four or five passengers on one checked transfer.
-- **RydePool** — Collect two or three riders at different locations and take them to shared or separate destinations.
-- **Vehicle eligibility** — Easily see which services are available for your current vehicle.
+The XL definitions below describe the **unreleased development update**. The published v0.6.1 ZIP retains the earlier XL eligibility checks. See the [current vehicle policy](rydeme-partner/README.md#ride-types-and-vehicle-eligibility).
+
+| Ride service | Vehicle category | Passengers per booking, excluding the driver |
+| --- | --- | --- |
+| RydeBike | Supported motorcycles | 1 |
+| RydeLite | Affordable everyday car rides | Up to 3 |
+| RydeGo | Standard car rides | Up to 3 |
+| RydeXL | Eligible larger SUVs and MPVs | Up to 3 |
+| RydePlus | Eligible premium vehicles | Up to 3 |
+| RydePlus XL | Eligible premium larger SUVs and MPVs | Up to 3 |
+| RydeBlack | Eligible executive vehicles | Up to 3 |
+| RydeVans | Vapid Shuttle only | 4 or 5 |
+
+XL describes the vehicle's larger size. Ordinary Group and RydePool bookings retain their three-passenger limit, plus the driver. The actual booking depends on accessible free seats and enabled booking preferences. Ride Types checks model eligibility, passenger access, vehicle condition and driver rating.
+
+RydePool is a booking type available on RydeLite, RydeGo and RydeXL. It collects two or three riders at separate pickups for shared or individual destinations. RydeVans remains a standalone dispatch mode selected while offline.
 
 ### 🏆 Driver Career & Rewards
 

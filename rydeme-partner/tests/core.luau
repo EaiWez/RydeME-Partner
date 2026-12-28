@@ -8,8 +8,17 @@ local function inspect() return Tiers.check(cab) end
 check(inspect().rank=="Economy" and #inspect().enabled==1,"Lowline")
 model=high
 check(inspect().rank=="Premium" and #inspect().enabled==2,"Schafter")
-model=xl seats=6
-check(inspect().rank=="Premium XL" and #inspect().enabled==4,"Aleutian")
+-- XL is an approved larger vehicle, not a five-passenger booking category.
+model,class,seats=xl,2,3
+check(inspect().rank=="Premium XL" and #inspect().enabled==4,"Aleutian with three passenger positions")
+model="0xE10EC77986103679"
+check(inspect().rank=="Premium XL" and #inspect().enabled==4,"Cavalcade XL with three interior passenger positions")
+local passengerGroups=require("rydeme/dispatch/group")
+check(passengerGroups.capacity(cab)==3,"ordinary XL Group remains three passengers")
+seats=6 -- Extra reported native slots do not expand standard bookings.
+check(passengerGroups.capacity(cab)==3,"extra slots cannot expand ordinary XL bookings")
+check(#require("rydeme/vehicles/cabs").free_seats(cab,{0,1,2,3},true)==0,"XL cannot use the specialist Shuttle seat path")
+seats=3
 model="0xDFEDAFE6AF0544CA"
 check(inspect().rank=="Executive" and #inspect().enabled==3,"Jubilee")
 doors=4
@@ -117,7 +126,7 @@ check(writes==w,"protected unread save")
 status=nil gen+=1 Stats.tick()
 failedWrites=true t=trip()
 check(not Pay.finish(t,cab,1) and not Pay.finish(t,cab,1) and credits==before,"failed preflight prevents submission")
-local v={model=xl,class=2,doors=6,usable=6,free=3,bike=false}
+local v={model=xl,class=2,doors=6,usable=3,free=3,bike=false}
 local mark=os.clock()
 for i=1,10000 do Tiers.classify(v) end
 print(string.format("Offline checks %d passed | 10000 classifications %.2f ms", checks,1000*(os.clock()-mark)))

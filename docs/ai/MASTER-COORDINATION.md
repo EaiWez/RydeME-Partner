@@ -2,6 +2,10 @@
 
 **v0.6.1 · Owner-approved stable release** · [Manual ZIP](../../rydeme-partner/releases/v0.6.1/) · [Verification and native follow-up](../testing/0.6.1-release.md). The owner authorized this release on main, its version tag and GitHub Release. Continue new work on develop. Keep future packages manual-only and preserve player stores.
 
+### Active development · vehicle classification and wording
+
+The owner approved **XL as an approved larger SUV/MPV category**, with ordinary bookings still limited to three passengers plus the driver. Follow the [current specification](master-specification.md#current-vehicle-policy--owner-approved-development-correction) and [vehicle audit](../testing/vehicle-db-audit-2026-12-28.md). The correction retains Aleutian, restores Cavalcade XL and preserves standalone RydeVans. This is unreleased development work; the published v0.6.1 ZIP remains unchanged.
+
 ### Earlier development checkpoints
 
 **v0.6.1-dev.5 · [Offline results and owner manual UAT](../testing/0.6.1-dev5.md)** · The [dev.5 plan](0.6.1-dev5-plan.md) covers persistent RydeVans visibility and environmental pickup safety. Offline checks passed. Verify the installed digest separately. Owner gameplay remains pending. No automated NAT or public release authorization.

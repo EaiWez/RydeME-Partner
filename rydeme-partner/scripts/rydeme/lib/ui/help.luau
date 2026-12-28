@@ -3,17 +3,27 @@
 local Phone=require("rydeme/ui/phone")
 local Config=require("rydeme/core/config")
 local H={}
--- Suggested models still need usable seats and must pass the live checks.
-H.vehicleExamples={
-    Moto="e.g. Sanchez",Saver="e.g. Bison",Economy="e.g. Stanier G2",
-    ["Economy XL"]="e.g. Vivanite",Premium="e.g. Baller",
-    ["Premium XL"]="e.g. Aleutian",Executive="e.g. Schafter S",
+-- Keep each short example tied to its catalogue model. Live checks still apply.
+H.exampleModels={
+    Moto={model="0x10D323D555AC74DB",label="Sanchez"},
+    Saver={model="0x81BDC927EE9C8D03",label="Bison"},
+    Economy={model="0xBF0A70C52349C98F",label="Stanier G2"},
+    ["Economy XL"]={model="0xBCAF15C845737BDD",label="Vivanite"},
+    Premium={model="0xAC66DA55BED1EB5F",label="Baller"},
+    ["Premium XL"]={model="0x96CED66C211414ED",label="Aleutian"},
+    Executive={model="0xFC18BB001EEEAB2F",label="Schafter S"},
 }
+H.vehicleExamples={}
+for name,example in H.exampleModels do H.vehicleExamples[name]="e.g. "..example.label end
+function H.fareLabel(rate)
+    local amount=string.format("%.2f",rate):gsub("0$","")
+    return amount.."x fare"
+end
 H.descriptions={
     RydeVans="Vapid Shuttle only",
     Moto="Motorcycle ride",Saver="Budget ride",Economy="Everyday ride",
-    ["Economy XL"]="Extra room",Premium="Premium ride",
-    ["Premium XL"]="Premium ride with extra room",Executive="Executive ride",
+    ["Economy XL"]="Larger SUV/MPV / up to 3",Premium="Premium ride",
+    ["Premium XL"]="Larger premium / up to 3",Executive="Executive ride",
 }
 H.pool="2 or 3 pickups, up to 3 destinations."
 local services={}
@@ -28,7 +38,7 @@ local topics={
     },
     {title="Rides and vehicles",icon="car",
         {"Why are some ride types locked?","Your vehicle, its condition and your rating affect access. Enable a lower ride type to rebuild your rating."},
-        {"Can I accept multiple passengers?","Group has 2 or 3 riders, or 4 or 5 on RydeVans. RydePool has "..H.pool},
+        {"Can I accept multiple passengers?","XL means a larger vehicle. Ordinary Group has 2 or 3 passengers; RydeVans has 4 or 5. RydePool has "..H.pool.." Passenger counts exclude the driver."},
         {"What do the ride types mean?",lines=services},
     },
     {title="Earnings and payments",icon="money",
@@ -142,15 +152,18 @@ function H.draw(a,label,glyph)
             box(40,y,610,72,n==vehicle)
             label(65,y+36,entry.name,25,553,if n==vehicle then white else muted,a)
         end
-        label(42,850,"Compatible Ride Types",23,360,muted,a)
+        label(42,850,"Potential Ride Types",23,360,muted,a)
         Phone.line(647,850,"Page "..page.." / "..math.ceil(#g.models/5),"medium",21,muted,a,"right")
         label(42,895,table.concat(item.types," / "),25,605,white,a)
         if item.capacity>0 then
             label(42,946,"Shuttle / "..item.capacity.." verified passenger seats",23,605,purple,a)
             label(42,987,"Enable Group and select RydeVans while offline.",22,605,white,a)
         else
-            label(42,946,"Listed models show nominal service classes.",22,605,white,a)
-            label(42,987,"Other road models can qualify after inspection.",22,605,muted,a)
+            local note=if g.name=="Economy XL" or g.name=="Premium XL"
+                then "Larger SUV/MPV; up to 3 passengers, excluding driver."
+                else "Catalogue classes; seats and live checks still apply."
+            label(42,946,note,22,605,white,a)
+            label(42,987,"Unlisted cars may qualify for RydeLite or RydeGo.",22,605,muted,a)
         end
         label(42,1031,"Ride Types checks doors, free seats, condition and rating.",21,605,muted,a)
         label(42,1084,"Left / right service    Up / down model    Select next page",20,605,purple,a)

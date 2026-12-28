@@ -1,6 +1,8 @@
 --!strict
 -- 1.0.2.1 model keys from VISE v0.9.0, docs/re-deep/scarlett-1.0.2.1-assets.json.
--- Keep u64 handles as strings. Rank is a gameplay choice. XL depends on physical capacity.
+-- Keep u64 handles as strings. Rank is a gameplay choice.
+-- XL marks an approved larger SUV/MPV; ordinary bookings still carry at most three passengers.
+-- Size approval never bypasses live doors, seats, condition or driver checks.
 -- Use "Blocked" to deny a model. Safety checks always take precedence.
 local eligibility = {
     ["0x81BDC927EE9C8D03"] = { name = "Bravado Bison", rank = "Economy" }, -- vise-validate: model-hash
@@ -43,8 +45,9 @@ local eligibility = {
     ["0x96CED66C211414ED"] = { name = "Vapid Aleutian", xl = true, rank = "Premium" }, -- vise-validate: model-hash
     ["0xAC66DA55BED1EB5F"] = { name = "Gallivanter Baller", rank = "Premium" }, -- vise-validate: model-hash
     ["0x40992EE4E6B8203D"] = { name = "Gallivanter Baller ST-D", rank = "Premium" }, -- vise-validate: model-hash
-    -- Issue #3: only seats 0-2 passed natural boarding. Extra slots include exterior positions.
-    ["0xE10EC77986103679"] = { name = "Albany Cavalcade XL", rank = "Premium" }, -- vise-validate: model-hash
+    -- Issue #3: seats 0-2 passed natural boarding; extra slots include exterior positions.
+    -- The owner-approved XL size class does not enable those extra passenger positions.
+    ["0xE10EC77986103679"] = { name = "Albany Cavalcade XL", xl = true, rank = "Premium" }, -- vise-validate: model-hash
     ["0xEAA63C6E490A96D5"] = { name = "Declasse Granger 3600LX", xl = true, rank = "Premium" }, -- vise-validate: model-hash
     ["0xA50F1E0137DD851F"] = { name = "Vapid Montagne XL", xl = true, rank = "Premium" }, -- vise-validate: model-hash
     ["0x233129AD7F008CCF"] = { name = "Pfister Astron", rank = "Premium" }, -- vise-validate: model-hash
@@ -61,7 +64,7 @@ local eligibility = {
     ["0xBBE573F0B7DA49A8"] = { name = "Dinka Double-T", rank = "Moto" }, -- vise-validate: model-hash
     ["0x736D06980A834213"] = { name = "Nagasaki Carbon RS", rank = "Moto" }, -- vise-validate: model-hash
     ["0x10D323D555AC74DB"] = { name = "Maibatsu Sanchez", rank = "Moto" }, -- vise-validate: model-hash
-} :: { [string]: { name: string, rank: string } }
+} :: { [string]: { name: string, rank: string, xl: boolean? } }
 
 -- Display-only additions. Never consult these for dispatch eligibility.
 --[[

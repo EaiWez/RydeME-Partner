@@ -198,7 +198,7 @@ function M.inspect(veh: string): any
     for i=1,seats do
         local index=ids[i] or i-1
         if i>#ids then
-            -- Extra capacity counts toward XL only, never toward a booking seat.
+            -- Retain inspected capacity for eligibility/diagnostics, never extra ordinary booking seats.
             if not bike and not table.find(ids,i-1) and access(veh,i-1,class,seats) then v.usable+=1 end
             continue
         end

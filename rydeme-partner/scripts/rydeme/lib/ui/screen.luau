@@ -605,9 +605,7 @@ local function dashboard(a:number)
             elseif row.why then (if string.find(row.why,"Rating") then "Rating required" else Help.vehicleExamples[row.name] or "Vehicle required")
             elseif row.on then "Enabled" else "Available"
         local w=Phone.line(261,y+133,state,"regular",Phone.fit(state,"regular",20,195),if row.why then GREY else GREEN,a)
-        local rate=string.format(if row.name=="Saver" then "%.2f" else "%.1f",row.rate)
-        local suffix=if Phone.supports("Ãƒâ€”","regular") then "Ãƒâ€” fare" else "x fare"
-        Phone.line(274+w,y+133,rate..suffix,"regular",20,GREY,a)
+        Phone.line(274+w,y+133,Help.fareLabel(row.rate),"regular",20,GREY,a)
         if row.why and not (row.name=="RydeVans" and row.on) then
             if not Phone.menu("lock",578,y+72,35,35,GREY,a) then label(564,y+90,"Lock",22,65,GREY,a) end
         else

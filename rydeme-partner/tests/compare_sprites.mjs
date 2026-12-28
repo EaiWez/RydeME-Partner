@@ -10,8 +10,11 @@ const glyph = 'rdyeme_glyphs', label = 'rdyeme_labels'
 // Verified against label-local glyph replay. Pin UVs as well as submission counts.
 // dev.5 changes version glyphs (0,1,11,14,15,33,37) and Ride Types (3,12,13).
 // Stable 0.6.1 changes only the seven version strings vs 6d25a3e. Peak remains 465.
+// XL size-policy audit vs c05554f: only frames 3 and 12 change, in five text runs.
+// Correct exact fares, describe three-passenger XL, and replace the old five-seat lock.
+// All other draws match; phone peaks stay 465 fallback/reference and 374 optimized.
 const optimized = {
-  phone: '436afcd4550cc841cbce79bb83c315f2c8dc5a36e36765e9728f31b8849a1f2b',
+  phone: '9ba30620b521a671e1f585aa0d83590d57200ac00b400bb031c889784ac3015b',
   hud: '615d2e93bdc1f6b71bed3dfd1315b43c32f40ec3921120576e040b189d0d5dc0'
 }
 const reference = {
@@ -80,8 +83,8 @@ for (const mode of Object.keys(reference)) {
     ? capture(mode, ['--no-labels','--reference-geometry']) : original
   const expected = { ...reference[mode] }
   if (!baseline && mode==='phone') Object.assign(expected, {
-    sprites: 16275, glyphs: 13108,
-    hash: '3e81879f6e170b41db34d27cd354a21e9c39f716a158b07a6cb98fcb2484b344'
+    sprites: 16281, glyphs: 13114,
+    hash: 'ced22c7f3df8e5828c1bcc5bf56df4bcc321d6023c9e92123c20d54f7753ae78'
   })
   assert.deepEqual(audited.summary, expected, mode+' reference geometry drifted')
   if (audited !== original) {

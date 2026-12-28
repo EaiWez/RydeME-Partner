@@ -22,8 +22,9 @@ vise.native.call=function(n,sig,k,b,size)
     return raw(n,sig,k,b,size)
 end
 local tiers=require("rydeme/dispatch/tiers")
-local function car(key,number,moto,reason)
-    return tiers.classify({model=key,class=number,bike=moto or false,doors=6,free=5,usable=5,condition=100,reason=reason})
+local function car(key,number,moto,reason,usable,doorCount,free)
+    return tiers.classify({model=key,class=number,bike=moto or false,doors=doorCount or 6,
+        free=if free~=nil then free else 3,usable=usable or 3,condition=100,reason=reason})
 end
 local arcturus="0x6CA96923A869BA29"
 local akane="0x81C17FD1616D25F4"
@@ -49,25 +50,65 @@ for i,r in a.rows do
     if r.name=="Economy XL" then check(r.why=="Model not XL","no new XL") end
 end
 check(car(nil,nil).name=="No vehicle" and car(nil,nil,false,"Vehicle data unavailable").name=="Unknown vehicle","no data")
+local function service(profile,name)
+    for _,row in profile.rows do if row.name==name then return row end end
+    error("missing service "..name)
+end
+local largeSUVs={"0x96CED66C211414ED","0xE10EC77986103679"}
+for _,key in largeSUVs do
+    check(data.eligibility[key].rank=="Premium","larger SUV retains Premium classification")
+    for _,name in {"Economy XL","Premium XL"} do
+        check(service(car(key,2),name).on,"larger SUV qualifies with three passenger positions")
+        check(service(car(key,2,false,nil,2),name).why~=nil,"two passenger positions cannot qualify for XL")
+        check(service(car(key,2,false,nil,3,4),name).why=="Rear passenger doors required","XL retains rear-door access")
+        check(service(car(key,2,false,nil,3,6,0),name).why~=nil,"XL requires a free passenger seat")
+    end
+    check(service(car(key,2),"Premium").on,"ordinary Premium choice retained")
+    check(not service(car(key,2),"RydeVans").on,"larger SUVs cannot select RydeVans")
+end
+for _,usable in {3,5} do
+    for _,name in {"Economy XL","Premium XL"} do
+        check(service(car(high,1,false,nil,usable),name).why=="Model not XL","seat count cannot approve a sedan for XL")
+        check(service(car("0x5003005B5D442414",29,false,nil,usable),name).why=="Model not XL","XL in a model name cannot approve a vehicle")
+    end
+end
 local guide=tiers.guide()
 check(#guide==8 and guide[8].name=="RydeVans" and #guide[8].models==1,"specialist list")
 local shuttle=guide[8].models[1]
 check(shuttle.name=="Vapid Shuttle" and shuttle.capacity==5,"verified Shuttle capacity")
 local C=require("rydeme/core/config")
-local seen={}
+local seen,byService={},{}
 for _,g in guide do
     check(#g.models>0,"empty class "..g.name)
+    byService[g.name]={}
     local last=""
     for _,item in g.models do
         check(item.name>last and table.find(item.types,C.rideName(g.name)),"ordered, reciprocal list")
         last=item.name
         seen[last]=true
+        byService[g.name][last]=true
         check(item==shuttle or item.capacity==0,"no estimated capacities")
-        if last=="Albany Cavalcade XL" then check(not string.find(g.name,"XL"),"Cavalcade stays non-XL") end
     end
 end
 for _,record in data.eligibility do
     if record.rank~="Blocked" then check(seen[record.name],"missing "..record.name) end
 end
 check(not seen["Declasse Akane"] and seen["Albany Cavalcade XL"],"no display-only entries")
+for _,key in largeSUVs do
+    local name=data.eligibility[key].name
+    check(byService["Economy XL"][name] and byService["Premium XL"][name],"larger SUV guide matches both XL services")
+    check(not byService.RydeVans[name],"larger SUV guide stays separate from specialist service")
+end
+local help=require("rydeme/ui/help")
+for _,entry in C.services do
+    local example=help.exampleModels[entry.name]
+    local record=example and data.eligibility[example.model]
+    check(record and #example.label>0 and record.name:sub(-#example.label)==example.label,"example uses a known model name")
+    check(byService[entry.name][record.name],"example is listed for its advertised service")
+    check(help.vehicleExamples[entry.name]=="e.g. "..example.label,"visible example follows the model record")
+end
+local expectedRates={"0.75x fare","0.85x fare","1.0x fare","1.3x fare","1.65x fare","2.0x fare","2.4x fare"}
+for i,entry in C.services do
+    check(help.fareLabel(entry.rate)==expectedRates[i],"fare label preserves configured multiplier "..entry.name)
+end
 print("Vehicle identification checks",checks)

@@ -159,12 +159,11 @@ function M.classify(v: any): any
         local name = item.name
         local why = reason
         if not why then
-            local xl = name == "Economy XL" or name == "Premium XL"
+            -- XL is the approved larger SUV/MPV class, not a larger passenger load.
+            -- All non-base car tiers retain three usable passenger positions.
             if not v.bike and name~="Moto" and name~="Economy" and name~="Saver" then
-                if v.doors<=4 then why="Rear doors"
-                elseif v.usable < (if xl then Config.xlSeats else 3) then
-                    why=if xl then "Needs "..Config.xlSeats.." seats" else "Needs 3 seats"
-                end
+                if v.doors<=4 then why="Rear passenger doors required"
+                elseif v.usable < 3 then why="Needs 3 passenger seats" end
             end
             why=why or modelGate(name,record,v.bike,level)
         end

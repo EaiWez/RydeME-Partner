@@ -96,11 +96,17 @@ local function snapshot(n)
     count=0
     sprites.brand,sprites.vehicles,sprites.lettering=false,0,false
     recordScreens=capture and (if landingCapture then n>=77 elseif toolsCapture then n>=52 and n<77 else n<52)
+    local draw,rendered=phoneDraw.line,{}
+    phoneDraw.line=function(x,y,s,...) rendered[s]=true return draw(x,y,s,...) end
     Screen.tick()
+    phoneDraw.line=draw
     recordScreens=false
     check(count>10 and (if n==1 or n==14 or n==15 or n==33 then sprites.portrait else sprites.brand),"approved art on page "..n)
     if n==3 or n==12 or n==13 then
         check(sprites.vehicles==(if n==13 then 2 else 3) and sprites.lettering,"paged vehicle cards and wordmark")
+        local rates=if n==3 then {"0.75x fare","0.85x fare","1.0x fare"}
+            elseif n==12 then {"1.3x fare","1.65x fare","2.0x fare"} else {"2.4x fare","1.0x fare"}
+        for _,rate in rates do check(rendered[rate],"Ride Types renders the exact fare multiplier "..rate) end
     end
     check(count<480,"sprite budget exceeded for page "..n..": "..count)
     peak=math.max(count,peak)

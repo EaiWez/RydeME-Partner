@@ -6,6 +6,18 @@ The owner designated `develop` as the default for every agent on 26 December 202
 
 The starting source is tag `v0.5.5-dev.14` at [`975a1103502b9b006243120f53b14f5d8d2e96c8`](https://github.com/diskondire/RydeME-Partner/commit/975a1103502b9b006243120f53b14f5d8d2e96c8). See [checkpoint tags and rollback](MASTER-COORDINATION.md#branches-and-checkpoints) for the earlier tips. Use the current `develop` commit for new work. Prior branch names identify historical evidence. The [research register](../research/README.md) separates verified findings, proposals and owner decisions. Its publication changes no gameplay rules.
 
+## Current vehicle policy · owner-approved development correction
+
+**28 December 2026 · Unreleased on develop.** The owner approved defining XL by larger vehicle size while retaining the existing passenger limits. This supersedes the five-passenger-position XL requirement in the published v0.6.1 source. Stable integration and release remain separate actions.
+
+`xl=true` marks a curated larger SUV or MPV in the vehicle database. Keep the Vapid Aleutian in this category and restore the Albany Cavalcade XL. A model name, its display-only catalogue entry or a raw seat count cannot grant XL approval. Keep the existing Premium rank requirement for RydePlus XL.
+
+RydeXL and RydePlus XL require three usable passenger positions, rear passenger door access and at least one accessible free seat. Retain live model/type, road-vehicle, condition, driver-rating and boarding checks. The size classification does not certify additional passenger positions: ordinary Group and RydePool bookings remain capped at three passengers plus the driver. Preserve the Cavalcade's verified interior positions and exclude its unsupported exterior positions from bookings.
+
+RydeVans remains a standalone dispatch mode selected while offline, with the Vapid Shuttle as its sole approved vehicle. Keep Group opt-in, five accessible free passenger seats and four or five riders per transfer. Preserve its checked layout, progressive boarding, fares and settlement. The XL correction changes no booking capacity, fare multiplier, persisted service identifier or driver preference.
+
+Use the same size-based definition in Ride Types descriptions, model examples, the Help Centre, public descriptions and the driver guide. Label catalogue entries as potential services; actual availability comes from live inspection. Distinguish total occupants from passenger seats, always excluding the driver when stating a passenger limit. Display the configured service multipliers without rounding 0.75 or 1.65 to one decimal place. Offline checks establish code consistency; native boarding and visual checks require separate evidence.
+
 ## Unified Developer workspace
 
 At the dev.14 checkpoint, Developer opens [Home → Overview](../testing/0.5.5-dev14.md). Keep the four global footer destinations. The internal tabs share a header, simulation status, resolved tier, dark palette, Review and controller navigation. Scenario retains presets, booking and route filters. Driver retains simulated membership and rating. Runtime retains timing, diagnostics, both passenger policies and a reset that defaults to Cancel. The old standalone Tools route is retired.

@@ -1,5 +1,15 @@
 # RydeME Partner
 
+## Unreleased · Vehicle classification and wording
+
+Development changes following the owner-approved XL definition and [issue #3](https://github.com/diskondire/RydeME-Partner/issues/3). The published v0.6.1 package is unchanged.
+
+- Defined RydeXL and RydePlus XL as eligible larger SUVs and MPVs. Ordinary bookings retain a maximum of three passengers plus the driver.
+- Aligned XL's live seat requirement with those ordinary bookings: three usable passenger positions, rear passenger door access and at least one accessible free seat. Premium classification, condition, rating and boarding checks still apply where required.
+- Kept the Vapid Aleutian and restored the Albany Cavalcade XL in the larger-vehicle category. Unsupported exterior positions do not become booking seats.
+- Clarified the distinction from RydeVans, which remains a standalone Vapid Shuttle service for four or five passengers with five accessible free passenger seats required.
+- Aligned the vehicle guide, service descriptions, passenger-seat terminology and displayed fare multipliers with the runtime rules.
+
 ## 0.6.1 · Shuttle services
 
 [Manual package](rydeme-partner/releases/v0.6.1/) · [Release checks](docs/testing/0.6.1-release.md) · [Driver guide](rydeme-partner/README.md#rydevans)

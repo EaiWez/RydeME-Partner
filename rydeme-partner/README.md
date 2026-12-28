@@ -114,6 +114,16 @@ You can go online on foot. Offers start once you are driving an eligible vehicle
 
 ## Booking types and fares
 
+### Ride Types and vehicle eligibility
+
+**Unreleased on develop:** RydeXL and RydePlus XL now identify curated larger SUVs and MPVs. This owner-approved classification update is pending release; the published v0.6.1 ZIP retains its earlier five-passenger-position XL requirement.
+
+In the development source, XL eligibility requires an approved larger model, three usable passenger positions, rear passenger door access and at least one accessible free seat. RydePlus XL also requires the Premium vehicle class. The Vapid Aleutian and Albany Cavalcade XL are included in the larger-vehicle category. Vehicle condition, driver rating and live seat checks still determine availability. A model name containing "XL" alone does not qualify it.
+
+Ordinary car bookings, including RydeXL and RydePlus XL, carry at most **three passengers plus the driver**. RydeBike carries one passenger. RydeVans carries four or five passengers in the Vapid Shuttle and still requires five accessible free passenger seats. Selecting XL does not enable the Shuttle's extra booking positions.
+
+The [vehicle database](scripts/rydeme/lib/vehicles/vehicle_db.luau) separates service classifications from display-only model names. The Help Centre lists potential Ride Types; inspect the current vehicle on Ride Types for its live eligibility.
+
 ### RydeVans
 
 Use Lucia or Jason in a **Vapid Shuttle** with five accessible free passenger seats. Enable Group under **Career → Booking preferences**, then select **Ride Types → RydeVans** while offline. The row stays visible when locked. The XL picture is temporary. Usual rating, condition and driver checks still apply. Turn this service off to restore standard preferences.
@@ -147,7 +157,7 @@ If fewer riders board, the original quote stays in place. Unneeded destinations 
 | RydePlus XL | 35% | 65% | 0% |
 | RydeBlack | 90% | 10% | 0% |
 
-- These are selection weights when two seats are accessible. Only seats 0 through 2 are used. With a single reachable seat the offer is Solo. Two-door cars and small cargo vans stay Solo. No passengers are displaced to create space.
+- These are selection weights when at least two passenger seats are accessible. Ordinary bookings use at most three verified passenger positions, plus the driver. With a single reachable seat the offer is Solo. Two-door cars and small cargo vans stay Solo. No passengers are displaced to create space.
 - In **Career → Booking preferences**, Group is optional from Bronze. Silver starts with Reduced RydePool frequency and can switch to Normal. Gold adds Off and the trip length control. Route and vehicle checks still apply.
 - Short or Long triples the corresponding distance card count when the next route deck is drawn. Route availability and pickup distance can change the final distance. Any restores the standard mix. Platinum (75 trips) and Diamond (150) draw twice from enabled ride types and use the higher multiplier. This does not guarantee higher earnings. Ratings still affect dispatch and ride type access.
 - Default quotes start at $24 plus $14 per planned kilometre, scaled by service, demand up to 2x and your multiplier, with a $40 minimum. For ordinary bookings add $6 per pickup kilometre beyond 500 m, capped at $18, and $6 for Group or $16 for RydePool. These extras do not surge. A nearby 3 km RydeGo Solo at 1x quotes $66.
@@ -194,7 +204,7 @@ Completed bookings determine membership. Lucia’s totals follow the current sto
 - With a rider aboard, a grounded inversion for at least 0.7 seconds triggers a two-minute suspension. A destroyed vehicle triggers three minutes. Both end the trip with one star and zero payment. Empty rollovers warn only. A second serious incident within 30 active minutes doubles the next hold, up to ten minutes. Wanted levels are separate.
 - Open Home > View suspension or Career > Safety history. The last five holds and remaining unpaused seconds use shared VISE storage across saves. Abrupt termination can replay up to five seconds of a hold. When storage fails, new events may last only until reload. A fast roll that lands on the wheels may be missed.
 - Test on a disposable save. Verify an empty rollover, a jump, a sustained occupied rollover, destruction and a second incident. Check one receipt, no money, pause and reload the timer, and confirm that going online again requires a manual selection.
-- XL requires an approved model, five usable passenger positions, rear-door access and at least one free seat. Review the [vehicle list](scripts/rydeme/lib/vehicles/vehicle_db.luau). Other eligible cars keep their regular ride types.
+- The [current development XL policy](#ride-types-and-vehicle-eligibility) requires an approved larger SUV or MPV with three usable passenger positions, rear passenger door access and at least one accessible free seat. Ordinary bookings remain limited to three passengers plus the driver. Other eligible cars keep their regular ride types.
 
 Developers can tune [career, pickup, safety, surge and HUD settings](scripts/rydeme/lib/core/config.luau) in a source checkout. Editing managed files in place breaks updater verification.
 
