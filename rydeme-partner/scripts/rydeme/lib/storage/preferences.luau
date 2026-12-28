@@ -35,7 +35,7 @@ P.items={
     {"destroyed","Destroyed vehicle",180,"Initial suspension for vehicle loss",15,600,15,"s"},
 }
 -- Phone-only toggle. Keep existing INI files and companion snapshots compatible.
-table.insert(P.items,{"quickPhone","Quick Phone Access",false,"Online only. Back returns to the phone menu."})
+table.insert(P.items,{"quickPhone","Quick Phone Access",true,"Online only. Back returns to the phone menu."})
 table.insert(P.items,{"smallTalk","Passenger conversation",false,"Occasional conversation on longer trips"})
 P.booking={
     {"group","Group bookings",true,"Standard 2-3 / RydeVans 4-5 riders"},

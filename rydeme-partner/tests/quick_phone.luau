@@ -19,7 +19,8 @@ vise.native.call=function(name,...)
     if name=="UIEVENTS::EVENTS_UI_POP_MESSAGE" then pops+=1 end
     return native(name,...)
 end
-check(pref.values.quickPhone==false,"opt in only")
+check(pref.values.quickPhone==true,"default on without saved choice")
+check(pref.configure(#pref.items-1,1) and not loaders["rydeme/storage/preferences"]().values.quickPhone,"saved off overrides default")
 open()
 selectRow()
 close()

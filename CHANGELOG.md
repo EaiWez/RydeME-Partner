@@ -4,7 +4,7 @@
 
 ### Quick Phone Access
 
-[Issue #8](https://github.com/diskondire/RydeME-Partner/issues/8) adds an optional shortcut under Settings → Configuration, just above Passenger conversation. Enable it while offline. Once online, opening the phone brings up RydeME. Back from Home returns to the native phone menu until you close and reopen the phone. The shortcut defaults to off and leaves offline phone access unchanged.
+[Issue #8](https://github.com/diskondire/RydeME-Partner/issues/8) adds an optional shortcut under Settings → Configuration, just above Passenger conversation. It defaults to on unless you previously turned it off. Change it while offline. Once online, opening the phone brings up RydeME. Back from Home returns to the native phone menu until you close and reopen the phone. The shortcut leaves offline phone access unchanged.
 
 ### Vehicle classification and wording
 

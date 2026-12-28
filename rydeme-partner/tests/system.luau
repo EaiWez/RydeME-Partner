@@ -25,11 +25,11 @@ check(settings.values.smallTalk and loaders["rydeme/storage/preferences"]().valu
 selectRow()
 check(not settings.values.smallTalk,"disable conversation")
 move(38)
-check(lines["Quick Phone Access"] and not settings.values.quickPhone,"shortcut defaults off")
+check(lines["Quick Phone Access"] and settings.values.quickPhone,"shortcut defaults on")
 selectRow()
-check(settings.values.quickPhone and loaders["rydeme/storage/preferences"]().values.quickPhone,"shortcut persisted")
+check(not settings.values.quickPhone and not loaders["rydeme/storage/preferences"]().values.quickPhone,"disabled shortcut persisted")
 selectRow()
-check(not settings.values.quickPhone,"disable shortcut")
+check(settings.values.quickPhone,"reenable shortcut")
 
 -- Separate callback work from wall gaps. A sample window must not span pauses.
 do
