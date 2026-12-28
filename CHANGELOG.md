@@ -1,10 +1,14 @@
 # RydeME Partner
 
-## 0.6.1 · Unreleased stabilization
+## 0.6.1 · Shuttle services
 
-- Defer immediate Shuttle returns while retaining progressive boarding and checked dispatch. Keep the nine Developer stops and existing fare rules.
-- Restore offer focus without menu art, show effective RydeVans filters and preserve saved scenarios.
-- Split comparison records, classify protected cancellations correctly and move the survey and RV2 census out of the ordinary inventory. See the [offline results and native checklist](docs/testing/0.6.1-stabilization.md).
+[Manual package](rydeme-partner/releases/v0.6.1/) · [Release checks](docs/testing/0.6.1-release.md) · [Driver guide](rydeme-partner/README.md#rydevans)
+
+- Added RydeVans for the Vapid Shuttle, with four or five passengers and progressive boarding. Airport and hotel transfers use nine approved stops. Immediate returns remain deferred.
+- Added citywide checked approaches, rotation after offers and a preference for airport trips after a hotel transfer. The simulated split was 55.6% airport and 44.4% hotel. The pickup allowance for RydeVans can reach $120.
+- Added the active ride page, pickup guidance and bounded recovery for ordinary searches. Restored Accept and Decline focus without artwork and clarified saved versus effective filters.
+- Improved unsafe pickup handling and protected streaks for confirmed unrelated NPC combat. Kept the driver-fault rules.
+- Switched to a manual-only ZIP. Player data, settings, Coordinate Suite and diagnostics stay separate.
 
 ## 0.5.6 · Career progression and membership benefits
 

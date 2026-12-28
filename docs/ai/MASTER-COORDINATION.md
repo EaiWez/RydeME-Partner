@@ -1,5 +1,9 @@
 # RydeME Partner — Master Coordination
 
+**v0.6.1 · Owner-approved stable release** · [Manual ZIP](../../rydeme-partner/releases/v0.6.1/) · [Verification and native follow-up](../testing/0.6.1-release.md). The owner authorized this release on main, its version tag and GitHub Release. Continue new work on develop. Keep future packages manual-only and preserve player stores.
+
+### Earlier development checkpoints
+
 **v0.6.1-dev.5 · [Offline results and owner manual UAT](../testing/0.6.1-dev5.md)** · The [dev.5 plan](0.6.1-dev5-plan.md) covers persistent RydeVans visibility and environmental pickup safety. Offline checks passed. Verify the installed digest separately. Owner gameplay remains pending. No automated NAT or public release authorization.
 
 **v0.6.1-dev.4 · [Offline results and owner manual UAT](../testing/0.6.1-dev4.md)** · Follow the [approved dev.4 plan](0.6.1-dev4-plan.md) and [active ride UI handoff](../ui-preview/v0.6.1-dev4/README.md). Session 96 was owner-conducted manual gameplay. The dev.4 runtime adds normal-profile Shuttle opt-in, bounded pickup recovery and the native active ride page. Confirm the installed digest separately. Owner gameplay is pending. No automated NAT, stable integration or public release authorization.

@@ -9,9 +9,9 @@ const baseline = process.argv.includes('--baseline')
 const glyph = 'rdyeme_glyphs', label = 'rdyeme_labels'
 // Verified against label-local glyph replay. Pin UVs as well as submission counts.
 // dev.5 changes version glyphs (0,1,11,14,15,33,37) and Ride Types (3,12,13).
-// Verified against fe8e024 frame by frame, retaining the peak of 465.
+// Stable 0.6.1 changes only the seven version strings vs 6d25a3e. Peak remains 465.
 const optimized = {
-  phone: '8a766d517b4fd07239352d360f7a0dfa9abbe568dde0edd7fd4e4ae3306d0a70',
+  phone: '436afcd4550cc841cbce79bb83c315f2c8dc5a36e36765e9728f31b8849a1f2b',
   hud: '615d2e93bdc1f6b71bed3dfd1315b43c32f40ec3921120576e040b189d0d5dc0'
 }
 const reference = {
@@ -80,8 +80,8 @@ for (const mode of Object.keys(reference)) {
     ? capture(mode, ['--no-labels','--reference-geometry']) : original
   const expected = { ...reference[mode] }
   if (!baseline && mode==='phone') Object.assign(expected, {
-    sprites: 16317, glyphs: 13150,
-    hash: 'df3a950dccf15e54a0d1b94bb527d8fcc1e8a237ebfd222dfa9792679352a1b0'
+    sprites: 16275, glyphs: 13108,
+    hash: '3e81879f6e170b41db34d27cd354a21e9c39f716a158b07a6cb98fcb2484b344'
   })
   assert.deepEqual(audited.summary, expected, mode+' reference geometry drifted')
   if (audited !== original) {

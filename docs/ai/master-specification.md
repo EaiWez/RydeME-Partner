@@ -12,6 +12,12 @@ At the dev.14 checkpoint, Developer opens [Home → Overview](../testing/0.5.5-d
 
 Always use the live start gate. An unavailable reason must never imply a different specific violation. Pending sign-in still waits for phone closure. Require explicit acceptance and keep dispatch running between requests. Online work, pending offers, trips and service navigation lock edits, including an open selection sheet. Incoming work takes priority over the workspace. Keep simulated earnings, overrides, receipts and ordinary saves isolated.
 
+## v0.6.1 stable
+
+The [release record](../testing/0.6.1-release.md) and [driver guide](../../rydeme-partner/README.md#rydevans) supersede the candidate rules below. Commercial RydeVans allows airport–hotel and hotel–hotel transfers across nine approved stops. Use the Vapid Shuttle with five usable free seats, Group enabled, progressive boarding and one destination. Retain the 7 km paid trip ceiling and rating limits. No immediate returns.
+
+Start with the nearest reachable citywide pickup. Rotate fresh origins after offers, favoring VCIA after a hotel transfer within an extra 3 km of checked approach. Reduce repeated destinations and the VCIA–Banner pairing. Aim for 55% airport offers across the matched cohort, with fallbacks for real road conditions. Keep the base rate at 1.0. Beyond 3.5 km, add $12 per additional pickup kilometre to the $18 already earned, capped at $120 before the $6 Group supplement. Lock the amount at acceptance and pay only at settlement. Use manual ZIPs only.
+
 ## v0.6.1-dev.5 owner UAT candidate
 
 The [dev.5 plan](0.6.1-dev5-plan.md) and [offline handoff](../testing/0.6.1-dev5.md) supersede dev.4 on two points. Always show RydeVans as the eighth Ride Types row with temporary XL artwork, even when locked. Only the Vapid Shuttle qualifies. Keep Developer selection separate and retain commercial gates and saved standard choices.

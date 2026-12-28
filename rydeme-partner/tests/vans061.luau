@@ -1164,6 +1164,38 @@ local function commercial(id)
         check(transfers>0,"hotel option at 3 km")
         print("Hotel transfers after Banner to VCIA at 3km",transfers,32)
     end
+    if id==1 then
+        -- Matched offline cohort. Each seed starts at a known curb, and
+        -- every completed transfer excludes that exact curb on the next draw.
+        local airportTotal=0
+        for _,limit in {3000,5000,7000} do
+            local airports,repeats,third,metres=0,0,0,0
+            for seed=1,36 do
+                math.randomseed(seed+555)
+                local from=places[stops[(seed-1)%9+1]]
+                local prevA,prevB,streak=nil,nil,0
+                for trip=1,10 do
+                    local plan=C.new(from,10,true,"Group",500,2000,800,"RydeVans",nil,prevA,prevB)
+                    plan.citywide=true
+                    plan.maxRide=limit
+                    if prevB then C.afterDrop(plan,prevB) end
+                    run(plan)
+                    check(not plan.reason and plan.dest.length<=limit,"balanced checked trip within rating")
+                    local a,b=plan.pick.result,plan.dest.result
+                    check(a.slot~=prevB and a.slot~=b.slot and not (a.tag==1 and b.tag==1),"no immediate return or terminal loop")
+                    if a.tag==1 or b.tag==1 then airports+=1 streak=0 else streak+=1 end
+                    if streak>=3 then third+=1 end
+                    if prevB==b.slot then repeats+=1 end
+                    metres+=plan.pick.length
+                    prevA,prevB,from=a.slot,b.slot,b
+                end
+            end
+            print("Shuttle mix / limit, airport, hotel, third+, repeated drop, mean pickup m",limit,airports,360-airports,third,repeats,math.round(metres/360))
+            check(airports>=162 and airports<=234 and third==0 and repeats<36,"balanced fixture, both services and destination variety")
+            airportTotal+=airports
+        end
+        check(airportTotal>=540 and airportTotal<=648,"approximately 55 percent airport in matched cohort")
+    end
     -- Start at opposite approved curbs so both directions are exercised
     -- independently of random draws consumed by dashboard navigation.
     math.randomseed(6105+id)

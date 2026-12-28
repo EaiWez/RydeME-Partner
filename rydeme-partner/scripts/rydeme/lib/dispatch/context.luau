@@ -148,7 +148,9 @@ end
 
 -- Explicit slots exclude upper terminals, alternate bays and residential links.
 local terminals = {lower.Central,lower.North,lower.South}
-local hotels = {6185,2809,10177,10881,10889,10897}
+local BANNER_HOTEL = 6185
+local AIRPORT_EXTRA_METRES = 3000
+local hotels = {BANNER_HOTEL,2809,10177,10881,10889,10897}
 local vanStops = table.clone(terminals)
 for _,slot in hotels do table.insert(vanStops,slot) end
 
@@ -191,6 +193,9 @@ function M.new(from,hour,donor,kind,lo,hi,wish,airport,last,previousPickup,previ
             end
             p.period=t
             p.previousPickup,p.previousDrop=previousPickup,previousDrop
+            -- History is the previous offer in this shift, including declines.
+            p.afterHotel=previousPickup~=nil and previousDrop~=nil
+                and table.find(hotels,previousPickup)~=nil and table.find(hotels,previousDrop)~=nil
             -- A cab parked near its own gate needs a real approach probe
             -- unless it is already within the same-level arrival radius.
             local start=if from.gate then {x=from.x,y=from.y,z=from.z} else from
@@ -393,6 +398,12 @@ local function add(p,slot)
         local delta = if drop then math.abs(1.25*dist-p.wish) elseif p.recovery and p.leg=="pick" then dist else 0
         d.rank = (delta + 50 + math.random()*350)/heat
     end
+    if vans and p.citywide and drop then
+        -- Soft priorities only. Keep all valid alternatives in the queue.
+        if sameStop(slot,p.previousDrop) then d.rank+=2 end
+        if p.pick.result.tag==1 and slot==BANNER_HOTEL then d.rank+=1 end
+        if p.afterHotel and tag==1 then d.rank-=1 end
+    end
     local i = #list+1
     while i>1 and list[i-1].rank>d.rank do i-=1 end
     local max = if drop or vans then 12 else 4
@@ -548,6 +559,14 @@ function M.tick(p,dt)
         local roll=if pool>1 then math.random(1,pool*(pool+1)/2) else 1
         local index=1
         while roll>pool do roll-=pool pool-=1 index+=1 end
+        -- After a hotel transfer, favor the closest fresh VCIA curb if its
+        -- checked approach adds at most 3 km over the first fresh choice.
+        if p.citywide and p.afterHotel then
+            for i,option in options do
+                if option.recent or option.length>options[1].length+AIRPORT_EXTRA_METRES then break end
+                if option.result.tag==1 then index=i break end
+            end
+        end
         local selected=table.remove(options,index)
         c.result,c.length=selected.result,selected.length
         p.remaining=options

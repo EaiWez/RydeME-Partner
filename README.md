@@ -2,9 +2,9 @@
 
 # RydeME Partner
 
-**v0.5.6 · Career progression · Windows · GTA VI 1.0.2.1 · VISE 1.0.0**
+**v0.6.1 · RydeVans · Windows · GTA VI 1.0.2.1 · VISE 1.0.0**
 
-[v0.5.6 package guide](rydeme-partner/releases/v0.5.6/) · [GitHub releases](https://github.com/diskondire/RydeME-Partner/releases) · [Previous v0.5.5 download](rydeme-partner/releases/v0.5.5/)
+[Download v0.6.1](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.1) · [Manual installation and checksum](rydeme-partner/releases/v0.6.1/) · [Previous v0.5.6 package](rydeme-partner/releases/v0.5.6/)
 
 RydeME Partner is an independent ride-hailing career mod for GTA VI. Choose the requests you want, pick up riders in Leonida and build your reputation as a driver.
 
@@ -14,16 +14,18 @@ RydeME Partner is an independent ride-hailing career mod for GTA VI. Choose the 
 
 ## Installation
 
-Install the full [VISE 1.0.0 runner](https://github.com/letilav0/VISE/releases/tag/v1.0.0) separately. Partner relies on its shared helpers. Verify the ZIP against the SHA-256 file, then extract it outside the game folder. Close the game, launcher and settings watcher. Back up the entire `scripts` folder, including hidden receipts, configuration and `.data`, plus your profiles and story saves.
+Install the full [VISE 1.0.0 runner](https://github.com/letilav0/VISE/releases/tag/v1.0.0) separately. Download the manual ZIP from the [release page](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.1), verify its SHA-256 and extract it outside the game folder. Close the game, launcher and any settings watcher. Back up `scripts` including hidden files, profiles and story saves.
 
-Choose one installation method.
+Merge the extracted `scripts` folder into the game root. Overwrite matching Partner runtime files only. Keep `scripts/.data`, existing settings and all other mods. Check `vise.log` for `v0.6.1 loaded`. See the [upgrade and rollback instructions](rydeme-partner/releases/v0.6.1/) before upgrading a customized copy.
 
-- **Upgrade or fresh install** — Run `python RydeME-Partner-0.5.6.py` from the extracted folder. Press **F** to select the game root containing `vise-bundle.json` and `scripts`, then **1** to install. Reopen the installer and use **2** to verify the same folder. Keep the installer for rollback with **3**.
-- **Manual fresh install** — Merge the contents of `Manual Installation/scripts` into the game’s `scripts` folder. Skip identical files and stop on conflicts. Use your backup for manual rollback.
+## What's new in v0.6.1
 
-Check `vise.log` for `v0.5.6 loaded`. Start with a backed-up save. [In-game verification](docs/research/technical-review/p0-native.md) remains partial, including payments across save slots and passenger cleanup.
+- **Drive a Vapid Shuttle.** Enable Group in Booking preferences. While offline, choose RydeVans on page three of Ride Types with five accessible free passenger seats. Carry four or five riders between hotels or between a hotel and VCIA. Switch RydeVans off to restore your usual choices.
+- **Find a pickup across the city.** The first offer favors the nearest reachable pickup. Later offers rotate locations. After a hotel-to-hotel offer, qualifying airport trips get priority. The target is roughly 55% airport and 45% hotel transfers across many offers. Road access, trip limits and nearby stops affect what you see.
+- **Get paid for longer approaches.** RydeVans adds $12 per pickup kilometre beyond 3.5 km, up to $120 in total pickup compensation. The quote locks at acceptance.
+- **Follow the active ride** on your phone. Check Driver updates if no pickup is reachable. Confirmed unrelated NPC combat can cancel a pickup without breaking your streak.
 
-## What's new in v0.5.6
+## Career progression
 
 - **See what you’ve earned.** Open **Career → Perks & Rewards** to compare all five tiers and check how many protections remain. **Developer → Driver → Preview Benefits** shows simulated progress.
 - **Cancel before pickup.** From Silver, an eligible early cancellation automatically uses one daily and one weekly allowance. The confirmation shows the consequence. A voluntary cancellation earns $0 and ends your streak. If either limit is reached, the ordinary review applies with no BuckMe or wallet deduction.
@@ -47,11 +49,11 @@ Check `vise.log` for `v0.5.6 loaded`. Start with a backed-up save. [In-game veri
 Before you accept a ride, check why the passenger is travelling and how many stops you’ll make. You have 30 seconds of active game time to decide.
 
 - **Hotel or airport?** You can take riders to and from hotels, motels, inns and resorts. Trips between accommodation and the airport count as airport transfers.
-- **Travelling together?** Group riders get in together, up to three riders. On RydePool, you collect them at separate stops and take them to a common destination or separate destinations.
+- **Travelling together?** Standard Group bookings collect up to three riders together. On RydePool, you collect them at separate stops and take them to a common destination or separate destinations.
 - **Taking the bike?** RydeBike offers solo trips on supported motorcycles with a free rear seat.
 - **Prefer shorter trips?** Open **Career → Booking preferences**. You can turn off Group rides at any level. Silver (10 trips) lets you reduce RydePool offers. Gold (30 trips) lets you turn them off and choose Short, Long or Any.
 - **How far can you drive?** You start with a 7 km trip limit. After 10 trips and at least one review, your rating sets the limit. A rating of 4.80 or higher unlocks trips up to 10 km.
-- **What pays extra?** With default fares, Group adds $6 and RydePool adds $16. Driving more than 500 m to a pickup can add up to $18.
+- **What pays extra?** With default fares, Group adds $6 and RydePool adds $16. Ordinary pickup allowances reach $18. RydeVans can pay up to $120 for the approach.
 - **Bonuses can stack.** Earn $50 at five consecutive rides in a shift and another $150 at ten. Your fifth ride of the in-game day pays a $100 bonus, and your twentieth of the week pays $500.
 
 ## Driver app
@@ -76,6 +78,7 @@ You can go online on foot. Requests start once you’re driving an eligible vehi
 ### 🚕 Updated Ride Services
 
 - **RydeGo** — Economy and Comfort are now combined into one convenient, affordable service.
+- **RydeVans** — The Vapid Shuttle supports four or five passengers on one checked transfer.
 - **RydePool** — Collect two or three riders at different locations and take them to shared or separate destinations.
 - **Vehicle eligibility** — Easily see which services are available for your current vehicle.
 
@@ -105,7 +108,7 @@ You can go online on foot. Requests start once you’re driving an eligible vehi
 
 **Phone shortcuts**
 
-Ride Types shows all seven services across three pages. In Activity, press Left or Right to switch between Rides, Earnings and Insights. You’ll find the Help Centre in both Career and Settings. Go offline before switching between Lucia and Jason.
+Ride Types shows all eight services across three pages. In Activity, press Left or Right to switch between Rides, Earnings and Insights. You’ll find the Help Centre in both Career and Settings. Go offline before switching between Lucia and Jason.
 
 ### ⚠️ Known Issues
 
