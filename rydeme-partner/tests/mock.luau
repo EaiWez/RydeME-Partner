@@ -85,6 +85,7 @@ vise.native={call=native,available=yes}
 vise.on_tick=function(f) tick=f end
 vise.on_unload=function(f) unload=f end
 vise.joaat=function(n)
+    if n=="INPUT_GAME_MENU_DOWN" then return 5 end
     if n=="INPUT_GAME_MENU_TAB_LEFT" then return 3 end
     if n=="INPUT_GAME_MENU_TAB_RIGHT" then return 4 end
     return if n=="INPUT_CONTEXT_A" then 1 else 2

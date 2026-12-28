@@ -181,6 +181,9 @@ do
     end
     sample("RydeBike")
     sample("RydeBike")
+    action=5
+    sample("Ride Types   /   2 of 7")
+    sample("Ride Types   /   2 of 7")
     action=nil
     sample("RydeBike")
     buttons[3]=true

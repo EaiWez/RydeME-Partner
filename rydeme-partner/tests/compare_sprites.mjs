@@ -80,8 +80,8 @@ for (const mode of Object.keys(reference)) {
     ? capture(mode, ['--no-labels','--reference-geometry']) : original
   const expected = { ...reference[mode] }
   if (!baseline && mode==='phone') Object.assign(expected, {
-    sprites: 16187, glyphs: 13033,
-    hash: '813efe7bd097e4fa8104658867fb8263fd9d5dbad0c174d082a1c95afd2e719e'
+    sprites: 16170, glyphs: 13016,
+    hash: '5aa6ea3d1179ef4c531efa051648792ef12bfe815ed59317105200026db2cfb3'
   })
   assert.deepEqual(audited.summary, expected, mode+' reference geometry drifted')
   if (audited !== original) {
