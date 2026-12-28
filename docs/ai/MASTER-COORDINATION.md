@@ -1,5 +1,7 @@
 # RydeME Partner — Master Coordination
 
+**v0.6.1-dev.4 · Owner-authorized manual-UAT stabilization** · Follow the [approved dev.4 plan](0.6.1-dev4-plan.md) and [active ride UI handoff](../ui-preview/v0.6.1-dev4/README.md). Session 96 was owner-conducted manual gameplay. Implement and test offline, commit/push on develop, then safely deploy for owner manual UAT. No automated NAT, stable integration or public release authorization.
+
 **[v0.6.1-dev.3](https://github.com/diskondire/RydeME-Partner/tree/v0.6.1-dev.3)** · [Native UAT plan](../testing/0.6.1-dev3-native-uat.md) for the verified checkpoint at `4a4909e`. Wait for RTS handover and owner authorization.
 
 **v0.6.1 stabilization** · The [offline evidence and native UAT checklist](../testing/0.6.1-stabilization.md) supersede the dev.3 proposal for this scope. Preserve the dev.2 rollback, historical return tests and optional Suite separately. No deployment, native session, release build or stable integration is authorized.
