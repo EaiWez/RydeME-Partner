@@ -37,8 +37,37 @@ local function save(id:number, flags:Flags):boolean
     slots[id]=flags
     return true
 end
+local resetReady:{[number]:boolean}={}
+function M.prepareReset(id:number)
+    if id~=1 and id~=2 then return nil,true end
+    if unreadable[id] then return nil,true end
+    local clean:Flags={}
+    local token,restored=Pref.prepareResetRecord(keys[id],function(flags)
+        -- Preserve unknown fields. Reset only the service choices we own.
+        for _,service in Config.services do flags[service.name]=nil end
+        flags.Comfort,flags.RydeVans=nil,nil
+        for name,value in flags do
+            if type(name)=="string" and type(value)=="boolean" then clean[name]=value end
+        end
+        return flags
+    end)
+    if not token then return nil,restored end
+    function token.commit()
+        slots[id]=clean
+        resetReady[id]=true
+    end
+    return token,true
+end
 function M.switch(old:number,reset:boolean)
-    if reset and not save(old,{}) then U.log("Ride type reset unavailable") end
+    if not reset then return true end
+    if old==3 then return save(old,{}) end
+    if not resetReady[old] then
+        local token,restored=M.prepareReset(old)
+        if not token then return false,restored end
+        token.commit()
+    end
+    resetReady[old]=nil
+    return true
 end
 local levels: { [string]: number } = { Economy = 1, Comfort = 2, Premium = 3, Executive = 4 }
 -- Common road classes. A known passenger model may extend this list.

@@ -472,6 +472,7 @@ end
 
 local function safetySummary():string
     local state,left=Career.safety()
+    if state=="unavailable" then return "Safety records unavailable" end
     if state=="wanted" then return "Wanted level active" end
     if state=="clear" then return "View safety history" end
     return Career.reason().."  /  "..timerText(left).." remaining"
@@ -479,7 +480,7 @@ end
 
 local function availability(a:number)
     local hold=if shown then nil else Career.status()
-    local action=if shown then "Open booking" elseif hold then "View suspension"
+    local action=if shown then "Open booking" elseif hold then (if Career.safety()=="unavailable" then "View safety status" else "View suspension")
         elseif view.online then "Go offline" else "Go online"
     local paused=view.online and not shown and not hold and profile.reason~=nil
     local status=if paused then "Dispatch paused" elseif hold then "Dispatch blocked" else (if shown then (if shown==Offer.peek() then "New ride request" else "Ride in progress")
@@ -600,7 +601,7 @@ local function dashboard(a:number)
         label(261,y+47,Config.rideName(row.name),28,285,WHITE,a,"rideType")
         local desc=Help.descriptions[row.name] or ""
         Phone.line(261,y+90,desc,"regular",Phone.fit(desc,"regular",23,294),GREY,a)
-        local state=if row.name=="RydeVans" then (if row.on then "Selected" elseif row.why then "Unavailable" else "Available")
+        local state=if row.name=="RydeVans" then (if row.on and row.why then "Selected / blocked" elseif row.on then "Selected" elseif row.why then "Unavailable" else "Available")
             elseif row.why=="Turn off RydeVans for standard rides" then "RydeVans on"
             elseif row.why then (if string.find(row.why,"Rating") then "Rating required" else Help.vehicleExamples[row.name] or "Vehicle required")
             elseif row.on then "Enabled" else "Available"
@@ -623,8 +624,8 @@ local function dashboard(a:number)
     end
     local selected=profile.rows[cursor]
     local hint=if U.clock<messageUntil then inline elseif Offer.pending() then "Respond on Home first"
-        elseif selected and selected.name=="RydeVans" and selected.on then "Turn off for standard rides"
-        elseif selected and selected.why then selected.why else "Changes apply to future requests"
+        elseif selected and selected.why then selected.why
+        elseif selected and selected.name=="RydeVans" and selected.on then "Turn off for standard rides" else "Changes apply to future requests"
     Phone.line(345,1042,hint,"medium",Phone.fit(hint,"medium",22,606),GREY,a,"center")
 end
 
@@ -683,6 +684,11 @@ end
 function Benefits.hold(t)
     local base=Config.career.cooldown
     return if base<=0 then 0 else math.max(15,math.ceil(base*(100-t.holdPercent)/100))
+end
+function Benefits.holdLabel(t)
+    local seconds=Benefits.hold(t)
+    local detail=if seconds==15 and t.holdPercent>0 then "15 s minimum" else t.holdPercent.."% reduction"
+    return seconds.." s hold  /  "..detail
 end
 function Benefits.wait(t)
     return math.max(0,Config.dispatch.standardDelay-t.discount)
@@ -819,7 +825,9 @@ function Benefits.draw(a:number)
             return priority:gsub(" Priority","").."  /  "..(if wait>0 then "+"..wait.." s extra wait" else "No extra wait"),GREEN
         elseif i==4 then
             return if t.lengthChoice then "Group, Pool and trip length" elseif t.reducedPool then "Group and Pool frequency" else "Group controls",GREEN
-        elseif i==5 then return b.hold(t).." s hold  /  "..t.holdPercent.."% reduction",GREEN
+        elseif i==5 then
+            if not Career.holdReductionAvailable() then return "Reduction unavailable",GREY end
+            return b.holdLabel(t),GREEN
         elseif i==6 then return "Best of two eligible draws",GREEN
         elseif i==7 then
             if not balance then return "Balance unavailable",GREY end
@@ -883,7 +891,9 @@ function Benefits.draw(a:number)
         box("Available choices",{sub,"Group controls are available to everyone.","Silver unlocks Reduced or Normal Pool.","Gold unlocks Pool Off and trip length."})
         box("Service access",{"Vehicle, rating and seat requirements still apply.","Preferences affect future offers."})
     elseif id==5 then
-        box("Post-wanted hold",{sub,"Timing starts after confirmed clearance.","Active or unknown stars block dispatch.","Longer safety penalties still apply."})
+        box("Post-wanted hold",{sub,
+            if Career.holdReductionAvailable() then "Timing starts after confirmed clearance." else "Safety storage could not be verified.",
+            "Active or unknown stars block dispatch.","Longer safety penalties still apply."})
     elseif id==6 then
         box(sub,{"Keep the higher rate of two eligible draws.","At a planning cap of at least 7 km, Airport","transfer, Hospitality and Business receive","1.4x ordinary weight. Fares stay unchanged."})
     elseif id==7 then
@@ -901,7 +911,7 @@ local function introduction(a:number)
     label(LEFT,171,"Getting started",43,610,WHITE,a)
     local rows={
         {"home","Set up your shift","Go online from Home to receive requests.","Driver updates show your latest status."},
-        {"car","Choose ride types","A check mark shows an enabled ride type.","Drive an eligible vehicle with an accessible free seat."},
+        {"car","Choose ride types","A check mark shows your selected ride types.","Drive an eligible vehicle with an accessible free seat."},
         {"bell","Take a request","Accept on the phone or HUD within "..Config.window.." seconds.","RydePool has "..Help.pool},
         {"star","Keep your rating","Wait for boarding and stop safely for the exit.","Late pickups and damage can reduce pay and ratings."},
     }
@@ -1060,8 +1070,8 @@ local function requestCard(info,remaining,a)
     glyph("star",508,907,26,GOLD,a)
     right(907,Stats.rating(),24,94,WHITE,a)
     local grace=Journal.grace(Stats.now.stars,Stats.now.reviews)
-    label(64,958,"Dispatch & protection",22,255,GREY,a,"caption")
-    right(958,Stats.dispatch()..(if grace>0 then " / +"..grace.."s grace" else " / No protection"),22,298,if grace>0 then GREEN else WHITE,a)
+    label(64,958,"Dispatch & pickup grace",22,255,GREY,a,"caption")
+    right(958,Stats.dispatch()..(if grace>0 then " / +"..grace.."s grace" else " / No pickup grace"),22,298,if grace>0 then GREEN else WHITE,a)
     -- Refresh at most once per displayed second. Selection freezes the preview
     -- so a midnight reset or another spend cannot silently redirect this press.
     local b=shown
@@ -1095,7 +1105,7 @@ local function booking(a: number)
     local riders=(r.row and r.row.riders) or info.pax or 1
     local safe=r.pull
     local leaving=b.phase=="leave" or b.exiting
-    local boarding=b.phase=="board"
+    local boarding=b.phase=="board" or (b.phase=="wait" and b.party and b.party.started and not b.party.holds)
     local driving=b.phase=="ride"
     local status=if safe then "Ride cancelled / Pull over safely"
         elseif leaving then (if riders==1 then "Passenger exiting" else "Passengers exiting")
@@ -1297,8 +1307,8 @@ local function overview(a:number,preview:boolean?)
         Phone.circle(100,cy,32,PILL,a)
         glyph(if r.service=="Moto" then "bike" else "car",100,cy,34,accent,a)
         label(148,cy-21,serviceTitle(r),26,300,WHITE,a,"history")
-        local km=if r.km then string.format("%.1f km",r.km) else "--"
-        label(148,cy+25,"Trip #"..n.."  /  "..km,20,196,GREY,a)
+        local distance=if r.km then Text.distance(r.km*1000,1) else "--"
+        label(148,cy+25,"Trip #"..n.."  /  "..distance,20,196,GREY,a)
         if (r.stars or 0)>0 then
             glyph("star",365,cy+25,20,GOLD,a)
             label(383,cy+25,r.stars.."/5",20,58,GREY,a)
@@ -1352,8 +1362,8 @@ local function routeCard(r,top,compact,a)
     panel(top,if compact then 226 else 301,"panel",a)
     label(65,top+33,serviceTitle(r),26,314,WHITE,a,"history")
     local pax=if r.riders then (if r.riders==1 then "1 rider" else r.riders.." riders") else "-- riders"
-    local km=if r.km then string.format("%.2f km",r.km) else "--"
-    right(top+33,pax.."  /  "..km,21,236,GREY,a)
+    local distance=if r.km then Text.distance(r.km*1000,2) else "--"
+    right(top+33,pax.."  /  "..distance,21,236,GREY,a)
     local pickups=if r.via3 then 3 elseif r.via then 2 else 1
     local count=pickups+(if r.stop2 then 3 elseif r.stop1 then 2 else 1)
     local step=math.min(49,162/count)
@@ -1946,7 +1956,8 @@ end
 
 local function activate(id:number,action:string?)
     local old=Profiles.id
-    if not Stats.activate(id,action) then notice="Storage unavailable. No switch." return end
+    local activated,why=Stats.activate(id,action)
+    if not activated then notice=why or "Storage unavailable. No switch." return end
     local reset=action~=nil
     Career.switch(old,reset)
     Pref.switch(old,reset)
@@ -2041,30 +2052,32 @@ local function safetyPage(a:number)
     scrollbar(if safetyLog then 2 else 1,1,2,a)
     detailHeader("Safety history","Restrictions and recent incidents.",a)
     local state,left=Career.safety()
-    local wanted,cool,clear=state=="wanted",state=="cooldown",state=="clear"
+    local wanted,cool,clear,unavailable=state=="wanted",state=="cooldown",state=="clear",state=="unavailable"
     local tone=if wanted then {255,87,104} elseif clear then GREEN else {229,141,57}
     local edge=if wanted then {42,9,17} elseif clear then {10,25,20} else {36,20,8}
     local fill=if wanted then {8,4,6} elseif clear then {3,7,6} else {9,5,3}
-    if not safetyLog then
-        local h=if clear then 297 else 389
-        if not Phone.menu(if clear then "safe" elseif wanted then "wanted" else "timed",LEFT,266,610,h,nil,a) then
+    if not safetyLog or unavailable then
+        local h=if clear or unavailable then 297 else 389
+        if unavailable or not Phone.menu(if clear then "safe" elseif wanted then "wanted" else "timed",LEFT,266,610,h,nil,a) then
             Phone.round_rect(LEFT,266,610,h,29,edge,a)
             Phone.round_rect(42,268,606,h-4,27,fill,a)
         end
         label(68,313,"DRIVER SAFETY",20,252,GREY,a)
         Phone.round_rect(382,291,241,44,22,edge,a)
         Phone.circle(403,313,6,tone,a)
-        local pill=if wanted then "No countdown yet" elseif cool then "Cooldown active" elseif clear then "All clear" else "Suspension active"
+        local pill=if unavailable then "Records unavailable" elseif wanted then "No countdown yet" elseif cool then "Cooldown active" elseif clear then "All clear" else "Suspension active"
         label(422,313,pill,20,188,tone,a)
         Phone.round_rect(68,366,84,84,21,edge,a)
         glyph(if wanted then "shield" elseif cool then "clock" elseif clear then "checkCircle" else "warning",110,408,49,tone,a)
         label(174,386,if clear then "Dispatch available" else "Dispatch blocked",37,445,WHITE,a)
-        label(174,433,if wanted then "Wanted level active" elseif cool then "Safety cooldown" elseif clear then "No active suspension" else Career.reason(),24,442,tone,a)
+        label(174,433,if unavailable then "Safety records unavailable" elseif wanted then "Wanted level active" elseif cool then "Safety cooldown" elseif clear then "No active suspension" else Career.reason(),24,442,tone,a)
         local top,bottom
-        if wanted then
+        if unavailable then
+            top,bottom="Safety records could not be read.","Dispatch stays blocked while RydeME retries."
+        elseif wanted then
             top,bottom="Lose your wanted level first.","The cooldown starts at zero stars."
         elseif cool then
-            top,bottom="Your wanted level is clear.","Dispatch resumes after the cooldown."
+            top,bottom="Your wanted level is clear.","Go online after the cooldown."
         elseif clear then
             top,bottom="You can receive requests.","Vehicle and dispatch rules still apply."
         else
@@ -2072,7 +2085,7 @@ local function safetyPage(a:number)
         end
         label(68,493,top,23,552,GREY,a)
         label(68,528,bottom,23,552,GREY,a)
-        if not clear then
+        if not clear and not unavailable then
             Phone.rect(68,558,552,2,edge,a)
             label(68,591,if wanted then "NEXT STEP" else "TIME REMAINING",19,331,WHITE,a)
             label(68,623,if wanted then "Lose wanted level first" else "Active game time",21,353,GREY,a)
@@ -2090,12 +2103,12 @@ local function safetyPage(a:number)
             end
             if wanted or cool then
                 step(1,"Clear wanted level",if cool then "Wanted level cleared." else "Starts the cooldown.",cool)
-                step(2,"Finish safety cooldown","Normally "..Config.career.cooldown.." seconds of active game time.",false)
+                step(2,"Finish safety cooldown","Base "..Config.career.cooldown.."s; membership reductions may apply.",false)
             else step(1,"Wait for the suspension to end","The timer shows your remaining hold.",false) end
             step(if wanted or cool then 3 else 2,"Return to normal dispatch","Go online when eligible.",false)
         end
     end
-    if safetyLog or clear then
+    if not unavailable and (safetyLog or clear) then
         local y=if safetyLog then 298 else 617
         local events=Career.history()
         label(LEFT,y,"Recent suspensions",29,355,WHITE,a)
@@ -2287,7 +2300,7 @@ local function bookingHelp(a:number)
         item(616,"Planning range of 7 km or more","Replaces the 1.4x boost for that purpose.")
         label(78,745,"Ride earnings stay the same.",24,535,LILAC,a)
     elseif info then
-        item(376,"Group bookings","2 or 3 riders, up to 3 destinations.")
+        item(376,"Group bookings","Standard 2-3 / RydeVans 4-5 riders.")
         item(483,"RydePool bookings",Help.pool)
         label(78,561,"Changes apply to new requests only.",24,535,GREY,a)
         item(631,"Trip length","Short or Long triples its weight within limits.")

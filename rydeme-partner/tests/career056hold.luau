@@ -33,6 +33,20 @@ local function switch(c,id)
     c.switch(old)
 end
 
+-- An absent record is a first-use clear state, not a storage fault. Reading
+-- availability for a benefits preview must not seed storage or sample heat.
+do
+    local c=fresh(150,60)
+    local io,before=0,reads
+    vise.storage.get=function(k) io+=1 return get(k) end
+    vise.storage.set=function(k,v) io+=1 return set(k,v) end
+    for i=1,3 do
+        expect(c,"clear",0)
+        check(c.holdReductionAvailable() and not c.status(),"empty readable store supports nominal reductions")
+    end
+    check(io==0 and reads==before and kv[key]==nil,"availability reads have no storage or wanted side effects")
+end
+
 for i,rides in {0,10,30,75,150} do
     local c=fresh(rides,60)
     incident(c)
@@ -128,14 +142,42 @@ check(kv[key].left==23.5,"checkpoint on return")
 expect(loadCareer(),"cooldown",24)
 
 -- Never overwrite unreadable safety data. Retry the read before dispatch.
-fresh(150,60,{left=123,reason="Vehicle destroyed"})
-vise.storage.get=function() error("unavailable") end
-c=loadCareer()
-c.flush()
-check(c.status() and kv[key].left==123,"read failure leaves previous penalty intact")
-vise.storage.get=get
-c.poll(false,true)
-expect(c,"timed",123)
+for _,fault in {"throw","malformed"} do
+    local saved={left=123,reason="Vehicle destroyed",event1="Vehicle destroyed   /   180s"}
+    fresh(150,60,saved)
+    if fault=="malformed" then kv[key]="unreadable record" end
+    local original,io=kv[key],0
+    vise.storage.get=function(k)
+        io+=1
+        if fault=="throw" and k==key then error("unavailable") end
+        return get(k)
+    end
+    vise.storage.set=function(k,v) io+=1 return set(k,v) end
+    c=loadCareer()
+    expect(c,"unavailable",0)
+    check(c.status()=="Safety records unavailable" and not c.holdReductionAvailable(),"unreadable records block safety and reduction availability")
+    local before,heatReads=io,reads
+    c.flush()
+    check(not c.holdReductionAvailable() and io==before and kv[key]==original,"read-only checks and flush preserve unreadable data")
+    check(not c.poll(false,true) and reads==heatReads and kv[key]==original,"failed retry preserves unknown safety without sampling heat")
+    switch(c,3)
+    before=io
+    expect(c,"clear",0)
+    check(c.holdReductionAvailable() and not c.status() and #c.history()==0,"Developer previews ignore normal storage faults")
+    c.suspend("Vehicle destroyed")
+    check(not c.paymentGate() and io==before and reads==heatReads and kv[key]==original,"Developer preview creates no normal incident or storage writes")
+    switch(c,2)
+    expect(c,"unavailable",0)
+    check(not c.holdReductionAvailable(),"normal profile switch cannot clear storage fault")
+    vise.storage.get,vise.storage.set=get,set
+    kv[key]=saved
+    c.poll(false,true)
+    expect(c,"timed",123)
+    check(c.history()[1]==saved.event1 and not c.holdReductionAvailable(),"read recovery restores hold but retains session reduction fallback")
+    local restored=loadCareer()
+    expect(restored,"timed",123)
+    check(restored.holdReductionAvailable(),"fresh readable reload restores reduction availability")
+end
 for _,phase in {"incident","clearance","checkpoint"} do
     for _,fault in {"throw","reject","stale","readback","altered"} do
         c=fresh(150,60)
@@ -160,7 +202,10 @@ for _,phase in {"incident","clearance","checkpoint"} do
         check(failed,"injected "..phase.." "..fault)
         local left=if phase=="checkpoint" then 51 else 60
         expect(c,"cooldown",left)
-        expect(loadCareer(),"cooldown",left)
+        check(not c.holdReductionAvailable(),"unverified write disables current reductions")
+        local restored=loadCareer()
+        expect(restored,"cooldown",left)
+        check(restored.holdReductionAvailable(),"valid reload restores nominal availability without reducing an existing hold")
         if phase=="clearance" then check(kv[key].event1:find("60s"),"history reflects fallback") end
     end
 end
@@ -174,6 +219,7 @@ vise.storage.set=set
 U.clock=8
 c.poll(false,true)
 expect(loadCareer(),"cooldown",52)
+check(not c.holdReductionAvailable(),"successful checkpoint does not re-enable reductions in the degraded session")
 U.clock=61
 c.poll(false,true)
 incident(c)

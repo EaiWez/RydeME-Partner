@@ -13,8 +13,12 @@ const glyph = 'rdyeme_glyphs', label = 'rdyeme_labels'
 // XL size-policy audit vs c05554f: only frames 3 and 12 change, in five text runs.
 // Correct exact fares, describe three-passenger XL, and replace the old five-seat lock.
 // All other draws match; phone peaks stay 465 fallback/reference and 374 optimized.
+// UI consistency audit vs 383e3be: 16 text runs in frames 27,28,31,32,43,44,47,48,49.
+// Match imperial history distances, precise pickup-grace wording and safety guidance.
+// All non-text draws and unchanged text runs match exactly; text placement and style stay fixed.
+// Two changed atlas captions use glyph fallback. Existing peaks and equivalence gates stay intact.
 const optimized = {
-  phone: '9ba30620b521a671e1f585aa0d83590d57200ac00b400bb031c889784ac3015b',
+  phone: 'e80fc5bfdca185bd0754a6cda28c3d365c2b63fb37497986d4fd678006d54394',
   hud: '615d2e93bdc1f6b71bed3dfd1315b43c32f40ec3921120576e040b189d0d5dc0'
 }
 const reference = {
@@ -83,8 +87,8 @@ for (const mode of Object.keys(reference)) {
     ? capture(mode, ['--no-labels','--reference-geometry']) : original
   const expected = { ...reference[mode] }
   if (!baseline && mode==='phone') Object.assign(expected, {
-    sprites: 16281, glyphs: 13114,
-    hash: 'ced22c7f3df8e5828c1bcc5bf56df4bcc321d6023c9e92123c20d54f7753ae78'
+    sprites: 16282, glyphs: 13115,
+    hash: '358e29890a52e52e0d39ecaaec643c18c5652c1382b5e0c60ce593202ea210be'
   })
   assert.deepEqual(audited.summary, expected, mode+' reference geometry drifted')
   if (audited !== original) {

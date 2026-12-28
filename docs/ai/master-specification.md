@@ -18,6 +18,10 @@ RydeVans remains a standalone dispatch mode selected while offline, with the Vap
 
 Use the same size-based definition in Ride Types descriptions, model examples, the Help Centre, public descriptions and the driver guide. Label catalogue entries as potential services; actual availability comes from live inspection. Distinguish total occupants from passenger seats, always excluding the driver when stating a passenger limit. Display the configured service multipliers without rounding 0.75 or 1.65 to one decimal place. Offline checks establish code consistency; native boarding and visual checks require separate evidence.
 
+## Current UI and runtime consistency corrections
+
+The owner-approved [UI and runtime consistency corrections](../testing/ui-logic-consistency-2026-12-28.md) require every visible safety state to distinguish unavailable data from a verified clear record. Current benefit availability must reflect the existing persistence fallback; comparison and Developer previews retain nominal policy. Career resets must verify their dependent preference and service records and report incomplete recovery explicitly. These corrections change no passenger capacity, fare, membership threshold or storage schema.
+
 ## Unified Developer workspace
 
 At the dev.14 checkpoint, Developer opens [Home → Overview](../testing/0.5.5-dev14.md). Keep the four global footer destinations. The internal tabs share a header, simulation status, resolved tier, dark palette, Review and controller navigation. Scenario retains presets, booking and route filters. Driver retains simulated membership and rating. Runtime retains timing, diagnostics, both passenger policies and a reset that defaults to Cancel. The old standalone Tools route is retired.

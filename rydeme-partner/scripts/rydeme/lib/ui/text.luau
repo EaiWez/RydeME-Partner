@@ -146,12 +146,16 @@ function M.income(fare: number, tip: number, cash: boolean?): string
     return string.sub(template, 1, at - 1) .. amount .. string.sub(template, at + 4)
 end
 
--- "31 km" in the game's unit; whole numbers, so no decimal separator to translate.
-function M.distance(meters: number): string
+-- Follow the game's unit. Preserve whole-unit rounding unless a route view
+-- requests one or two decimal places; stored distances remain unchanged.
+function M.distance(meters: number, precision: number?): string
     local ok, metric = call("MISC::SHOULD_USE_METRIC_MEASUREMENTS", "->b")
     local miles = ok and metric == false
     local n = if miles then meters / 1609.344 else meters / 1000
-    return string.format("%d %s", math.floor(n + 0.5), if miles then "mi" else "km")
+    local unit = if miles then "mi" else "km"
+    local digits = math.clamp(math.floor(precision or 0), 0, 2)
+    if digits == 0 then return string.format("%d %s", math.floor(n + 0.5), unit) end
+    return string.format(if digits == 1 then "%.1f %s" else "%.2f %s", n, unit)
 end
 
 type Point = { x: number, y: number, z: number }
@@ -210,23 +214,14 @@ function M.pickupLine(p: Where, name: string, ordinal: string): string
     return "Pick up the ~o~"..ordinal.." passenger~s~ "..(if place_name(p) then "at" else "in").." ~o~"..name.."~s~."
 end
 
--- "3.4 km" in the game's unit, one decimal.
-local function length(meters: number): string
-    local ok, metric = call("MISC::SHOULD_USE_METRIC_MEASUREMENTS", "->b")
-    if ok and metric == false then
-        return string.format("%.1f mi", meters / 1609.344)
-    end
-    return string.format("%.1f km", meters / 1000)
-end
-
 -- Resolve labels only once. Retain native formatting for objective fallback.
 function M.offer(pickup: Where, pickup_m: number?, dest: Where, ride_m: number): (string, any)
     local function location(p: Where, word: Label): string
         return name_of(p) or string.format("%s (%.0f, %.0f)", M.get(word), p.x, p.y)
     end
     local a, b = location(pickup, M.PICKUP_WORD), location(dest, M.DESTINATION_WORD)
-    local near = if pickup_m then length(pickup_m) else "-"
-    local far = length(ride_m)
+    local near = if pickup_m then M.distance(pickup_m, 1) else "-"
+    local far = M.distance(ride_m, 1)
     local words = "~o~" .. a .. "~s~ " .. near .. " \026 ~COLOR_PURPLE~" .. b .. "~s~ " .. far
     return words, { pickup = a, destination = b, near = near, far = far }
 end

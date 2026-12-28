@@ -10,6 +10,18 @@ Development changes following the owner-approved XL definition and [issue #3](ht
 - Clarified the distinction from RydeVans, which remains a standalone Vapid Shuttle service for four or five passengers with five accessible free passenger seats required.
 - Aligned the vehicle guide, service descriptions, passenger-seat terminology and displayed fare multipliers with the runtime rules.
 
+### UI and saved-state consistency
+
+- Verify booking-preference and ride-type resets alongside the career reset. Restore the previous records after a failed operation where verification succeeds; otherwise report incomplete recovery and block further paid work.
+- Show unavailable safety records consistently on Home, Career, Safety history and the HUD, without a false clear state or countdown.
+- Show the current blocker when RydeVans remains selected but cannot dispatch, while retaining the offline option to turn it off.
+- Separate pickup-grace wording from cancellation protection, and show when a wanted-hold reduction is unavailable or constrained by the 15-second minimum.
+- Align ordinary Group boarding status between the phone and HUD, and describe both ordinary and RydeVans passenger counts in booking preferences.
+- Use the game's distance units in Activity, receipts and performance, preserving stored distances and fares.
+- Document keyboard tab navigation and make the manual return after a suspension explicit.
+
+See the [consistency correction report](docs/testing/ui-logic-consistency-2026-12-28.md) for scope, verification and remaining native checks.
+
 ## 0.6.1 · Shuttle services
 
 [Manual package](rydeme-partner/releases/v0.6.1/) · [Release checks](docs/testing/0.6.1-release.md) · [Driver guide](rydeme-partner/README.md#rydevans)

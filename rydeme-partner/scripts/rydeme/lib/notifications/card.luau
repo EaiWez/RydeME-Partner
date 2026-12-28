@@ -248,7 +248,8 @@ local function notice(x:number,y:number,event:any)
             panel(x,y,title,"Safety cooldown",icons.shield,AMBER,clockText(left),left/Config.career.cooldown)
         elseif state=="timed" then
             panel(x,y,title,"Dispatch suspended",icons.shield,RED,clockText(left))
-        elseif state=="wanted" then panel(x,y,title,"Lose your wanted level",icons.shield,RED) end
+        elseif state=="wanted" then panel(x,y,title,"Lose your wanted level",icons.shield,RED)
+        elseif state=="unavailable" then panel(x,y,"Dispatch blocked","Safety records unavailable",icons.shield,AMBER) end
         return
     end
     if title=="At pickup" and event.warning then

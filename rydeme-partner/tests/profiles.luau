@@ -364,6 +364,19 @@ check(P.name()=="Jason" and lines["Help Centre"],"fixed profile and help")
 back()
 move(40) selectRow() selectRow()
 check(Stats.now.money==41,"cancel reset safe")
+move(40) selectRow() move(40)
+local resetStore=vise.storage.set
+vise.storage.set=function(key,value)
+    if key=="rdyeme_second_preferences" then return false end
+    return resetStore(key,value)
+end
+table.clear(lines)
+selectRow()
+check(P.id==2 and Stats.now.money==41 and not Pref.values.group and C.status(),"failed UI reset preserves active profile")
+check(lines["RESET PROFILE?"] and lines["Change not saved. Profile kept."] and not lines["Jason active"],"failed reset stays in confirmation with verified failure")
+vise.storage.set=resetStore
+selectRow() -- Cancel remains selected after a failed confirmation.
+check(Stats.now.money==41,"failed reset needs a fresh confirmation")
 move(40) selectRow() move(40) selectRow()
 check(Stats.now.rides==0 and Pref.values.group and C.status(),"confirmed secondary reset")
 move(40) move(40) move(40) selectRow() move(40) move(40) selectRow() move(40) selectRow()

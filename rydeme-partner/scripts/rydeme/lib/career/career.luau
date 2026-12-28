@@ -156,8 +156,14 @@ function M.suspend(why)
     window=U.clock+C.repeatWindow
     record(why,seconds)
 end
+-- Persistence support, separate from the tier's nominal entitlement.
+-- Developer previews do not depend on or change the normal driver's storage.
+function M.holdReductionAvailable()
+    return P.dev() or (readable and not unreliable)
+end
 function M.safety()
     if P.dev() then return "clear",0 end
+    if not readable then return "unavailable",0 end
     if wanted then return "wanted",0 end
     if untilAt<=U.clock then return "clear",0 end
     return if reason=="Wanted level" then "cooldown" else "timed",math.max(1,math.ceil(untilAt-U.clock-0.00001))

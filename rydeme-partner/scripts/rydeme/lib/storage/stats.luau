@@ -310,43 +310,133 @@ local function replaceStoryUsage(value:string):boolean
     return read and gen==save_gen and status==nil and payload==value
 end
 
-function M.activate(id:number,action:string?):boolean
-    if storageFailed or id<1 or id>3 then return false end
+function M.activate(id:number,action:string?):(boolean,string?)
+    if storageFailed then return false,"Storage recovery required." end
+    if id<1 or id>3 then return false end
     local old=P.id
     local reset=action=="reset" or action=="delete"
     if action=="delete" and old~=2 then return false end
+    if reset and id~=(if action=="delete" then 1 else old) then return false end
     if reset and old~=3 then
         if M.blocked() or not sameStory() then return false end
         if old==1 and not unified and not readUsage(nil) then return false end
+        if not profileMatches(if old==1 and unified then P.primary() else P.secondary()) then return false end
+        -- These modules depend on Stats. Resolve them only after initialization
+        -- and all reset gates; never write preferences for a refused reset.
+        local Pref=require("rydeme/storage/preferences")
+        local Services=require("rydeme/dispatch/tiers")
+        local function copy(value:any):any
+            if type(value)~="table" then return value end
+            local result={}
+            for k,v in value do result[k]=copy(v) end
+            return result
+        end
+        local function same(a:any,b:any):boolean
+            if a==b then return true end
+            if type(a)~="table" or type(b)~="table" then return false end
+            for k,v in a do if not same(v,b[k]) then return false end end
+            for k in b do if a[k]==nil then return false end end
+            return true
+        end
+        local read,priorProfile=pcall(vise.storage.get,"rdyeme_profiles_v1")
+        if not read or (priorProfile~=nil and type(priorProfile)~="table") then return false end
+        priorProfile=copy(priorProfile)
+        local expectedProfile:any=nil
+        local prepared={}
         local priorUsage=verified[old]
+        local previous,priorStory,priorLucia=M.now,observed,lucia
+        local priorSecondary,priorCreated=P.secondary(),P.exists()
+        local priorPrimary=if unified then P.primary() else nil
         local blank=empty()
+        local blankText=text_of(blank)
         local revision=P.revision(old)
+        local profileTouched,storyTouched,usageTouched=false,false,false
+        local function oldProfile():boolean
+            return P.revision(old)==revision and P.secondary()==priorSecondary
+                and P.exists()==priorCreated and (not unified or P.primary()==priorPrimary)
+        end
+        local function restoreProfile():boolean
+            local read,raw=pcall(vise.storage.get,"rdyeme_profiles_v1")
+            if not read then return false end
+            if same(raw,priorProfile) and oldProfile() then return true end
+            if not same(raw,priorProfile) and not same(raw,expectedProfile) then return false end
+            local undo=copy(priorProfile) or {}
+            undo["rev"..old]=revision
+            if old==2 then undo.stats,undo.created=priorSecondary,priorCreated end
+            if old==1 and unified then undo.lucia=priorPrimary end
+            P.update(undo)
+            local checked,current=pcall(vise.storage.get,"rdyeme_profiles_v1")
+            if not checked or not oldProfile() then return false end
+            if same(current,priorProfile) then return true end
+            if not same(current,undo) then return false end
+            -- A previously absent revision/key must remain absent on disk.
+            if priorProfile==nil then pcall(vise.storage.remove,"rdyeme_profiles_v1")
+            else pcall(vise.storage.set,"rdyeme_profiles_v1",copy(priorProfile)) end
+            local verified,actual=pcall(vise.storage.get,"rdyeme_profiles_v1")
+            return verified and same(actual,priorProfile) and oldProfile()
+        end
+        local function restoreBlob(key:string,before:string?,after:string):boolean
+            local g=gameui()
+            local read,gen,payload,status=pcall(g.save_get,key)
+            if not read or gen~=save_gen or status~=nil then return false end
+            if payload==before then
+                if key==BLOB then observed=before end
+                return true
+            end
+            -- Never overwrite an unrelated save or an unexpected third-party edit.
+            if payload~=after then return false end
+            local target=before or text_of(previous)
+            pcall(g.save_set,key,save_gen,target)
+            local ok,current,value,why=pcall(g.save_get,key)
+            if not ok or current~=save_gen or why~=nil or value~=target then return false end
+            if key==BLOB then observed=target end
+            return true
+        end
+        local function abort(restored:boolean?):(boolean,string)
+            local safe=restored~=false
+            M.now=previous
+            if usageTouched and not restoreBlob(USE,priorUsage,"1:empty") then safe=false end
+            if storyTouched and not restoreBlob(BLOB,priorStory,blankText) then safe=false end
+            if profileTouched and not restoreProfile() then safe=false end
+            for i=#prepared,1,-1 do
+                if not prepared[i].rollback() then safe=false end
+            end
+            lucia=priorLucia
+            if safe then
+                snapshot()
+                return false,"Change not saved. Profile kept."
+            end
+            storageFailed=true
+            U.log("Profile reset rollback unverified. Stop and recover before further payments.")
+            return false,"Change incomplete. Check storage."
+        end
+        for _,owner in {Pref,Services} do
+            local token,restored=owner.prepareReset(old)
+            if not token then return abort(restored) end
+            table.insert(prepared,token)
+        end
         local changes:any={["rev"..old]=revision+1}
         if old==2 then
-            changes.stats=text_of(blank)
+            changes.stats=blankText
             changes.created=action~="delete"
         end
-        if old==1 and unified then changes.lucia=text_of(blank) end
-        if not P.update(changes) then return false end
+        if old==1 and unified then changes.lucia=blankText end
+        expectedProfile=copy(priorProfile) or {}
+        for k,v in changes do expectedProfile[k]=v end
+        profileTouched=true
+        if not P.update(expectedProfile) then return abort() end
         local ok,raw=pcall(vise.storage.get,"rdyeme_profiles_v1")
-        if not ok or type(raw)~="table" or raw["rev"..old]~=revision+1 or
-            (old==2 and (raw.stats~=changes.stats or raw.created~=changes.created)) then
-            storageFailed=true
-            return false
-        end
+        if not ok or not same(raw,expectedProfile) then return abort() end
         if old==1 and not unified then
-            local previous=M.now
             M.now=blank
-            local saved=save()
-            if not saved or (priorUsage and priorUsage~="1:empty" and not replaceStoryUsage("1:empty")) then
-                M.now=previous
-                if saved then
-                    if not save() or not replaceStoryUsage(priorUsage) then storageFailed=true end
-                end
-                P.update({rev1=revision})
-                return false
+            storyTouched=true
+            if not save() then return abort() end
+            if priorUsage and priorUsage~="1:empty" then
+                usageTouched=true
+                if not replaceStoryUsage("1:empty") then return abort() end
             end
         end
+        for _,token in prepared do token.commit() end
         resetUsage(old)
         M.now=blank
     elseif reset then

@@ -37,8 +37,8 @@ P.items={
 -- Phone-only toggle. Keep existing INI files and companion snapshots compatible.
 table.insert(P.items,{"smallTalk","Passenger conversation",false,"Occasional conversation on longer trips"})
 P.booking={
-    {"group","Group bookings",true,"2 or 3 riders at one stop"},
-    {"shared","RydePool bookings",true,"Gold and above can skip two-pickup jobs"},
+    {"group","Group bookings",true,"Standard 2-3 / RydeVans 4-5 riders"},
+    {"shared","RydePool bookings",true,"Gold and above can turn off RydePool"},
 }
 local key="pro_settings_v1"
 local ok,t=pcall(function() return vise.storage.get(key) end)
@@ -119,13 +119,75 @@ local function save(global)
     local success,result=pcall(vise.storage.set,key,copy)
     return success and result==true
 end
+-- Reset preparation changes only stored bytes. The caller either commits the
+-- matching caches after the career reset, or verifies restoration on failure.
+local function copy(value)
+    if type(value)~="table" then return value end
+    local result={}
+    for k,v in value do result[k]=copy(v) end
+    return result
+end
+local function same(a,b)
+    if a==b then return true end
+    if type(a)~="table" or type(b)~="table" then return false end
+    for k,v in a do if not same(v,b[k]) then return false end end
+    for k in b do if a[k]==nil then return false end end
+    return true
+end
+function P.prepareResetRecord(storeKey,change)
+    local read,before=pcall(vise.storage.get,storeKey)
+    if not read or (before~=nil and type(before)~="table") then return nil,true end
+    before=copy(before)
+    local after=change(copy(before) or {})
+    local function matches(expected)
+        local ok,actual=pcall(vise.storage.get,storeKey)
+        return ok and same(actual,expected)
+    end
+    local token={}
+    function token.rollback()
+        local read,current=pcall(vise.storage.get,storeKey)
+        if not read then return false end
+        if same(current,before) then return true end
+        if not same(current,after) then return false end
+        if before==nil then pcall(vise.storage.remove,storeKey)
+        else pcall(vise.storage.set,storeKey,copy(before)) end
+        return matches(before)
+    end
+    local ok,done=pcall(vise.storage.set,storeKey,copy(after))
+    if not ok or done~=true or not matches(after) then return nil,token.rollback() end
+    return token,true
+end
+local resetReady={}
+local function defaults()
+    return {group=true,shared=true,reduced=true,length="Any",preferred="None",preset1=false,preset2=false}
+end
+function P.prepareReset(id)
+    if id~=1 and id~=2 then return nil,true end
+    local token,restored=P.prepareResetRecord(if id==1 then key else extraKey,function(value)
+        for k,v in defaults() do value[k]=v end
+        return value
+    end)
+    if not token then return nil,restored end
+    function token.commit()
+        if id==1 then mainBooking=defaults() else secondary=defaults() end
+        if Profiles.id==id then setBooking(defaults()) end
+        resetReady[id]=true
+    end
+    return token,true
+end
 function P.switch(old,reset)
+    if reset and old~=3 and not resetReady[old] then
+        local token,restored=P.prepareReset(old)
+        if not token then return false,restored end
+        token.commit()
+    end
     P.bookingRevision+=1
     if old==1 then mainBooking=snapshot() elseif old==2 then secondary=snapshot() end
     if reset then
+        resetReady[old]=nil
         if old==3 then testing=nil
-        elseif old==2 then secondary={} pcall(vise.storage.set,extraKey,{group=true,shared=true,length="Any"})
-        else mainBooking={group=true,shared=true,length="Any"} end
+        elseif old==2 then secondary=defaults()
+        else mainBooking=defaults() end
     end
     if Profiles.dev() then
         if not testing then
@@ -137,8 +199,8 @@ function P.switch(old,reset)
     else
         P.values=normal
         setBooking(if Profiles.id==1 then mainBooking else secondary)
-        if reset then save() end
     end
+    return true
 end
 function P.configure(i,direction)
     local function set(k,v)
