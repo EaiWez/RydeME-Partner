@@ -163,6 +163,32 @@ for _,arrows in {{37,38,39,40},{"DPAD_LEFT","DPAD_UP","DPAD_RIGHT","DPAD_DOWN"}}
     check(thumb and thumb.y+thumb.h==1050,"Career bottom holds at last control")
     press("back","Developer profile")
 end
+press(34,"RydeBike")
+check(lines["e.g. Sanchez"],"locked motorcycle row suggests a model")
+press(33,"Developer profile")
+do
+    local original,connected=vise.native.call,vise.input.pad_connected
+    vise.input.pad_connected=function() return false end
+    local action=4
+    vise.native.call=function(name,sig,group,control,...)
+        if name=="PAD::IS_CONTROL_PRESSED" then return group==2 and control==action end
+        return original(name,sig,group,control,...)
+    end
+    local function sample(expected)
+        table.clear(lines)
+        frame(.25)
+        check(lines[expected],"native navigation expected "..expected)
+    end
+    sample("RydeBike")
+    sample("RydeBike")
+    action=nil
+    sample("RydeBike")
+    buttons[3]=true
+    sample("Developer profile")
+    sample("Developer profile")
+    buttons[3]=nil
+    vise.native.call,vise.input.pad_connected=original,connected
+end
 press("RB","RydeBike")
 press("DPAD_UP","Top   /   1 of 7")
 press(38,"Top   /   1 of 7")

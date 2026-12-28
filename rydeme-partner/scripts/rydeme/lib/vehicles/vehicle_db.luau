@@ -43,7 +43,8 @@ local eligibility = {
     ["0x96CED66C211414ED"] = { name = "Vapid Aleutian", xl = true, rank = "Premium" }, -- vise-validate: model-hash
     ["0xAC66DA55BED1EB5F"] = { name = "Gallivanter Baller", rank = "Premium" }, -- vise-validate: model-hash
     ["0x40992EE4E6B8203D"] = { name = "Gallivanter Baller ST-D", rank = "Premium" }, -- vise-validate: model-hash
-    ["0xE10EC77986103679"] = { name = "Albany Cavalcade XL", xl = true, rank = "Premium" }, -- vise-validate: model-hash
+    -- Issue #3: only seats 0-2 passed natural boarding. Extra slots include exterior positions.
+    ["0xE10EC77986103679"] = { name = "Albany Cavalcade XL", rank = "Premium" }, -- vise-validate: model-hash
     ["0xEAA63C6E490A96D5"] = { name = "Declasse Granger 3600LX", xl = true, rank = "Premium" }, -- vise-validate: model-hash
     ["0xA50F1E0137DD851F"] = { name = "Vapid Montagne XL", xl = true, rank = "Premium" }, -- vise-validate: model-hash
     ["0x233129AD7F008CCF"] = { name = "Pfister Astron", rank = "Premium" }, -- vise-validate: model-hash

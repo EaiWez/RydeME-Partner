@@ -3,6 +3,12 @@
 local Phone=require("rydeme/ui/phone")
 local Config=require("rydeme/core/config")
 local H={}
+-- Suggested models still need usable seats and must pass the live checks.
+H.vehicleExamples={
+    Moto="e.g. Sanchez",Saver="e.g. Bison",Economy="e.g. Stanier G2",
+    ["Economy XL"]="e.g. Vivanite",Premium="e.g. Baller",
+    ["Premium XL"]="e.g. Aleutian",Executive="e.g. Schafter S",
+}
 H.descriptions={
     Moto="Motorcycle ride",Saver="Budget ride",Economy="Everyday ride",
     ["Economy XL"]="Extra room",Premium="Premium ride",

@@ -11,6 +11,7 @@ local Cabs = require("rydeme/vehicles/cabs")
 local Tiers = require("rydeme/dispatch/tiers")
 local Stats = require("rydeme/storage/stats")
 local Phone = require("rydeme/ui/phone")
+local Navigation = require("rydeme/ui/prompt")
 local U = require("rydeme/core/util")
 
 local Ride = require("rydeme/rides/ride")
@@ -246,6 +247,7 @@ end
 
 function M.show(open: boolean, online: boolean)
     if open and not view.open then
+        Navigation.resetNavigation()
         Guard.shiftUntil,Guard.actionFrame=0,false
         history = false
         view.opened_at = if firstLaunch then U.clock else U.clock-SPLASH-FADE
@@ -595,9 +597,9 @@ local function dashboard(a:number)
         label(261,y+47,Config.rideName(row.name),28,285,WHITE,a,"rideType")
         local desc=Help.descriptions[row.name] or ""
         Phone.line(261,y+90,desc,"regular",Phone.fit(desc,"regular",23,294),GREY,a)
-        local state=if row.why then (if string.find(row.why,"Rating") then "Rating required" else "Vehicle required")
+        local state=if row.why then (if string.find(row.why,"Rating") then "Rating required" else Help.vehicleExamples[row.name] or "Vehicle required")
             elseif row.on then "Enabled" else "Available"
-        local w=Phone.line(261,y+133,state,"regular",20,if row.why then GREY else GREEN,a)
+        local w=Phone.line(261,y+133,state,"regular",Phone.fit(state,"regular",20,195),if row.why then GREY else GREEN,a)
         local rate=string.format(if row.name=="Saver" then "%.2f" else "%.1f",row.rate)
         local suffix=if Phone.supports("Ãƒâ€”","regular") then "Ãƒâ€” fare" else "x fare"
         Phone.line(274+w,y+133,rate..suffix,"regular",20,GREY,a)
@@ -2716,7 +2718,7 @@ function M.select(toggle: () -> (), ready:boolean?)
 end
 
 local function pressed(key: number, pad: string): boolean
-    return vise.input.just_pressed(key) or (vise.input :: any).pad_just_pressed(pad)
+    return vise.input.just_pressed(key) or (vise.input :: any).pad_just_pressed(pad) or Navigation.navigationPressed(pad)
 end
 
 local function navigate()
@@ -2803,10 +2805,12 @@ local function navigate()
     if mainPage() then
         -- Keep shortcuts out of confirmations, bookings, receipts and setup.
         local pad=vise.input :: any
-        local lb,rb=pad.pad_just_pressed("LB"),pad.pad_just_pressed("RB")
+        local lb,rb=pressed(33,"LB"),pressed(34,"RB") -- Page Up / Page Down
         if lb or rb then
             -- VISE reserves the combined bumpers for its mods menu.
-            if (lb and rb) or (pad.pad_is_down and pad.pad_is_down(if lb then "RB" else "LB")) then return end
+            local opposite=if lb then "RB" else "LB"
+            if (lb and rb) or Navigation.navigationHeld(opposite)
+                or (pad.pad_is_down and pad.pad_is_down(opposite)) then return end
             switchPage(page+(if lb then -1 else 1))
             return
         end
@@ -2917,6 +2921,8 @@ function M.tick()
         Phone.detach()
         return
     end
+    -- Read game-menu controls before suppressing the underlying Settings UI.
+    Navigation.sampleNavigation()
     hold_navigation()
     navigate()
     local me = H.player_ped()

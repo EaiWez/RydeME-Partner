@@ -42,8 +42,7 @@ local function remove(first: number?, second: number?)
     end
 end
 
--- The phone owns navigation. These handles only advertise the game's
--- bindings and live independently of the Accept and Decline prompts.
+-- Page prompts are independent of the Accept and Decline prompts.
 local PREV, NEXT = vise.joaat("INPUT_GAME_MENU_TAB_LEFT"), vise.joaat("INPUT_GAME_MENU_TAB_RIGHT")
 local previous: number? = nil
 local following: number? = nil
@@ -102,6 +101,51 @@ local function pressed(id: number?, key: string): boolean
     local new = now and not was_down[key]
     was_down[key] = now
     return new
+end
+
+-- Darner can expose the game controls while VISE reports no pad.
+-- Sample every open frame, including frames when a modal ignores navigation.
+local controls: {[string]:number} = { LB=PREV, RB=NEXT }
+for _, direction in {"UP","DOWN","LEFT","RIGHT"} do
+    controls["DPAD_"..direction]=vise.joaat("INPUT_GAME_MENU_"..direction)
+end
+local held: {[string]:boolean} = {}
+local edges: {[string]:boolean} = {}
+
+local function gameDown(group:number, action:number):boolean
+    local ok, down=pcall(vise.native.call,"PAD::IS_CONTROL_PRESSED","i32,u32->b",group,action)
+    return ok and down==true
+end
+
+function M.sampleNavigation()
+    local pad=vise.input :: any
+    local fallback=not pad.pad_connected or not pad.pad_connected()
+    for key,action in controls do
+        local down=false
+        if fallback then
+            down=gameDown(0,action) or gameDown(2,action)
+            local id=if key=="LB" then previous elseif key=="RB" then following else nil
+            if id and not down then
+                local ok,value=call("HUD::_UI_PROMPT_IS_PRESSED","i32->b",id)
+                down=ok and value==true
+            end
+        end
+        edges[key]=down and held[key]==false
+        held[key]=down
+    end
+end
+
+function M.resetNavigation()
+    table.clear(held)
+    table.clear(edges)
+end
+
+function M.navigationPressed(key:string):boolean
+    return edges[key]==true
+end
+
+function M.navigationHeld(key:string):boolean
+    return held[key]==true
 end
 
 function M.valid(): boolean
