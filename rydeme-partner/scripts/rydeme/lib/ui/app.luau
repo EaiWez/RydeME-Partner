@@ -4,6 +4,7 @@
 local U = require("rydeme/core/util")
 local Text = require("rydeme/ui/text")
 local Stats = require("rydeme/storage/stats")
+local Pref = require("rydeme/storage/preferences")
 local Screen = require("rydeme/ui/screen")
 local Prompt = require("rydeme/ui/prompt")
 
@@ -313,7 +314,55 @@ local function reset_focus()
     focus_ours_at, focus_slot, focus_tile, grid_ours = nil, -1, 0, false
 end
 
+-- Quick access draws over Home without launching or relabelling a stock app.
+-- Only a closed handset arms the next opening. Back leaves Home disarmed.
+local QUICK_TOKEN = 0x52594445
+local quick, armed = false, false
+local closedFill: number? = nil
+local function leaveQuick()
+    if not quick then return end
+    quick, in_ours = false, false
+    Screen.show(false, hooks.ready())
+    reset_focus()
+    local phone = gameui_phone()
+    if phone and phone.overlay_set then pcall(phone.overlay_set, QUICK_TOKEN, false) end
+end
+
+local function quick_tick(s: any)
+    if quick then
+        if not s or not s.home_active or s.overlay_token ~= QUICK_TOKEN or not Screen.available() then
+            leaveQuick()
+        end
+        return
+    end
+    if not s or s.home_active == false then
+        closedFill = if s then s.home_fill_generation else nil
+        armed = s ~= nil and hooks.ready() and Pref.values.quickPhone == true
+        return
+    end
+    if not armed then return end
+    if in_ours or not hooks.ready() or not Pref.values.quickPhone or s.native_overlay_busy ~= false then
+        armed = false
+        return
+    end
+    if s.home_active ~= true or s.home_fill_active ~= false then return end
+    -- VISE can miss focus on foot. A completed fresh fill also confirms Home.
+    if (s.focused_slot or -1) < 0 and (not closedFill or not s.home_fill_generation
+        or closedFill == s.home_fill_generation) then return end
+    armed = false
+    local phone = gameui_phone()
+    if not Screen.available() or not phone or not phone.overlay_set then return end
+    local ok, claimed = pcall(phone.overlay_set, QUICK_TOKEN, true, Text.TITLE)
+    if ok and claimed == true then
+        quick, in_ours = true, true
+        reset_focus()
+        Screen.show(true, true)
+        log("Quick Phone Access opened")
+    end
+end
+
 local function phone_closed()
+    leaveQuick()
     waitingClose, closedSince = false, nil
     if close_wanted_at ~= nil then
         log(string.format("phone closed %.2f s after our back presses", U.clock - (close_wanted_at :: number)))
@@ -326,14 +375,14 @@ local function phone_closed()
     hooks.closed()
 end
 
-local function focus_tick()
+local function focus_tick(): any
     local phone = gameui_phone()
     if app_id == nil or phone == nil or phone.screen_state == nil then
-        return
+        return nil
     end
     local ok, s = pcall(phone.screen_state)
     if not ok or type(s) ~= "table" then
-        return
+        return nil
     end
     if s.home_fill_generation ~= nil and s.home_fill_generation ~= grid_generation then
         reset_focus()
@@ -349,6 +398,7 @@ local function focus_tick()
     elseif kind ~= "none" then
         reset_focus()
     end
+    return s
 end
 
 local function phone_tick()
@@ -368,6 +418,18 @@ local function phone_tick()
     end
     local kind = buffer.readu32(msg, 0)
     local arg = buffer.readu32(msg, 8)
+    if quick then
+        -- Home emits Open/Close where the Settings clone emits Select/Back.
+        if kind ~= MSG_ACTION then return end
+        call("UIEVENTS::EVENTS_UI_POP_MESSAGE", "u32->", PHONE_CHANNEL)
+        if arg == ACTION_BACK or arg == ACTION_CLOSE then
+            if not Screen.back() then leaveQuick() end
+        elseif arg == ACTION_OPEN or arg == ACTION_SELECT then
+            Screen.select(hooks.toggle, hooks.ready())
+        end
+        return
+    end
+    if kind == MSG_ACTION then armed = false end
     if kind == MSG_FOCUS then
         -- Grid tiles have ids; rows inside an app screen report 0.
         if arg ~= 0 then
@@ -458,8 +520,11 @@ function M.tick()
     elseif app_id == nil and attempts > 0 and attempts < 3 and U.clock >= retryAt then
         add_app()
     end
-    focus_tick()
+    local state = focus_tick()
+    -- Process a pending native launch before claiming a newly visible grid.
+    if quick then quick_tick(state) end
     phone_tick()
+    if not quick then quick_tick(state) end
     -- ACTION_CLOSE may be missed. Recover only a pending sign-in
     -- after VISE reports a sustained close, including after Back to the grid.
     if waitingClose then
@@ -482,7 +547,7 @@ function M.tick()
     close_tick()
     if in_ours then Screen.show(true, hooks.ready()) end
     Screen.tick()
-    local can_page = in_ours and Screen.canPage()
+    local can_page = in_ours and not quick and Screen.canPage()
     if can_page and not page_labels_tried then
         page_labels_tried = true
         -- Reuse two loaded labels only after the custom surface covers the
@@ -494,6 +559,7 @@ function M.tick()
 end
 
 function M.unload()
+    leaveQuick()
     pcall(set_screen_ours, false)
     pcall(Screen.unload)
 end

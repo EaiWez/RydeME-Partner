@@ -5,13 +5,13 @@ local Config=require("rydeme/core/config")
 local H={}
 -- Keep each short example tied to its catalogue model. Live checks still apply.
 H.exampleModels={
-    Moto={model="0x10D323D555AC74DB",label="Sanchez"},
-    Saver={model="0x81BDC927EE9C8D03",label="Bison"},
-    Economy={model="0xBF0A70C52349C98F",label="Stanier G2"},
-    ["Economy XL"]={model="0xBCAF15C845737BDD",label="Vivanite"},
-    Premium={model="0xAC66DA55BED1EB5F",label="Baller"},
-    ["Premium XL"]={model="0x96CED66C211414ED",label="Aleutian"},
-    Executive={model="0xFC18BB001EEEAB2F",label="Schafter S"},
+    Moto={model="0x10D323D555AC74DB",label="Sanchez"}, -- vise-validate: model-hash
+    Saver={model="0x81BDC927EE9C8D03",label="Bison"}, -- vise-validate: model-hash
+    Economy={model="0xBF0A70C52349C98F",label="Stanier G2"}, -- vise-validate: model-hash
+    ["Economy XL"]={model="0xBCAF15C845737BDD",label="Vivanite"}, -- vise-validate: model-hash
+    Premium={model="0xAC66DA55BED1EB5F",label="Baller"}, -- vise-validate: model-hash
+    ["Premium XL"]={model="0x96CED66C211414ED",label="Aleutian"}, -- vise-validate: model-hash
+    Executive={model="0xFC18BB001EEEAB2F",label="Schafter S"}, -- vise-validate: model-hash
 }
 H.vehicleExamples={}
 for name,example in H.exampleModels do H.vehicleExamples[name]="e.g. "..example.label end

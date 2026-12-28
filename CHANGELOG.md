@@ -1,6 +1,12 @@
 # RydeME Partner
 
-## Unreleased · Vehicle classification and wording
+## v0.6.2 · Local UAT
+
+### Quick Phone Access
+
+[Issue #8](https://github.com/diskondire/RydeME-Partner/issues/8) adds an optional shortcut under Settings → Configuration, just above Passenger conversation. Enable it while offline. Once online, opening the phone brings up RydeME. Back from Home returns to the native phone menu until you close and reopen the phone. The shortcut defaults to off and leaves offline phone access unchanged.
+
+### Vehicle classification and wording
 
 Development changes following the owner-approved XL definition and [issue #3](https://github.com/diskondire/RydeME-Partner/issues/3). The published v0.6.1 package is unchanged.
 

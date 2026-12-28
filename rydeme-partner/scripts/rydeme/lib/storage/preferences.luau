@@ -35,6 +35,7 @@ P.items={
     {"destroyed","Destroyed vehicle",180,"Initial suspension for vehicle loss",15,600,15,"s"},
 }
 -- Phone-only toggle. Keep existing INI files and companion snapshots compatible.
+table.insert(P.items,{"quickPhone","Quick Phone Access",false,"Online only. Back returns to the phone menu."})
 table.insert(P.items,{"smallTalk","Passenger conversation",false,"Occasional conversation on longer trips"})
 P.booking={
     {"group","Group bookings",true,"Standard 2-3 / RydeVans 4-5 riders"},
@@ -367,7 +368,7 @@ local messageFields={
 local function validate(data)
     if type(data)~="table" or type(data.settings)~="table" or type(data.messages)~="table" then return false end
     local keys={}
-    for _,item in P.items do if item[1]~="smallTalk" then keys[item[1]]=item end end
+    for _,item in P.items do if item[1]~="smallTalk" and item[1]~="quickPhone" then keys[item[1]]=item end end
     for k,pair in data.settings do
         local item=keys[k]
         if not item or type(pair)~="table" or not valid(item,pair.old) or not valid(item,pair.value) then return false end

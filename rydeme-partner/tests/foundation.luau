@@ -49,7 +49,7 @@ Pref.listen()
 local packet={settings={},messages={waiting={"Hi","There","Hello"}}}
 local iniCount=0
 for _,item in Pref.items do
-    if item[1]=="smallTalk" then continue end
+    if item[1]=="smallTalk" or item[1]=="quickPhone" then continue end
     packet.settings[item[1]]={old=item[3],value=item[3]}
     iniCount+=1
 end
