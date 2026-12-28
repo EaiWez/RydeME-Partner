@@ -1,6 +1,8 @@
 # Taxi Operations
 
-[Research register](../README.md) · RydeTaxi feasibility · **v0.6.0** · Host review complete · native tests open
+[Research register](../README.md) · RydeTaxi feasibility · **v0.6.0** · Native validation open
+
+**[Current decision, operating plan and cleanup checks](operations-and-cleanup.md) · 28 December 2026.** Upstream closed [VISE #503](https://github.com/letilav0/VISE/issues/503) after the v1.1.0 core changes. The v1.2.0 Luau path still lacks demonstrated cancellation and safe recovery after removal. Keep the proposed release on hold pending ownership and fitted-taxi checks. The earlier findings below retain their original evidence dates.
 
 RydeME source · `testing/v0.5.5-dev.14` at [`975a1103502b9b006243120f53b14f5d8d2e96c8`](https://github.com/diskondire/RydeME-Partner/tree/975a1103502b9b006243120f53b14f5d8d2e96c8) · 26 December 2026
 
