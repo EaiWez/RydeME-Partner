@@ -1087,6 +1087,23 @@ local function commercial(id)
     check(Tiers.check(cab,true).reason,"no unverified layout")
     layout=0xE67690A6
     require("rydeme/vehicles/cabs").refreshLayout(cab)
+    if id==1 then
+        point={x=50000,y=50000,z=0}
+        local start=#logs
+        Ride.start_shift()
+        waitFor(function()
+            for i=start+1,#logs do
+                if logs[i]:find("Pickup search misses=3 stage=0",1,true) then return true end
+            end
+            return false
+        end,"three remote Shuttle misses",1400)
+        local notices=0
+        for i=start+1,#logs do
+            if logs[i]:find("No reachable pickups nearby / Try the airport or a hotel.",1,true) then notices+=1 end
+        end
+        check(notices==1 and not Offer.peek(),"one Shuttle warning without an invalid offer")
+        Ride.stop_shift(nil)
+    end
     -- Start at opposite approved curbs so both directions are exercised
     -- independently of random draws consumed by dashboard navigation.
     math.randomseed(6105+id)

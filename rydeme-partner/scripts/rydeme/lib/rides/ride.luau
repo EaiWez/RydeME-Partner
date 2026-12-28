@@ -409,18 +409,18 @@ local function plan_ride(from: Point)
     end
     p.quote=quote
     p.bookingRevision,p.bookingTier=BookingPref.bookingRevision,BookingCareer.benefits(Stats.now).index
+    if sh and not Profiles.dev() and (not p.airport or (sh.vans and not sh.survey)) then
+        if sh.missOrigin and distance(from,sh.missOrigin)>=500 then
+            sh.missOrigin,sh.pickupMisses=nil,nil
+            Journal.clearPickupWarning()
+        end
+        p.searchOrigin=from
+    end
     if not p.airport then
         p.stopSeats=seats
         p.dropRange=Profiles.dropRange()
         p.ratingRange,p.maxRide,p.maxPickup=ratingRange,limit,approach
-        if sh and not Profiles.dev() then
-            if sh.missOrigin and distance(from,sh.missOrigin)>=500 then
-                sh.missOrigin,sh.pickupMisses=nil,nil
-                Journal.clearPickupWarning()
-            end
-            p.searchOrigin=from
-            Context.recovery(p,sh.pickupMisses or 0)
-        end
+        if p.searchOrigin then Context.recovery(p,sh.pickupMisses or 0) end
         p.priority,p.preferred=BookingPref.purposeWeights(Stats.now,limit)
         if multi then
             p.party=function(id) return Group.draw(quote.name,Stats.now,roll,id) end
@@ -795,7 +795,7 @@ local function choose_pickup(sh: Shift, dt: number)
             or (p.probes>0 and (p.reason=="deadline pick" or p.reason=="route budget"))) then
             sh.missOrigin=sh.missOrigin or p.searchOrigin
             sh.pickupMisses=math.min(5,(sh.pickupMisses or 0)+1)
-            if sh.pickupMisses==2 then Journal.pickupWarning() end
+            if sh.pickupMisses==2 then Journal.pickupWarning(p.airport=="RydeVans") end
         end
         log(string.format("Pickup search misses=%d stage=%d approach=%s trip=%d sampled=%d probes=%d empty=%d over=%d seconds=%.2f result=%s",
             sh.pickupMisses or 0,p.recovery or 0,tostring(p.maxPickup or "bands"),p.maxRide,p.tried,p.probes,

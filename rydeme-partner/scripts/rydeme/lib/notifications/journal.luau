@@ -54,8 +54,8 @@ local function record(title,body,uiOnly,rider)
     U.log("Driver updates / "..(if P.dev() then "Test / " else "")..title.." / "..body)
 end
 local pickupTitle="No reachable pickups nearby"
-function J.pickupWarning()
-    record(pickupTitle,"Try moving to a main road.",false,nil)
+function J.pickupWarning(vans)
+    record(pickupTitle,if vans then "Try the airport or a hotel." else "Try moving to a main road.",false,nil)
 end
 function J.clearPickupWarning()
     if pending and pending.title==pickupTitle then pending=nil end
