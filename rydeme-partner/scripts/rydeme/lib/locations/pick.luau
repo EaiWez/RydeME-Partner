@@ -430,6 +430,7 @@ export type Options = {
     blind_pick: boolean,
     checked_only: boolean?,
     retryEmpty: boolean?,
+    nearest: boolean?,
 }
 
 export type Choice = {
@@ -678,6 +679,10 @@ function M.choose_tick(c: Choice, dt: number)
         if c.attempts then
             if c.attempts >= (c.budget or 12) then
                 if #c.probes>0 then c.next_i-=1 break end
+                if c.o.nearest and c.best then
+                    finish(c,c.best,c.best_len,"nearest checked within budget")
+                    return
+                end
                 finish(c,nil,nil,"Contextual route budget")
                 return
             end
@@ -745,6 +750,12 @@ function M.choose_tick(c: Choice, dt: number)
                 pr.end_gap,if pr.first then pr.first.z else -1,if pr.last then pr.last.z else -1))
         end
         if judge(c, pr) then
+            if c.o.nearest then
+                if pr.len<math.huge and (not c.best or pr.len<c.best_len) then
+                    c.best,c.best_len=pr.p,pr.len
+                end
+                continue
+            end
             finish(c, pr.p, if pr.len > 0 then pr.len else nil, "route fits")
             return
         end
@@ -799,7 +810,7 @@ function M.contextRound(dist)
     return nil
 end
 
-function M.contextChoice(from,lists,leg,wish,floor,limit,approach,shuttle: boolean?,survey: boolean?,recovery: number?)
+function M.contextChoice(from,lists,leg,wish,floor,limit,approach,shuttle: boolean?,survey: boolean?,recovery: number?,citywide: boolean?)
     local drop = leg=="dest"
     local g = require("rydeme/core/config").groups
     local o = {lo=if drop then floor elseif leg=="via" then g.minGap else 0,
@@ -808,7 +819,12 @@ function M.contextChoice(from,lists,leg,wish,floor,limit,approach,shuttle: boole
         rounds=if drop then 1 else #PICKUP_ROUNDS, blind_pick=false, checked_only=true,
         best_first=false, refill=function(i) return lists[i] end,
         retryEmpty=shuttle or recovery~=nil, len_min=math.huge} -- never retain an out-of-band route as "best"
-    if not drop then
+    if citywide and shuttle and leg=="pick" and not survey then
+        -- One sorted set of commercial stops. Compare actual checked road
+        -- lengths, including gate access, without extending the paid leg.
+        o.nearest=true
+        o.rounds=1
+    elseif not drop then
         o.hi_of=function(i)
             -- The Developer shuttle has a single fixed stop. Allow one wider
             -- road band for a detour without changing the straight-line cap.

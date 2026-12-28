@@ -399,7 +399,8 @@ local function plan_ride(from: Point)
         if sh.survey then Context.survey(p,sh.survey) end
         p.partyRoll=roll
         if not Profiles.dev() then
-            p.ratingRange,p.maxRide,p.maxPickup=ratingRange,math.min(limit,Pick.RIDE_MAX),approach
+            p.ratingRange,p.maxRide=ratingRange,math.min(limit,Pick.RIDE_MAX)
+            p.citywide=not sh.survey
             p.partySize=if math.random(2)==1 then 4 else 5
         end
         if sh.completed then
@@ -798,7 +799,7 @@ local function choose_pickup(sh: Shift, dt: number)
             if sh.pickupMisses==2 then Journal.pickupWarning(p.airport=="RydeVans") end
         end
         log(string.format("Pickup search misses=%d stage=%d approach=%s trip=%d sampled=%d probes=%d empty=%d over=%d seconds=%.2f result=%s",
-            sh.pickupMisses or 0,p.recovery or 0,tostring(p.maxPickup or "bands"),p.maxRide,p.tried,p.probes,
+            sh.pickupMisses or 0,p.recovery or 0,if p.citywide then "citywide" else tostring(p.maxPickup or "bands"),p.maxRide,p.tried,p.probes,
             p.empty or 0,p.over or 0,p.seconds,p.reason or "paired"))
     end
     if planned(p) == nil then

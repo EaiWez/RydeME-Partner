@@ -1088,7 +1088,10 @@ local function commercial(id)
     layout=0xE67690A6
     require("rydeme/vehicles/cabs").refreshLayout(cab)
     if id==1 then
+        -- Remote, connected approaches now qualify. Force invalid GPS
+        -- endpoints to exercise the warning on genuinely unreachable roads.
         point={x=50000,y=50000,z=0}
+        fault="gap"
         local start=#logs
         Ride.start_shift()
         waitFor(function()
@@ -1103,6 +1106,33 @@ local function commercial(id)
         end
         check(notices==1 and not Offer.peek(),"one Shuttle warning without an invalid offer")
         Ride.stop_shift(nil)
+        fault=nil
+        local city=C.new(point,10,true,"Group",500,2000,800,"RydeVans")
+        city.citywide=true
+        city.maxRide=7000
+        run(city)
+        local shortest=math.huge
+        for _,d in places do shortest=math.min(shortest,distance(point,d.gate or d)*1.2+d.gate_m) end
+        check(not city.reason and city.pick.length>7500 and math.abs(city.pick.length-shortest)<.1,"nearest checked citywide GPS approach")
+        check(city.dest.length<=7000 and not next(roads),"paid limit and GPS cleanup")
+        local closest=city.pick.result.gate or city.pick.result
+        local host=vise.native.call
+        vise.native.call=function(name,sig,key,...)
+            -- An empty route must withhold coordinate samples as well as ETA.
+            if (name=="PATH::SIMULATED_ROUTE_GET_ETA" or name=="PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION")
+                and math.abs(roads[key].u-closest.x)<.1 and math.abs(roads[key].v-closest.y)<.1 then
+                if name=="PATH::SIMULATED_ROUTE_GET_ETA" then return 0 end
+                return
+            end
+            return host(name,sig,key,...)
+        end
+        local alternate=C.new(point,10,true,"Group",500,2000,800,"RydeVans")
+        alternate.citywide=true
+        alternate.maxRide=7000
+        run(alternate)
+        vise.native.call=host
+        check(not alternate.reason and alternate.pick.result.slot~=city.pick.result.slot
+            and alternate.pick.length>shortest and not next(roads),"unreachable nearest stop skipped")
     end
     -- Start at opposite approved curbs so both directions are exercised
     -- independently of random draws consumed by dashboard navigation.

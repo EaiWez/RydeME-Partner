@@ -231,7 +231,7 @@ function M.cancel(p,why)
     if p.airport then
         p.help=if p.blocked and p.blocked>0 then "Drive near pedestrians and retry"
             elseif p.leg=="pick" and p.gap then
-                string.format("%dm / %s",math.floor(p.gap),if p.gap>5000 then "Too far from pickup" else "No pickup route")
+                string.format("%dm / %s",math.floor(p.gap),if not p.citywide and p.gap>5000 then "Too far from pickup" else "No pickup route")
             else "Airport route unavailable"
     end
 end
@@ -315,7 +315,8 @@ local function add(p,slot)
     local dx,dy = x-p.from.x,y-p.from.y
     if p.airport and not drop then p.gap=math.min(p.gap or math.huge,math.sqrt(dx*dx+dy*dy)) end
     local r = if drop then p.limit elseif p.leg~="pick" then math.min(G.maxRoute,viaLimit(p)) else (p.maxPickup or 5000)
-    if dx*dx+dy*dy>r*r then return end
+    local cityPickup=vans and p.citywide and p.leg=="pick"
+    if not cityPickup and dx*dx+dy*dy>r*r then return end
     if not p.airport then
         if p.leg=="pick" and slot==p.previousPickup then return end
         if drop and slot==p.previousDrop then return end
@@ -348,7 +349,7 @@ local function add(p,slot)
         local pickupGap=if p.survey and p.leg=="dest" then 0 else 400
         if dist>p.limit or same(d,p.pick.result,pickupGap) or same(d,p.via and p.via.result,400)
             or same(d,p.via3 and p.via3.result,400) then return end
-    else
+    elseif not cityPickup then
         -- Only Developer airport tests may request a nearby approach.
         round = if p.airport and dist<200 then 1 else Pick.contextRound(dist)
         if not round or (p.leg~="pick" and (dist>G.maxRoute or same(d,p.pick.result,G.minGap)
@@ -359,7 +360,7 @@ local function add(p,slot)
         -- Only the archived dev.2 regression fixture supplies a return draw.
         -- Ordinary RydeVans planning excludes that pickup before ranking.
         local prior=p.completed
-        d.rank=math.random()
+        d.rank=if cityPickup then dist else math.random()
         if not drop and atCurb(p.from,d) then
             d.rank=-1
         elseif not drop and prior and prior.roll<0.65 and slot==prior.to then
@@ -488,7 +489,7 @@ function M.tick(p,dt)
         end
         local mode=if leg=="via3" then "via" else leg
         local approach=if mode=="via" then viaLimit(p) else p.maxPickup
-        p[leg] = Pick.contextChoice(p.from,p.lists,mode,p.wish,p.floor,p.limit,approach,p.airport=="RydeVans",p.survey~=nil,if leg=="pick" then p.recovery else nil)
+        p[leg] = Pick.contextChoice(p.from,p.lists,mode,p.wish,p.floor,p.limit,approach,p.airport=="RydeVans",p.survey~=nil,if leg=="pick" then p.recovery else nil,p.citywide)
         p[leg].probed={}
         p[leg].budget=math.min(36-p.probes,if p.airport or p.forced or p.id==9 then 12 elseif p.kind=="Shared" then 3 else 4)
         p[leg].singleTest=(p.airport~=nil and p.count==1) or (leg=="pick" and p.recovery~=nil)
