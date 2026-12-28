@@ -100,9 +100,10 @@ local function seated(cab,ped)
 end
 
 function M.confirmed(cab,ped,observed,reserved)
-    if not ped or not U.exists(ped) then return nil end
+    if not ped or not U.exists(ped) then return nil,"missing" end
     local ok,dead=U.call("PED::IS_PED_DEAD_OR_DYING","h,b->b",ped,true)
-    if not ok or dead~=false or not seated(cab,ped) then return nil end
+    if not ok or dead~=false then return nil,if dead==true then "dead" else "health unreadable" end
+    if not seated(cab,ped) then return nil,"sitting unconfirmed" end
     return M.seat(cab,ped,observed,reserved)
 end
 

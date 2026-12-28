@@ -149,6 +149,21 @@ Screen.back() down(5) select() snapshot(10)
 Screen.back() Screen.back()
 key(38) key(38) select() snapshot(11)
 key(40) key(40) select() snapshot(35)
+if not capture then
+    local draw,words=phoneDraw.line,{}
+    phoneDraw.line=function(x,y,s,...) words[s]=true return draw(x,y,s,...) end
+    key(39) select() down(2) select() snapshot(119) key(39)
+    snapshot(120)
+    check(words["Vehicle Eligibility Guide"] and words["1 / 8"],"guide from Help")
+    key(37) snapshot(121)
+    check(words["Vapid Shuttle"] and words["Shuttle / 5 verified passenger seats"],"wrap to Shuttle")
+    key(39) key(39) key(39) select()
+    snapshot(122)
+    check(words["3 / 8"] and words["Page 2 / "..math.ceil(#Tiers.guide()[3].models/5)],"model pagination")
+    key(38) key(40)
+    Screen.back() Screen.back() key(37)
+    phoneDraw.line=draw
+end
 select() select() snapshot(36)
 Screen.back() Screen.back() key(40) select() snapshot(37)
 Screen.back()
@@ -429,13 +444,86 @@ if toolsCapture or not capture then
 end
 local ride=require("rydeme/rides/ride")
 local originalTrip=ride.trip
-local trip={phase="ride",ticket={name="Economy XL"},info={kind="Group",pax=2,rideId="Economy XL",title="RydeXL  Est. $83",
+local trip={phase="ride",ticket={name="Economy XL",gross=83},info={kind="Group",pax=2,rideId="Economy XL",title="RydeXL  Est. $83",
     pickup="Avery Pawn",destination="Ambrosia",near="0.7 km",far="4.3 km"},
     record={row={riders=2},arrived=true,late=0,damage=0,comfort=100,journey={status="On time",traffic=0}}}
 local originalCancel=ride.cancelReason
 ride.trip=function() return trip end
 ride.cancelReason=function() return "Stop safely to cancel" end
 snapshot(34)
+if not capture then
+    local draw,rect,art,preview=phoneDraw.line,phoneDraw.rect,phoneDraw.menu,ride.cancelPreview
+    local load=vise.gameui.picture_load
+    vise.gameui.picture_load=function(path,name)
+        if name=="rdyeme_menu" or name=="rdyeme_labels" then return nil end
+        return load(path,name)
+    end
+    local bare=loaders["rydeme/ui/phone"]()
+    bare.load()
+    vise.gameui.picture_load=load
+    local fallback=false
+    local words,focus={}
+    phoneDraw.line=function(x,y,s,...) words[s]=true return (if fallback then bare.line else draw)(x,y,s,...) end
+    phoneDraw.rect=function(x,y,w,h,...)
+        if x==43 and w==6 then focus=y end
+        rect(x,y,w,h,...)
+    end
+    local function shows(n,...)
+        table.clear(words)
+        focus=nil
+        snapshot(n)
+        for _,s in {...} do check(words[s],"ride page "..n.." missing "..s) end
+    end
+    local info=trip.info
+    shows(123,"$83","Group of 2","Stop safely to cancel","On time")
+    trip.phase,info.pax,info.kind,trip.record.row.riders="pickup",1,"Solo",1
+    trip.record.left,trip.record.arrived=28,false
+    shows(137,"1 rider","Pickup in 00:28")
+    trip.record.arrived=true
+    trip.phase,trip.ticket.gross,trip.ticket.simulated="pickup",173,true
+    info.kind,info.pax,info.purpose,info.surge="Shared",3,"Business",1.75
+    trip.record.row.riders=3
+    info.pickup="Vice City International Airport / Central Terminal"
+    info.via,info.via3,info.leg,info.leg3="Ocean Beach","Leonida Keys","1.2 km","3.4 km"
+    info.drops={{name="Ambrosia",km="4.3 km"},{name="Port Gellhorn",km="6.1 km"},{name="Vice Beach",km="2.5 km"}}
+    ride.cancelReason=function() return nil end
+    ride.cancelPreview=function() return {early=true,covered=true,balance={daily=1,weekly=3}} end
+    shows(124,"Head to pickup","Pickup 1 / Current stop",info.pickup,"$173","Surge 1.75x","No payout")
+    key(39) shows(125,"Drop 3","Vice Beach")
+    key(37)
+    key("RB") key("LB") shows(126,"Pickup 1 / Current stop")
+    fallback,phoneDraw.menu=true,bare.menu
+    key(40) shows(127,"Cancel ride")
+    check(focus==1031,"cancel focus without artwork")
+    select() shows(128,"Keep ride","Use 1 protection / No review or cancellation count")
+    check(focus==950,"safe default confirmation")
+    Screen.back()
+    trip.first,trip.phase=true,"find"
+    shows(129,"Pickup 1 completed","Pickup 2 / Current stop","Finding your rider")
+    trip.third,trip.phase=true,"wait"
+    shows(130,"Pickup 3 / Current stop","Wait for your rider")
+    trip.phase="board"
+    ride.cancelReason=function() return "Wait for boarding" end
+    key(40) shows(131,"Passengers boarding","Wait for boarding")
+    check(focus==950,"boarding lock")
+    trip.phase="choose_dest"
+    shows(132,"Planning your route","Drop 1 / Current stop")
+    trip.phase,trip.stopIndex,trip.record.comfort="ride",2,72
+    shows(133,"Ride in progress","Drop 1 completed","Drop 2 / Current stop","Passenger comfort")
+    trip.record.damage,trip.record.late=12,10
+    for _,d in info.drops do d.name="Vice City International Airport / Central Terminal" end
+    info.displayPurpose,info.bonus="Transport connection",74
+    shows(138,"Late -10% / Damage -12%","Surge 1.75x +$74",info.pickup,"Vice Ci... Terminal")
+    local short=require("rydeme/ui/text").stopName
+    check(short("ABCDEF\195\169".."Q123456789012345",19)=="ABCDEF\195\169...789012345","whole accented glyphs")
+    trip.exiting=true
+    shows(134,"Passengers exiting","Wait for passenger exit.")
+    trip.exiting,trip.phase=nil,"leave"
+    shows(135,"Drop 3 completed","Passengers exiting")
+    trip.record.pull=true
+    shows(136,"Ride cancelled / Pull over safely","Allow riders to exit safely.")
+    phoneDraw.line,phoneDraw.rect,phoneDraw.menu,ride.cancelPreview=draw,rect,art,preview
+end
 do
     local offers=require("rydeme/dispatch/offer")
     local peek,visible=offers.peek,offers.visible

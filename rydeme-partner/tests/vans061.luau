@@ -505,7 +505,7 @@ local function accept(n)
     load=9-n
     return j
 end
-local function cleaned()
+local function released()
     check(not next(roads),"booking route queries released")
     -- After exit the host takes over ambient tasks. Run the actual release
     -- queue until all guards have positive outside evidence and hand off.
@@ -521,8 +521,11 @@ local function cleaned()
         check(releases[ped]==1 and not cleanup.guard(ped),"released once "..ped)
     end
     check(#errors==0,table.concat(errors,", "))
-    check(main.money==money and credits==0,"no real payout")
     for _,t in {roster,positions,requests,entered,seatOf,occupants,releases,exits} do table.clear(t) end
+end
+local function cleaned()
+    released()
+    check(main.money==money and credits==0,"no real payout")
 end
 local function travel(a,b)
     for i=1,30 do
@@ -1017,4 +1020,92 @@ P.select(1)
 check(not require("rydeme/notifications/journal").sampleShift(),"no comparison on ordinary profile")
 check(checkRoute(atAirport).reason,"van routes unavailable outside Developer")
 check(not V.enabled() and Group.capacity(cab)==3,"profile switch restores ordinary capacity")
+;(function()
+-- Commercial opt-in uses the same checked locations and real payment path.
+-- Keep the previous Developer tests and their no-credit assertion independent.
+Ride.stop_shift(nil)
+P.select(3)
+local journal=require("rydeme/notifications/journal")
+local pref=require("rydeme/storage/preferences")
+local progression=require("rydeme/career/career")
+local function driver(id)
+    local old=P.id
+    check(Stats.activate(id),"activate normal profile")
+    progression.switch(old,false)
+    pref.switch(old,false)
+    Tiers.switch(old,false)
+    journal.switch(old,false)
+end
+local function vanRow()
+    local profile=Tiers.check(cab,true)
+    local row=profile.rows[8]
+    check(row and row.name=="RydeVans","commercial Ride Types entry")
+    return row
+end
+local sizes,directions={},{}
+local function commercial(id)
+    driver(id)
+    check(not V.enabled() and not vanRow().on and not V.commercial(model),"commercial opt-in is per profile")
+    local driverStats=Stats.now
+    local rides,reviews,stars=driverStats.rides,driverStats.reviews,driverStats.stars
+    driverStats.rides,driverStats.reviews,driverStats.stars=10,10,19
+    check(vanRow().why and not Tiers.toggle(vanRow()),"normal base rating lock")
+    driverStats.rides,driverStats.reviews,driverStats.stars=rides,reviews,stars
+    pref.values.group=false
+    check(vanRow().why and not Tiers.toggle(vanRow()),"Group preference required")
+    pref.values.group=true
+    check(Tiers.toggle(vanRow()) and V.commercial(model) and Group.capacity(cab)==5,"commercial seat access")
+    local saved=model
+    model="0xBCAF15C845737BDD"
+    check(not V.commercial(model) and Group.capacity(cab)<=3 and #Tiers.check(cab,true).rows==7,"no other van")
+    model=saved
+    layout=0
+    check(Tiers.check(cab,true).reason,"no unverified layout")
+    layout=0xE67690A6
+    require("rydeme/vehicles/cabs").refreshLayout(cab)
+    point=atAirport
+    Ride.start_shift()
+    check(Ride.on_shift(),"commercial online")
+    local previous
+    for trial=1,4 do
+        waitFor(function() return Offer.peek() and Offer.peek().started end,"commercial offer",1100)
+        local card=Offer.peek()
+        local n=card.info.pax
+        check((n==4 or n==5) and card.info.rideId=="RydeVans" and not card.info.test
+            and card.info.kind=="Group" and card.pickup.slot~=previous,"fresh commercial Group")
+        local before,paid,oldCount=credits,driverStats.money,journal.count
+        Offer.respond(card,"accept")
+        frame(.1)
+        local j=Ride.trip()
+        check(j and not j.ticket.simulated and j.ticket.rate==1 and j.ticket.gross==card.info.gross,"locked commercial quote")
+        point=j.pickup
+        waitFor(function() return j.party or not Ride.trip() end,"commercial party")
+        check(j.party and j.party.placementV2,"commercial placement")
+        waitFor(function() return j.phase=="ride" or not Ride.trip() end,"commercial boarding")
+        check(j.phase=="ride" and Group.together(j) and #roster==n,"progressive paid boarding")
+        check(places[j.pickup.slot] and places[j.dest.slot] and j.pickup.tag+j.dest.tag==3,"approved transfer")
+        previous=j.dest.slot
+        sizes[n],directions[j.pickup.tag]=true,true
+        travel(j.pickup,j.dest)
+        waitFor(function() return not Ride.trip() end,"commercial exit")
+        local row=j.record.row
+        check(j.record.closed and row.status=="Completed" and row.service=="RydeVans" and row.riders==n and row.total>0
+            and journal.count==oldCount+1 and driverStats.money==paid+row.total,"profile receipt")
+        check(driverStats.rides==rides+trial and driverStats.reviews==reviews+trial,"membership and review progress")
+        check(not Pay.finish(j.ticket,cab,0,j.record,true) and credits==before+1,"one real bank call")
+        for _,ped in roster do check(exits[ped]==1,"commercial unload") end
+        released()
+    end
+    Ride.stop_shift(nil)
+end
+commercial(1)
+local lucia=main.money
+commercial(2)
+check(main.money==lucia and sizes[4] and sizes[5] and directions[1] and directions[2],"isolated normal payouts and both directions")
+driver(1)
+check(vanRow().on and Tiers.toggle(vanRow()) and Group.capacity(cab)==3,"restore ordinary Ride Types")
+driver(2)
+check(vanRow().on,"Jason retains his own choice")
+print("Paid Shuttle offline journeys",credits)
+end)()
 print("RydeVans shared workflow",checks)

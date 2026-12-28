@@ -99,4 +99,63 @@ for i=1,5000 do
 end
 check(survey.finished and not next(roads),"survey")
 for _,v in logs do check(not v:find("survey error"),v) end
+-- One nearby address behind a long road detour. Leave the road judge intact.
+do
+    local Group=require("rydeme/dispatch/group")
+    check(Group.range({rides=9,reviews=9,stars=33})==7000,"ten-ride grace")
+    check(Group.range({rides=10,reviews=10,stars=41})==3000,"rating at ten")
+    check(Group.range({rides=10,reviews=10,stars=42})==7000,"4.20 boundary")
+    local metres,blockedOrigin=4900,nil
+    vise.native.call=function(n,...)
+        if n=="PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING" then
+            local a,b,c,z,out=...
+            buffer.writef32(out,0,b)
+            buffer.writef32(out,4,c)
+            buffer.writef32(out,8,z)
+            return true
+        end
+        if blockedOrigin and (n=="PATH::SIMULATED_ROUTE_GET_ETA" or n=="PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION") then
+            local sig,id=...
+            local r=roads[id]
+            if math.abs(r.x-blockedOrigin.x)<1 and math.abs(r.y-blockedOrigin.y)<1 then
+                if n=="PATH::SIMULATED_ROUTE_GET_ETA" then return 0 end
+                return
+            end
+        end
+        if n=="PATH::SIMULATED_ROUTE_GET_ETA" then return metres end
+        return road(n,...)
+    end
+    local function detour(where,misses,length,problem)
+        local reset=Pick.isolate()
+        local trip,approach=C.limits(where,3000)
+        local q={maxRide=trip,maxPickup=approach}
+        C.recovery(q,misses)
+        check(q.maxRide==trip and q.maxPickup==({approach,approach,3000,4000,5500,5500})[misses+1],"only approach widens")
+        local d={name="Detour",x=where.x+600,y=where.y,z=where.z}
+        fault,metres=problem,length
+        local before=issued
+        local c=Pick.contextChoice(where,{{d},{},{},{},{}},"pick",2000,500,trip,q.maxPickup,false,false,q.recovery)
+        c.singleTest=q.recovery~=nil
+        local frames=0
+        while not c.done and frames<1080 do Pick.choose_tick(c,1/60) frames+=1 end
+        check(c.done and not next(roads) and issued-before<=2 and issued>before,"bounded, no leaks")
+        print("detour",trip,misses,q.maxPickup,issued-before,frames/60,c.length or 0,c.overCount or 0,c.emptyCount or 0)
+        if blockedOrigin then check(issued-before==2 and c.emptyCount==1,"fresh start after empty") end
+        reset()
+        fault=nil
+        return c.result~=nil
+    end
+    for _,where in {dense,sparse} do
+        for misses=0,5 do check(detour(where,misses,4900)==(misses>=4),"verified detour") end
+        blockedOrigin=where
+        check(detour(where,4,4900),"second origin rescues checked pickup")
+        blockedOrigin=nil
+        check(detour(where,2,2850) and detour(where,3,3850),"stage boundaries")
+        check(not detour(where,5,5600) and not detour(where,5,0,"empty") and not detour(where,5,4000,"gap"),"invalid routes")
+    end
+    local fixed={airport="RydeVans",maxPickup=1500}
+    C.recovery(fixed,5)
+    check(not fixed.recovery and fixed.maxPickup==1500,"no change to specialist routes")
+    vise.native.call=road
+end
 print("edge checks",checks)

@@ -1,4 +1,4 @@
--- Session filter only. The normal dispatcher and Group job own the whole ride.
+-- Developer session filter or an explicit, profile-local commercial selection. The normal dispatcher and Group job own the whole ride.
 local Profiles=require("rydeme/career/profiles")
 local V={model="0xC38702A78B32861B"} -- vise-validate: model-hash
 local epoch
@@ -11,6 +11,17 @@ local verified={
 
 function V.enabled()
     return Profiles.dev() and epoch~=nil and Profiles.epoch==epoch
+end
+
+-- Tiers owns the persisted Ride Types flags. Only an explicit opt-in
+-- expands commercial seats, and only on the allowlisted model.
+local selected
+function V.bind(read) selected=read end
+function V.commercial(model)
+    return not Profiles.dev() and model==V.model and selected~=nil and selected(Profiles.id)==true
+end
+function V.active(model)
+    return V.enabled() or V.commercial(model)
 end
 
 function V.reset()

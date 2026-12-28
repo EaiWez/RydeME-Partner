@@ -345,7 +345,7 @@ end
 
 local function companion(j,ordinal)
     return {pickup=j.pickup,cab=j.cab,ticket=j.ticket,info=j.info,ordinal=ordinal,
-        placementV2=j.info.rideId=="RydeVans" and j.info.test==true and Profiles.dev(),
+        placementV2=j.info.rideId=="RydeVans",
         phase="pickup",timer=0,tries=0,waited=0,requests=0,
         spawn_decided=true,nextAt=U.clock+0.05,stage=1}
 end

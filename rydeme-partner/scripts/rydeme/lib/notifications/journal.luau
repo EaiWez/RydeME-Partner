@@ -53,6 +53,13 @@ local function record(title,body,uiOnly,rider)
     if not uiOnly then pending={title=title,body=body,rider=rider,at=U.clock} end
     U.log("Driver updates / "..(if P.dev() then "Test / " else "")..title.." / "..body)
 end
+local pickupTitle="No reachable pickups nearby"
+function J.pickupWarning()
+    record(pickupTitle,"Try moving to a main road.",false,nil)
+end
+function J.clearPickupWarning()
+    if pending and pending.title==pickupTitle then pending=nil end
+end
 function J.booking(body)
     record(render("booking_title","New booking"),render("booking",body,body),true,nil)
 end
@@ -132,7 +139,7 @@ end
 function J.passenger(j)
     local key=if j.info.kind=="Group" and not j.reduced then "group" elseif j.porch then "door"
         elseif j.walking then "walking" else "waiting"
-    if key=="group" and j.info.party and j.info.test and P.dev() then
+    if key=="group" and j.info.party and j.info.rideId=="RydeVans" then
         local custom=Pref.messages.group
         -- Respect custom group text, including live edits. The unmodified
         -- two-line example is equivalent to the built-in defaults.

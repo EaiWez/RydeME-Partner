@@ -49,4 +49,25 @@ for i,r in a.rows do
     if r.name=="Economy XL" then check(r.why=="Model not XL","no new XL") end
 end
 check(car(nil,nil).name=="No vehicle" and car(nil,nil,false,"Vehicle data unavailable").name=="Unknown vehicle","no data")
+local guide=tiers.guide()
+check(#guide==8 and guide[8].name=="RydeVans" and #guide[8].models==1,"specialist list")
+local shuttle=guide[8].models[1]
+check(shuttle.name=="Vapid Shuttle" and shuttle.capacity==5,"verified Shuttle capacity")
+local C=require("rydeme/core/config")
+local seen={}
+for _,g in guide do
+    check(#g.models>0,"empty class "..g.name)
+    local last=""
+    for _,item in g.models do
+        check(item.name>last and table.find(item.types,C.rideName(g.name)),"ordered, reciprocal list")
+        last=item.name
+        seen[last]=true
+        check(item==shuttle or item.capacity==0,"no estimated capacities")
+        if last=="Albany Cavalcade XL" then check(not string.find(g.name,"XL"),"Cavalcade stays non-XL") end
+    end
+end
+for _,record in data.eligibility do
+    if record.rank~="Blocked" then check(seen[record.name],"missing "..record.name) end
+end
+check(not seen["Declasse Akane"] and seen["Albany Cavalcade XL"],"no display-only entries")
 print("Vehicle identification checks",checks)

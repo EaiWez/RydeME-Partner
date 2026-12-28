@@ -8,10 +8,10 @@ import { createHash } from 'node:crypto'
 const baseline = process.argv.includes('--baseline')
 const glyph = 'rdyeme_glyphs', label = 'rdyeme_labels'
 // Verified against label-local glyph replay. Pin UVs as well as submission counts.
-// #7 replaces locked Ride Types captions with model examples. The 50 phone
-// captures use 17 fewer reference glyphs with the same peak of 465.
+// dev.4 changes only version glyphs (0,1,11,14,15,33,37) and active ride (34).
+// Verified against 6159095 frame by frame, retaining the peak of 465.
 const optimized = {
-  phone: '77bdd7f9cd81dcab776c7638d5f5efb841348f4e75c943bc1a768e3072dcf671',
+  phone: '5081e04c231c6ae6c4a62b970e42b7172bb69133e2a1bf8cc3815f2997354c7e',
   hud: '615d2e93bdc1f6b71bed3dfd1315b43c32f40ec3921120576e040b189d0d5dc0'
 }
 const reference = {
@@ -80,8 +80,8 @@ for (const mode of Object.keys(reference)) {
     ? capture(mode, ['--no-labels','--reference-geometry']) : original
   const expected = { ...reference[mode] }
   if (!baseline && mode==='phone') Object.assign(expected, {
-    sprites: 16170, glyphs: 13016,
-    hash: '5aa6ea3d1179ef4c531efa051648792ef12bfe815ed59317105200026db2cfb3'
+    sprites: 16265, glyphs: 13101,
+    hash: '389b088d4c39feefa940f461b695f4d4aaef8f9c6f2ed626056843997b584fce'
   })
   assert.deepEqual(audited.summary, expected, mode+' reference geometry drifted')
   if (audited !== original) {

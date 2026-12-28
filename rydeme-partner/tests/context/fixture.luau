@@ -1,9 +1,10 @@
 -- The old boarding suites supply their own synthetic stops, routes and delays.
 -- Exercise the staged ride lifecycle around that same boundary.
 loaded["rydeme/dispatch/context"]={
+    recovery=loaders["rydeme/dispatch/context"]().recovery,
     limits=function(_,limit) return limit,nil end,
     new=function(from,_,_,kind)
-        return {pick=loaded["rydeme/locations/pick"].pickup_choice(from),kind=kind,purpose="Business"}
+        return {tried=0,probes=0,seconds=0,routes=0,pick=loaded["rydeme/locations/pick"].pickup_choice(from),kind=kind,purpose="Business"}
     end,
     tick=function(p)
         if p.kind=="Shared" then

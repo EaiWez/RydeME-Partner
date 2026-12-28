@@ -700,9 +700,13 @@ end
 
 local function seated(r,observed)
     local cab,ped=r.cab,r.ped
-    if not r.seat or H.current_vehicle(ped)~=cab then return false end
+    if not r.seat then return false,"reservation missing" end
+    if H.current_vehicle(ped)~=cab then return false,"vehicle mismatch" end
     local ok,inside=U.call("PED::IS_PED_IN_VEHICLE","h,h,b,b,b->b",ped,cab,false,false,false)
-    return ok and inside==true and Group.confirmed(cab,ped,observed,r.seat)==r.seat
+    if not ok or inside~=true then return false,"inside unconfirmed" end
+    local actual,why=Group.confirmed(cab,ped,observed,r.seat)
+    if actual~=r.seat then return false,why or ("seat mismatch actual="..tostring(actual)) end
+    return true
 end
 
 local function inspect(r)
@@ -757,6 +761,11 @@ function Pilot.recheck()
     end
 end
 
+local function failedCheck(j,r,why)
+    W.event(r,string.format("verification failed phase=%s seat=%s reason=%s",j.phase or "?",tostring(r.seat),why))
+    return false
+end
+
 function Pilot.watch(j)
     if not Cleanup.hasOwners() then return true end
     -- One read-only observation pass, never shared with actions, settlement
@@ -766,35 +775,57 @@ function Pilot.watch(j)
         local r=entry.owner
         if not r then continue end
         if r.ticket~=j.ticket or r.closing then
-            if Group.contains(j,ped) then return false end
+            if Group.contains(j,ped) then return failedCheck(j,r,"ticket or closing") end
             continue
         end
-        if r.cab~=j.cab or not W.owned(r,r.player) then return false end
+        if r.cab~=j.cab then return failedCheck(j,r,"cab changed") end
+        local identity=W.identity(r,r.player)
+        if identity~="confirmed" then return failedCheck(j,r,"ownership "..identity) end
         if j.phase=="leave" or j.exiting==ped then continue end
         if not eligible then
-            if not enabled() then return false end
+            if not enabled() then return failedCheck(j,r,"mission or feature gate") end
             eligible=true
         end
         if r.boarded then
             if r.recheck or U.clock>=(r.probe or 0) then
-                r.probe=U.clock+0.2
                 if j.first and not observed then observed={} end
-                if not seated(r,observed) then return false end
+                local valid,why=seated(r,observed)
+                if not valid then
+                    -- Pool acquisition only. A sitting flag can flicker even though
+                    -- the vehicle, health, ownership and reserved occupant agree.
+                    -- Hold the entire step for one frame. Never advance or pay here.
+                    if why=="sitting unconfirmed" and not r.retrySeat and not r.recheck
+                        and j.phase=="find" and j.info and j.info.kind=="Shared"
+                        and (ped==j.first or ped==j.third) then
+                        local ok,who=U.call("VEHICLE::GET_PED_IN_VEHICLE_SEAT","h,i32->h",r.cab,r.seat)
+                        if ok and who==ped then
+                            r.retrySeat=true
+                            W.event(r,"Pool acquisition / sitting unconfirmed / recheck seat="..r.seat)
+                            return false,"recheck"
+                        end
+                    end
+                    return failedCheck(j,r,why)
+                end
+                if r.retrySeat then
+                    W.event(r,"Pool acquisition / sitting reconfirmed seat="..r.seat)
+                    r.retrySeat=nil
+                end
+                r.probe=U.clock+0.2
             end
             if r.recheck or (r.nextCheck and U.clock>=r.nextCheck) then
                 -- Snapshot acquires, copies and releases an outfit collection.
                 eligible,observed=false,nil
-                if not inspect(r) then return false end
+                if not inspect(r) then return failedCheck(j,r,"outfit readback") end
                 W.event(r,if r.recheck then "post-jump match" else "in-ride match")
                 r.recheck=nil
                 r.nextCheck=if r.detailed then U.clock+5 else nil
             end
         else
             local vehicle=H.current_vehicle(ped)
-            if vehicle and vehicle~=r.cab then return false end
+            if vehicle and vehicle~=r.cab then return failedCheck(j,r,"other vehicle") end
             if r.seat then
                 local ok,who=U.call("VEHICLE::GET_PED_IN_VEHICLE_SEAT","h,i32->h",r.cab,r.seat)
-                if not ok or (who and who~=ped and vise.native.handle_valid(who)) then return false end
+                if not ok or (who and who~=ped and vise.native.handle_valid(who)) then return failedCheck(j,r,"reservation conflict") end
             end
         end
     end

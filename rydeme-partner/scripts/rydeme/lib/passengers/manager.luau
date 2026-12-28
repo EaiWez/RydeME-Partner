@@ -117,7 +117,7 @@ local function take_fare(j: Job, ped: string, how: string)
     call("ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY", "h,b->b", ped, false)
     local spot = j.spot
     local how_wait = Behaviour.start(j, ped, how)
-    if j.info and j.info.rideId=="RydeVans" and j.info.test then
+    if j.info and j.info.rideId=="RydeVans" then
         j.readyAt=U.clock
         if j.walking then j.walkAt=U.clock end
     end

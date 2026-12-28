@@ -54,6 +54,15 @@ def check_relocation(dev7, dev8):
         raise ValueError("Duplicate or incomplete historical relocation")
 
 
+def stable056():
+    archive = ROOT/"releases/v0.5.6/RydeME-Partner-0.5.6.zip"
+    if digest(archive.read_bytes()) != "26d99d3fa99812779a27127b7f096eeab62bc44b92706eabd099d7a07e9ea484":
+        raise ValueError("0.5.6 archive mismatch")
+    prefix = "Manual Installation/scripts/"
+    with zipfile.ZipFile(archive) as z:
+        return {n[len(prefix):]: z.read(n) for n in z.namelist() if n.startswith(prefix)}
+
+
 def runtime_data():
     """Read only reviewed runtime files. No installer, archive or game access."""
     names = (ROOT/"tools/runtime-files.txt").read_text(encoding="utf8").splitlines()
@@ -70,6 +79,8 @@ def runtime_data():
             r"|licenses/rdyeme_(?:Inter|NotoSansCJK|Catalogue)-LICENSE\.txt", name
         ):
             raise ValueError(f"Unexpected package path: {name}")
+        if re.search(r"coordinate|survey|teleport|diagnostic|overlay|/nat[_./]|/tests?/", name, re.I):
+            raise ValueError(f"Development-only package path: {name}")
         expected.add(source_file(name).relative_to(folder).as_posix())
     actual = set()
     for path in folder.rglob("*"):
@@ -86,6 +97,8 @@ def runtime_data():
         if k.startswith("lib/rydeme/pilot/") and len(v)>262144:
             raise ValueError(f"Catalogue exceeds module size limit: {k}")
         if k.endswith(".luau"):
+            if re.search(rb'coordinate_(test|travel|booking|locations)|rydeme\.survey\.|survey_\d|vans/diagnostics|locations/survey|\bF2\b|START_PLAYER_TELEPORT', v):
+                raise ValueError(f"Development-only content: {k}")
             refs.update(re.findall(r'"([^"]*?\.png)"',v.decode()))
     if refs != pictures or len(pictures)!=11:
         raise ValueError(f"Missing or unused picture paths: {refs ^ pictures}")
@@ -150,6 +163,7 @@ def build(output):
     check_relocation(manifests[".rdyeme-0.5.2-dev.7.json"], manifests[".rdyeme-0.5.2-dev.8.json"])
     manifests[".rdyeme-0.5.4.json"] = json.loads((ROOT/"tools/baselines/0.5.4.json").read_bytes())
     manifests[".rdyeme-0.5.5.json"] = json.loads((ROOT/"tools/baselines/0.5.5.json").read_bytes())
+    manifests[".rdyeme-0.5.6.json"] = {k:digest(v) for k,v in stable056().items()}
     data = runtime_data()
     with r1_archive() as archive:
         manifests[".rdyeme-0.5.1-R1.json"] = {

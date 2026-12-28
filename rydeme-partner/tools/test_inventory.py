@@ -51,6 +51,56 @@ class Inventory(unittest.TestCase):
         self.assertEqual({n for n in files if n.endswith(".luau") and not n.startswith("lib/")},
                          {"rdyeme_drivers.luau", "rdyeme_partner.luau"})
 
+    def test_populated_transitions(self):
+        # Run the actual transaction planner against in-memory payloads. No installer or ZIP output.
+        old = build.stable056()
+        current = build.runtime_data()
+        template = (build.ROOT/"tools/update.py.in").read_text(encoding="utf8")
+        api = {"__name__": "synthetic_upgrade"}
+        for key, val in {"VERSION":build.VERSION, "CREDITS":"None", "SCHEMA":"{}", "HINTS":"{}",
+                         "PACKAGE":"None","MESSAGES":repr((build.ROOT/"scripts/rydeme/config/messages.json").read_bytes())}.items():
+            template = template.replace("@"+key+"@",val)
+        exec(compile(template, "update.py.in", "exec"),api)
+        previous = ".rdyeme-0.5.6.json"
+        api["MANUAL"] = (previous,)
+        hashes = lambda files: {k:build.digest(v) for k,v in files.items()}
+        api["package"] = lambda: ({previous:hashes(old),api["NEW"]:hashes(current)},current)
+        records = {
+            ".data/rdyeme_partner.json": json.dumps({"rdyeme_profiles_v1":{"created":True,"stats":"Jason"},
+                "pro_trip_1":"saved", "rydeme_dev_tools_v1":{"Booking":"Solo"},"pro_disabled":{"Moto":True}}).encode(),
+            ".data/rdyeme_drivers.json": b'{"Lucia":123,"Jason":456}',
+            ".data/rydeme_coordinates.json": b'{"private":42}',
+            ".data/rts_mouse.json": b'{"squads":[1]}',
+            "rydeme/config/messages.json": b'{"custom":"local override"}',
+            "rydeme/config/RydeME.ini": b"[Gameplay]\nspeed=99\n",
+            "lib/game_ui.luau":b"host", "lib/vise_helpers.luau":b"host",
+            "lib/rts_mouse.luau":b"unrelated", "saves/SARC0015":b"story"}
+        for mode in ("fresh","manual","managed"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                scripts = Path(tmp)/"scripts"
+                files = dict(records)
+                if mode!="fresh":
+                    files.update(old)
+                if mode=="managed":
+                    files[previous]=json.dumps({"files":hashes(old),"from":""}).encode()
+                for name, raw in files.items():
+                    dest=scripts/name
+                    dest.parent.mkdir(exist_ok=True,parents=True)
+                    dest.write_bytes(raw)
+                for action in ("1","2","3"):
+                    api["apply"](tmp,action)
+                    self.assertEqual(hashes(records),{k:build.digest((scripts/k).read_bytes()) for k in records})
+                    for k in records:
+                        if k.endswith(".json"):
+                            self.assertEqual(json.loads((scripts/k).read_bytes()),json.loads(records[k]))
+                self.assertEqual(hashes(files),{p.relative_to(scripts).as_posix():build.digest(p.read_bytes())
+                                               for p in scripts.rglob("*") if p.is_file()})
+                (scripts/api["OLD_DATA"]).write_bytes(b'{"legacy":1}')
+                with self.assertRaisesRegex(ValueError,"older Pro profile"):
+                    api["apply"](tmp,"1")
+                self.assertEqual((scripts/api["OLD_DATA"]).read_bytes(),b'{"legacy":1}')
+                self.assertEqual((scripts/api["NEW_DATA"]).read_bytes(),records[api["NEW_DATA"]])
+
     def test_reject_drift(self):
         # Empty stand-ins suffice. Inventory failures must precede payload reads.
         with tempfile.TemporaryDirectory() as tmp:
@@ -64,7 +114,9 @@ class Inventory(unittest.TestCase):
                 path.touch()
             with patch.object(build, "ROOT", root):
                 for bad in [names[:-1], names[:-1] + [names[0].upper()],
-                            names[:-1] + ["lib/rydeme/pilot/unreviewed.luau"]]:
+                            names[:-1] + ["lib/rydeme/pilot/unreviewed.luau"],
+                            names[:-1] + [".data/rdyeme_partner.json"],
+                            names[:-1] + ["lib/rydeme/vans/diagnostics.luau"]]:
                     manifest.write_text("\n".join(bad))
                     with self.assertRaisesRegex(ValueError, "inventory|package path"):
                         build.runtime_data()

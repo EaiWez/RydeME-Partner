@@ -444,6 +444,7 @@ export type Choice = {
     start_i: number,
     ring_i: number,
     -- Once a route from this start has loaded with points, empty ones are the goal's fault.
+    emptyCount: number?, overCount: number?,
     start_ok: boolean,
     start_empty: { Place },
     retried: { [string]: boolean },
@@ -541,6 +542,7 @@ local function judge(c: Choice, pr: Probe): boolean
         if lanes > 0 then string.format(", %.0f m of it off the planner's roads", lanes) else ""))
     -- A route that loads empty goes nowhere (places off the road network).
     if pr.len <= 0 then
+        c.emptyCount=(c.emptyCount or 0)+1
         if c.survey then c.rejection=string.format("GPS empty (%.0f m direct). Try another curb",straight) end
         log(string.format("  empty route to %.1f %.1f %.1f from %.1f %.1f %.1f", p.x, p.y, p.z, c.start.x, c.start.y,
             c.start.z))
@@ -576,6 +578,7 @@ local function judge(c: Choice, pr: Probe): boolean
         c.rejection=string.format("GPS %.0f m (max %.0f m). %s",pr.len,c.o.hi,
             if c.what=="C pick" then "Move closer" else "Choose closer stops")
     end
+    if pr.len>c.o.hi then c.overCount=(c.overCount or 0)+1 end
     if pr.len < (c.o.len_min or 0) or pr.len > (c.o.len_max or math.huge) then
         return false
     end
@@ -796,7 +799,7 @@ function M.contextRound(dist)
     return nil
 end
 
-function M.contextChoice(from,lists,leg,wish,floor,limit,approach,shuttle: boolean?,survey: boolean?)
+function M.contextChoice(from,lists,leg,wish,floor,limit,approach,shuttle: boolean?,survey: boolean?,recovery: number?)
     local drop = leg=="dest"
     local g = require("rydeme/core/config").groups
     local o = {lo=if drop then floor elseif leg=="via" then g.minGap else 0,
@@ -804,7 +807,7 @@ function M.contextChoice(from,lists,leg,wish,floor,limit,approach,shuttle: boole
         ratio_max=if drop then 2.2 else math.huge, end_max=DROP_END_MAX,
         rounds=if drop then 1 else #PICKUP_ROUNDS, blind_pick=false, checked_only=true,
         best_first=false, refill=function(i) return lists[i] end,
-        retryEmpty=shuttle, len_min=math.huge} -- never retain an out-of-band route as "best"
+        retryEmpty=shuttle or recovery~=nil, len_min=math.huge} -- never retain an out-of-band route as "best"
     if not drop then
         o.hi_of=function(i)
             -- The Developer shuttle has a single fixed stop. Allow one wider
@@ -813,6 +816,7 @@ function M.contextChoice(from,lists,leg,wish,floor,limit,approach,shuttle: boole
             -- Only a Developer survey can select a specific curb behind an airport loop.
             if survey and shuttle and leg=="pick" and i==1 then band=3 end
             local max=math.min(PICKUP_ROUNDS[band].route,approach or math.huge)
+            if recovery and leg=="pick" then max=math.max(max,recovery) end
             return if leg=="via" then math.min(max,g.maxRoute) else max
         end
     end

@@ -39,8 +39,6 @@ M.MOST_VISITED = { hash = 0x31BAD337, en = "Most Visited Locations" } :: Label
 M.TIP = { hash = 0x0C038BB2, en = "TIP" } :: Label
 M.DESTINATION_WORD = { hash = 0xDCA49336, en = "Destination" } :: Label
 M.PICKUP_WORD = { hash = 0xD6E57F1D, en = "Pick-Up" } :: Label
-M.SEARCH = { hash = 0x4C6800C2, en = "SEARCH" } :: Label
-M.CUSTOMER = { hash = 0x5BBBAF27, en = "Customer" } :: Label
 
 -- Names that do not say what the place is, with the game's word for it ("247": "Convenience Store").
 local KINDS = { [0x61D03EFE] = 0x48B01986 } :: { [number]: number }
@@ -159,24 +157,21 @@ end
 type Point = { x: number, y: number, z: number }
 type Where = { surveyName: string?, x: number, y: number, z: number, area: number?, label: number?, long: number? }
 
+-- Bound the native glyph fallback on crowded routes. Preserve the end
+-- of the name (terminal, district or number) and whole UTF-8 characters.
+function M.stopName(name: string,limit: number): string
+    if #name<=limit then return name end
+    local offsets={}
+    for i in string.gmatch(name,"()[%z\1-\127\194-\244]") do table.insert(offsets,i) end
+    if #offsets<=limit then return name end
+    return string.sub(name,1,offsets[limit-11]-1).."..."..string.sub(name,offsets[#offsets-8])
+end
+
 -- VISE's Luau has no utf8 library: ASCII by string.upper, Latin-1 letters (two bytes, C3 A0..BE) by hand.
 function M.capitals(words: string): string
     return (string.gsub(string.upper(words), "\xC3([\xA0-\xBE])", function(c: string): string
         return if c == "\xB7" then "\xC3" .. c else "\xC3" .. string.char(string.byte(c) - 0x20)
     end))
-end
-
--- A word the game has in capitals only, as the start of a line ("SUCHE": "Suche").
-local function capitalized(words: string): string
-    local first = string.match(words, "^[%z\1-\127\194-\244][\128-\191]*") or ""
-    return first .. (string.gsub(string.lower(string.sub(words, #first + 1)), "\xC3([\x80-\x9E])", function(c: string): string
-        return if c == "\x97" then "\xC3" .. c else "\xC3" .. string.char(string.byte(c) + 0x20)
-    end))
-end
-
--- No ride found yet. The game has no such words (its ride app looks for drivers), but both halves of them.
-function M.searching(): string
-    return string.format("%s: %s \u{2026}", capitalized(M.get(M.SEARCH)), M.get(M.CUSTOMER))
 end
 
 -- The area label of a drop point (0 for none).

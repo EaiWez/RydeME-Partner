@@ -872,6 +872,49 @@ do
     clean()
     pilot=saved
 end
+-- Pool, seat 2, while the next rider loads. Simulate one contradictory
+-- sitting flag, persistent failure and a genuinely occupied reservation.
+do
+    local saved,host=pilot,vise.native.call
+    pilot=loaders["rydeme/passengers/pilot"]()
+    local trip=job()
+    local ped=acquire(trip)
+    check(pilot.reserve(ped,cab,2),"Pool reserved seat 2")
+    seatOf[ped],occupants[2]=2,ped
+    check(pilot.confirm(trip),"verified before next acquisition")
+    trip.first,trip.fare,trip.phase,trip.info.kind=ped,nil,"find","Shared"
+    local flicker=true
+    vise.native.call=function(name,...)
+        if flicker and name=="PED::IS_PED_SITTING_IN_VEHICLE" then return false end
+        return host(name,...)
+    end
+    local good,action=pilot.watch(trip)
+    check(not good and action=="recheck" and not pilot.confirm(trip,true),"hold and reject payment")
+    flicker=false
+    advance()
+    check(pilot.watch(trip),"fresh seated proof after transient read")
+    flicker=true
+    advance(1)
+    good,action=pilot.watch(trip)
+    check(not good and action=="recheck","new scheduled probe")
+    advance()
+    good,action=pilot.watch(trip)
+    check(not good and not action,"bounded persistent failure")
+    flicker=false
+    advance()
+    check(pilot.watch(trip),"clean fixture for conflict test")
+    advance(1)
+    flicker=true
+    occupants[2]="other"
+    good,action=pilot.watch(trip)
+    check(not good and not action,"no retry on occupant mismatch")
+    vise.native.call=host
+    occupants[2]=ped
+    vacate(ped)
+    pilot.dismiss(ped)
+    clean()
+    pilot=saved
+end
 -- T1: three seated riders over ten seconds. Count native and game UI
 -- boundaries separately, then inject changes even without advancing time.
 do

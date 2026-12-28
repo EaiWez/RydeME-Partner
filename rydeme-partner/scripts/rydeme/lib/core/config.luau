@@ -13,7 +13,7 @@ return {
     wardrobeTest34 = true,
     wardrobePhaseOne = false,
     wardrobePilot = true,
-    version = "0.6.1-dev.2",
+    version = "0.6.1-dev.4",
     title = "RydeME Partner",
     rideName = function(id: string?): string
         if not id then return "--" end

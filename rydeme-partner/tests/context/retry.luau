@@ -24,6 +24,43 @@ end
 check(Offer.peek() and Ride.on_shift() and credits==0,"recovered with no sign-in")
 Ride.stop_shift(nil)
 check(not Ride.on_shift() and not next(roads),"sign out")
+-- Repeated failed searches produce one phone update without a persistent HUD line.
+fault="gap"
+table.clear(logs)
+Ride.start_shift()
+local cycles,alerts=0,0
+for i=1,2400 do
+    frame()
+    for _,msg in logs do
+        if string.find(msg,"Driver updates / No reachable pickups nearby / Try moving to a main road.",1,true) then
+            check(cycles==1,"phone update on second failed search only")
+            alerts+=1
+        end
+        if string.find(msg,"Context waiting",1,true) then cycles+=1 end
+        if string.find(msg,"Pickup search misses=",1,true) then
+            check(string.find(msg,if cycles<2 then "stage=0 " else "stage=3000 ",1,true),"recovery only after second miss")
+        end
+    end
+    table.clear(logs)
+    if cycles>=3 then break end
+end
+check(cycles==3 and alerts==1 and Ride.on_shift(),"one pickup warning across three failed searches")
+point={x=dense.x+550,y=dense.y,z=dense.z}
+local moved=false
+for i=1,1000 do
+    frame()
+    for _,msg in logs do
+        if string.find(msg,"Pickup search misses=",1,true) then
+            check(string.find(msg,"misses=1 stage=0 ",1,true),"area reset "..msg)
+            moved=true
+        end
+    end
+    table.clear(logs)
+    if moved then break end
+end
+check(moved,"replanned from new area")
+point=dense
+Ride.stop_shift(nil)
 fault="timeout"
 frame()
 Ride.start_shift()

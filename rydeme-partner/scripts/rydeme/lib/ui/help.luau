@@ -10,6 +10,7 @@ H.vehicleExamples={
     ["Premium XL"]="e.g. Aleutian",Executive="e.g. Schafter S",
 }
 H.descriptions={
+    RydeVans="Airport / hotel shuttle",
     Moto="Motorcycle ride",Saver="Budget ride",Economy="Everyday ride",
     ["Economy XL"]="Extra room",Premium="Premium ride",
     ["Premium XL"]="Premium ride with extra room",Executive="Executive ride",
@@ -19,6 +20,7 @@ local services={}
 for _,service in Config.services do
     table.insert(services,Config.rideName(service.name).." / "..H.descriptions[service.name])
 end
+table.insert(services,"RydeVans / "..H.descriptions.RydeVans)
 local topics={
     {title="Getting started",icon="power",
         {"How do I start receiving rides?","Enter an eligible vehicle, select your preferred ride types and go online. We'll notify you when a booking becomes available."},
@@ -26,7 +28,7 @@ local topics={
     },
     {title="Rides and vehicles",icon="car",
         {"Why are some ride types locked?","Your vehicle, its condition and your rating affect access. Enable a lower ride type to rebuild your rating."},
-        {"Can I accept multiple passengers?","Group bookings have one pickup for 2 or 3 riders. RydePool has "..H.pool},
+        {"Can I accept multiple passengers?","Group has 2 or 3 riders, or 4 or 5 on RydeVans. RydePool has "..H.pool},
         {"What do the ride types mean?",lines=services},
     },
     {title="Earnings and payments",icon="money",
@@ -50,27 +52,39 @@ local topics={
         {"Will changing profiles affect my progress?","Lucia and Jason maintain separate driving records. Safety restrictions are shared between both profiles."},
     },
 }
+local guide,service,vehicle
 local tile,row,expanded,direct=0,0,0,false
 function H.open(directEntry)
+    guide=nil
     tile,row,expanded,direct=1,0,0,directEntry
 end
 function H.close()
+    guide=nil
     tile,row,expanded,direct=0,0,0,false
 end
 function H.active() return tile>0 end
 function H.back()
+    if guide then guide=nil return true end
     if row>0 then row,expanded=0,0 return true end
     local stay=not direct
     H.close()
     return stay
 end
 function H.select()
-    if row==0 then row=1
+    if guide then
+        local nextPage=math.ceil(vehicle/5)*5+1
+        vehicle=if nextPage>#guide[service].models then 1 else nextPage
+    elseif row==0 then row=1
     elseif row==#topics[tile]+1 then H.back()
     else expanded=if expanded==row then 0 else row end
 end
 function H.move(dx,dy)
-    if row>0 then row=math.clamp(row+dy,1,#topics[tile]+1)
+    if guide then
+        if dx~=0 then service,vehicle=(service-1+dx)%#guide+1,1
+        else vehicle=(vehicle-1+dy)%#guide[service].models+1 end
+    elseif row>0 and tile==2 and dx>0 then
+        guide,service,vehicle=require("rydeme/dispatch/tiers").guide(),1,1
+    elseif row>0 then row=math.clamp(row+dy,1,#topics[tile]+1)
     elseif dy~=0 then
         if tile==7 and dy<0 then tile=5
         elseif tile+dy*2>0 then tile=math.min(7,tile+dy*2) end
@@ -112,6 +126,36 @@ function H.draw(a,label,glyph)
     Phone.round_rect(40,131,58,58,16,card,a)
     glyph("back",69,160,33,white,a)
     label(117,160,"Help Centre",40,520,white,a)
+    if guide then
+        local g=guide[service]
+        local item=g.models[vehicle]
+        local page=math.ceil(vehicle/5)
+        label(40,236,"Vehicle Eligibility Guide",34,608,white,a)
+        box(40,284,610,103,false,accent)
+        label(63,335,"<   "..Config.rideName(g.name).."   >",31,356,purple,a)
+        Phone.line(626,335,service.." / "..#guide,"medium",23,muted,a,"right")
+        for i=1,5 do
+            local n=(page-1)*5+i
+            local entry=g.models[n]
+            if not entry then break end
+            local y=412+(i-1)*82
+            box(40,y,610,72,n==vehicle)
+            label(65,y+36,entry.name,25,553,if n==vehicle then white else muted,a)
+        end
+        label(42,850,"Compatible Ride Types",23,360,muted,a)
+        Phone.line(647,850,"Page "..page.." / "..math.ceil(#g.models/5),"medium",21,muted,a,"right")
+        label(42,895,table.concat(item.types," / "),25,605,white,a)
+        if item.capacity>0 then
+            label(42,946,"Shuttle / "..item.capacity.." verified passenger seats",23,605,purple,a)
+            label(42,987,"Enable Group and select RydeVans while offline.",22,605,white,a)
+        else
+            label(42,946,"Listed models show nominal service classes.",22,605,white,a)
+            label(42,987,"Other road models can qualify after inspection.",22,605,muted,a)
+        end
+        label(42,1031,"Ride Types checks doors, free seats, condition and rating.",21,605,muted,a)
+        label(42,1084,"Left / right service    Up / down model    Select next page",20,605,purple,a)
+        return
+    end
     if row==0 then
         box(40,222,610,171,false,accent)
         icon("help",566,250)
@@ -137,11 +181,12 @@ function H.draw(a,label,glyph)
     box(40,224,610,137,false,if tile==6 then {20,4,9} else accent)
     icon(t.icon,62,266)
     label(140,269,t.title,33,482,white,a)
-    Phone.line(140,316,#t.." questions  /  Choose a question","regular",23,muted,a)
-    local y=395
+    if tile==2 then label(140,316,"Right  /  Vehicle Eligibility Guide  >",23,485,purple,a)
+    else Phone.line(140,316,#t.." questions  /  Choose a question","regular",23,muted,a) end
+    local y=if tile==2 then 380 else 395
     for i=1,#t do
         local q=t[i]
-        local h=if expanded==i then 120+35*#q.lines else 100
+        local h=if expanded==i then 120+35*#q.lines elseif tile==2 then 84 else 100
         box(40,y,610,h,row==i)
         label(66,y+50,q[1],26,510,white,a)
         Phone.rect(595,y+48,24,4,purple,a)
@@ -149,7 +194,7 @@ function H.draw(a,label,glyph)
         else
             for j,line in q.lines do Phone.line(66,y+75+35*j,line,"regular",Phone.fit(line,"regular",25,552),muted,a) end
         end
-        y+=h+20
+        y+=h+(if tile==2 then 10 else 20)
     end
     box(40,y,610,84,row==#t+1)
     glyph("back",84,y+42,30,purple,a)

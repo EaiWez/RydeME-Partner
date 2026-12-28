@@ -74,7 +74,7 @@ end
 
 local function geometry(veh:string,model:string,class:number,seats:number,doors:number):any
     if class==8 or class==13 then cache=nil return nil end
-    local spec=if Vans.enabled() then Vans.vehicle(model) else nil
+    local spec=if Vans.active(model) then Vans.vehicle(model) else nil
     local expanded=spec~=nil
     local last=cache
     if last and last.expanded==expanded and last.veh==veh and last.model==model and last.class==class and last.count==seats

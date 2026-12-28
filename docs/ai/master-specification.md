@@ -12,6 +12,12 @@ At the dev.14 checkpoint, Developer opens [Home → Overview](../testing/0.5.5-d
 
 Always use the live start gate. An unavailable reason must never imply a different specific violation. Pending sign-in still waits for phone closure. Require explicit acceptance and keep dispatch running between requests. Online work, pending offers, trips and service navigation lock edits, including an open selection sheet. Incoming work takes priority over the workspace. Keep simulated earnings, overrides, receipts and ordinary saves isolated.
 
+## v0.6.1-dev.4 commercial acceptance candidate
+
+The [approved scope](0.6.1-dev4-plan.md) and [offline handoff](../testing/0.6.1-dev4.md) extend RydeVans to normal Lucia and Jason profiles by explicit Ride Types selection in a Vapid Shuttle. Require Group enabled and five verified free seats. Draw four or five riders for one checked airport–hotel transfer. Retain rating limits, the 7 km Shuttle ceiling, the nine existing stops, deferred returns, existing prices and isolated Developer simulation.
+
+Ordinary pickup recovery begins after two failed searches, with a single phone warning and staged 3, 4 and 5.5 km approach limits. Keep paid-trip limits and reachability checks. The active ride page uses the accepted quote. In Help Centre, choose Rides and vehicles and press Right for the Vehicle Eligibility Guide. Preserve player data on all installations and keep the optional survey tools separate. This development checkpoint awaits owner gameplay.
+
 ## v0.6.1 Developer RydeVans
 
 **[Stabilization candidate and acceptance gates](../testing/0.6.1-stabilization.md)** follow the [dev.2 closeout](0.6.1-dev3-handoff.md). The Vapid Shuttle is the sole selected vehicle. The optional F2 survey workflow remains Developer-only. Keep saved surveys separate from ordinary dispatch until reviewed, qualified by role and deliberately integrated. Survey routing exceptions do not change commercial booking rules.

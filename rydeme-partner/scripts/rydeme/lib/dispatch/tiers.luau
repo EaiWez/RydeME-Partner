@@ -26,6 +26,8 @@ for id,key in keys do
         end
     end
 end
+Vans.bind(function(id:number) return slots[id].RydeVans==false end)
+
 local function save(id:number, flags:Flags):boolean
     if id~=3 then
         if unreadable[id] then return false end
@@ -101,6 +103,41 @@ local function displayName(v:any,key:string):string
     return if v.bike then "Motorcycle" else categories[v.class] or "Unknown vehicle"
 end
 
+-- Shared catalogue policy only. Live geometry, condition, occupancy and
+-- driver checks remain mandatory even for a listed model.
+local function modelGate(name:string,record:any,bike:boolean,level:number):string?
+    if (name=="Moto")~=bike then return if bike then "Car only" else "Bike only" end
+    if bike or name=="Saver" or name=="Economy" then return nil end
+    local xl=name=="Economy XL" or name=="Premium XL"
+    if xl and not (record and record.xl==true) then return "Model not XL" end
+    local need=if xl then (if name=="Economy XL" then 1 else 3) else levels[name] or 99
+    return if level<need then "Requires a higher vehicle class" else nil
+end
+
+function M.guide()
+    local groups:any={}
+    for _,service in Config.services do table.insert(groups,{name=service.name,models={}}) end
+    table.insert(groups,{name="RydeVans",models={}})
+    local function add(key:string,name:string,record:any)
+        local item:any={name=name,types={},capacity=Vans.size(key)}
+        for _,g in groups do
+            local allowed=if g.name=="RydeVans" then Vans.vehicle(key)~=nil
+                else not modelGate(g.name,record,record.rank=="Moto",levels[record.rank] or 0)
+            if allowed then
+                table.insert(item.types,Config.rideName(g.name))
+                table.insert(g.models,item)
+            end
+        end
+    end
+    for key,record in DB do
+        if record.rank~="Blocked" then add(key,record.name,record) end
+    end
+    -- Explicit Shuttle verification, separate from display-only vehicle names.
+    if not DB[Vans.model] then add(Vans.model,Catalogue.names[Vans.model],{rank="Economy"}) end
+    for _,g in groups do table.sort(g.models,function(a,b) return a.name<b.name end) end
+    return groups
+end
+
 function M.classify(v: any): any
     local disabled=slots[Profiles.id]
     local key = "0x" .. string.upper(string.gsub(tostring(v.model), "^0[xX]", ""))
@@ -123,16 +160,13 @@ function M.classify(v: any): any
         local why = reason
         if not why then
             local xl = name == "Economy XL" or name == "Premium XL"
-            if (name == "Moto") ~= v.bike then
-                why = if v.bike then "Car only" else "Bike only"
-            elseif not v.bike and name ~= "Economy" and name ~= "Saver" then
-                local need = if xl then (if name == "Economy XL" then 1 else 3) else levels[name] or 99
-                if v.doors <= 4 then why = "Rear doors"
+            if not v.bike and name~="Moto" and name~="Economy" and name~="Saver" then
+                if v.doors<=4 then why="Rear doors"
                 elseif v.usable < (if xl then Config.xlSeats else 3) then
-                    why = if xl then "Needs " .. Config.xlSeats .. " seats" else "Needs 3 seats"
-                elseif xl and not (record and record.xl==true) then why = "Model not XL"
-                elseif level < need then why = "Requires a higher vehicle class" end
+                    why=if xl then "Needs "..Config.xlSeats.." seats" else "Needs 3 seats"
+                end
             end
+            why=why or modelGate(name,record,v.bike,level)
         end
         why = why or Condition.restrict(v.condition,name) or Pref.lock(name,Stats.now)
         if not why and (not (item.rate > 0) or item.rate > 100) then why = "Invalid rate" end
@@ -143,6 +177,27 @@ function M.classify(v: any): any
         result.rows[i] = row
         if not why then result.rank = name end
         if row.on then table.insert(result.enabled, row) end
+    end
+    if not Profiles.dev() and key==Vans.model then
+        local selected=Vans.commercial(key)
+        local gate=reason or Pref.lock("Economy",Stats.now)
+        if not Pref.values.group then gate=gate or "Enable Group in Booking preferences" end
+        if selected then
+            -- Dedicated Shuttle dispatch. Do not change any saved standard choices.
+            for _,row in result.rows do
+                row.on=false
+                row.why=row.why or "Turn off RydeVans for standard rides"
+            end
+            result.enabled={}
+            if v.van~=Vans.vehicle(key) or v.free<5 or v.usable<5 then
+                gate=gate or "Five accessible free seats required"
+            end
+            result.reason,result.rank=gate,"RydeVans"
+        end
+        local row={name="RydeVans",rate=1,on=selected,why=gate}
+        table.insert(result.rows,row)
+        if selected and not gate then table.insert(result.enabled,row) end
+        if selected then return result end
     end
     if #result.enabled == 0 and not reason then
         result.reason = if result.rank=="Saver" then "Enable RydeLite in Ride Types" else "Check Ride Types"
@@ -200,7 +255,7 @@ function M.check(cab: string, quiet: boolean?): any
 end
 
 function M.toggle(row: any):boolean
-    if row == nil or row.why then return false end
+    if row == nil or (row.why and not (row.name=="RydeVans" and row.on)) then return false end
     local flags=table.clone(slots[Profiles.id])
     flags[row.name]=row.on
     if row.name=="Economy" then flags.Comfort=row.on end
@@ -229,7 +284,7 @@ end
 
 function M.choose(profile: any): any
     if #profile.enabled == 0 then return nil end
-    if Vans.enabled() then
+    if Vans.active(profile.model) then
         local row=profile.enabled[1]
         if row.name~="RydeVans" then return nil end
         return table.freeze({name=row.name,rate=row.rate,model=profile.model})

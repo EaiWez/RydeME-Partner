@@ -137,8 +137,16 @@ function M.limits(from,ratingRange)
     return 3000,1500
 end
 
--- Developer survey only. Explicit R1 slots keep upper/alternate bays and
--- residential links out. Akio's 516 m gate approach needs a separate survey.
+local stages={3000,4000,5500}
+-- Only ordinary first pickups can borrow a wider approach. Never extend the
+-- paid trip, another pickup, fixed test routes or the total search budget.
+function M.recovery(p,misses)
+    if p.airport or misses<2 then return end
+    p.recovery=stages[math.min(misses-1,#stages)]
+    if p.maxPickup then p.maxPickup=math.max(p.maxPickup,p.recovery) end
+end
+
+-- Explicit slots exclude upper terminals, alternate bays and residential links.
 local terminals = {lower.Central,lower.North,lower.South}
 local hotels = {6185,2809,10177,10881,10889,10897}
 local vanStops = table.clone(terminals)
@@ -171,7 +179,8 @@ function M.new(from,hour,donor,kind,lo,hi,wish,airport,last,previousPickup,previ
             returning=false,donor=donor,kind=kind,lo=lo,hi=hi,wish=wish,
             seconds=0,ticks=0,tried=0,probes=0,routes=0,done=false}
         if airport=="RydeVans" then
-            if kind~="Group" or not require("rydeme/vans/control").enabled() then
+            local vans=require("rydeme/vans/control")
+            if kind~="Group" or not vans.active(vans.model) then
                 M.cancel(p,"invalid RydeVans session")
                 return p
             end
@@ -363,7 +372,7 @@ local function add(p,slot)
         end
     else
         -- Prefer the requested length with a little jitter.
-        local delta = if drop then math.abs(1.25*dist-p.wish) else 0
+        local delta = if drop then math.abs(1.25*dist-p.wish) elseif p.recovery and p.leg=="pick" then dist else 0
         d.rank = (delta + 50 + math.random()*350)/heat
     end
     local i = #list+1
@@ -479,15 +488,20 @@ function M.tick(p,dt)
         end
         local mode=if leg=="via3" then "via" else leg
         local approach=if mode=="via" then viaLimit(p) else p.maxPickup
-        p[leg] = Pick.contextChoice(p.from,p.lists,mode,p.wish,p.floor,p.limit,approach,p.airport=="RydeVans",p.survey~=nil)
+        p[leg] = Pick.contextChoice(p.from,p.lists,mode,p.wish,p.floor,p.limit,approach,p.airport=="RydeVans",p.survey~=nil,if leg=="pick" then p.recovery else nil)
         p[leg].probed={}
         p[leg].budget=math.min(36-p.probes,if p.airport or p.forced or p.id==9 then 12 elseif p.kind=="Shared" then 3 else 4)
-        p[leg].singleTest=p.airport~=nil and p.count==1
+        p[leg].singleTest=(p.airport~=nil and p.count==1) or (leg=="pick" and p.recovery~=nil)
         return
     end
     local before=c.attempts
     Pick.choose_tick(c,dt)
     p.probes+=c.attempts-before
+    if leg=="pick" then
+        p.empty=(p.empty or 0)+(c.emptyCount or 0)
+        p.over=(p.over or 0)+(c.overCount or 0)
+        c.emptyCount,c.overCount=0,0
+    end
     if not c.done then return end
     if leg=="extension" and (not c.result or not c.length) then complete(p) return end
     if not c.result or not c.length then
