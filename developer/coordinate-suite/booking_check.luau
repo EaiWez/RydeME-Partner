@@ -64,6 +64,17 @@ local function launch()
     check(status().active,status().reason)
     return request(data.count)
 end
+-- Session 90: the protected driver action is not a routing failure.
+data.reverse=true
+Stats.now.rides=150
+launch()
+local protected=accept(5)
+check(Ride.cancelPreview(protected).covered and Ride.driverCancel(protected),"protected cancellation")
+local cancelled=finished()
+check(cancelled.outcome=="Cancelled" and cancelled.reason=="Protected cancellation"
+    and protected.record.row.total==0 and protected.record.row.status=="Protected cancellation","protected survey outcome")
+cleaned()
+data.reverse=false
 local o=launch()
 Offer.respond(o,"decline")
 check(finished().outcome=="Cancelled","decline ends shift")

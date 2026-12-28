@@ -7,5 +7,4 @@ loaded.vise_helpers.entity_coords=function(ped)
 end
 loaded["rydeme/passengers/donor"].get=function() return "donor" end
 require("rydeme/core/config").groups.enabled=false
-require("rydeme/locations/survey").finished=true
 math.randomseed(953)

@@ -1,5 +1,11 @@
 # RydeME Partner
 
+## 0.6.1 · Unreleased stabilization
+
+- Defer immediate Shuttle returns while retaining progressive boarding and checked dispatch. Keep the nine Developer stops and existing fare rules.
+- Restore offer focus without menu art, show effective RydeVans filters and preserve saved scenarios.
+- Split comparison records, classify protected cancellations correctly and move the survey and RV2 census out of the ordinary inventory. See the [offline results and native checklist](docs/testing/0.6.1-stabilization.md).
+
 ## 0.5.6 · Career progression and membership benefits
 
 [Package guide](rydeme-partner/releases/v0.5.6/) · [Tier rules](rydeme-partner/README.md#career-rules) · Windows · GTA VI 1.0.2.1 · VISE 1.0.0

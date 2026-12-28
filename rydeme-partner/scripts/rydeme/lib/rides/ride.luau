@@ -118,7 +118,7 @@ type Plan = { partyRoll:number?, completed:any?, bookingRevision:number?, bookin
     floor: number?, done: boolean, reason: string? }
 -- After a decline the next offer waits (offer_at): hammering Decline must not spin through the town.
 -- `parting`: when the last ride ended at its stop, until the goodbye there is over.
-type Shift = { survey:any?, sample:any?, completed:any?, lastPickup:number?, lastDrop:number?, lastPurpose:number?, vans:boolean?, offerEpoch:number?, offerGeneration:number?, premiumOnly:boolean?, eligibilityAt:number?, cab: string, streak: number, next_at: number?, choosing: Plan?, offered: Plan?, alt: Plan?, ready: Plan?,
+type Shift = { survey:any?, sample:any?, completed:any?, releasing:any?, lastPickup:number?, lastDrop:number?, lastPurpose:number?, vans:boolean?, offerEpoch:number?, offerGeneration:number?, premiumOnly:boolean?, eligibilityAt:number?, cab: string, streak: number, next_at: number?, choosing: Plan?, offered: Plan?, alt: Plan?, ready: Plan?,
     offer_at: number?, searching: number?, stop: Place?, away: boolean?, parting: number? }
 local DECLINE_PAUSE = 3 -- minimum
 local shift: Shift? = nil
@@ -267,7 +267,8 @@ local function end_job(text: string?, failed: boolean?, fled: boolean?, dragged:
     if shift and shift.survey then
         local row=j.record.row
         shift.survey.finish(if row.status=="Completed" then "Completed"
-            elseif row.status=="Driver cancelled" then "Cancelled" else "Failed",row.reason)
+            elseif row.status=="Protected cancellation" or row.status=="Driver cancelled" then "Cancelled"
+            else "Failed",if row.status=="Protected cancellation" then row.status else row.reason)
     end
     if shift and shift.sample then Journal.sampleEnd(shift.sample,j) end
     job = nil
@@ -286,6 +287,10 @@ local function end_job(text: string?, failed: boolean?, fled: boolean?, dragged:
             sh.choosing = nil
         end
         sh.next_at = U.clock + dispatchWait((if failed then NEXT_AFTER_FAIL else NEXT_AFTER_DROP) + Demand.delay() + Stats.delay(),sh.premiumOnly)
+        if sh.vans and not sh.survey then
+            sh.releasing=j.ticket
+            sh.next_at=math.max(sh.next_at,U.clock+NEXT_DELAY)
+        end
         sh.parting = if failed then nil else U.clock
     end
 end
@@ -389,8 +394,10 @@ local function plan_ride(from: Point)
     if sh and sh.vans then
         if sh.survey then Context.survey(p,sh.survey) end
         p.partyRoll=roll
-        p.completed=sh.completed
-        sh.completed=nil
+        if sh.completed then
+            -- Keep this exclusion through failed probes, retries and declined offers.
+            Context.afterDrop(p,sh.completed.to)
+        end
     end
     p.quote=quote
     p.bookingRevision,p.bookingTier=BookingPref.bookingRevision,BookingCareer.benefits(Stats.now).index
@@ -465,6 +472,7 @@ local function start_ride(cab: string, p: Plan)
     }
     if shift ~= nil then
         (shift :: Shift).stop = pickup
+        shift.completed=nil
         if shift.sample and p.dest and p.dest.result then
             Journal.sampleStart(shift.sample,job,here,p.pick.length or 0,p.dest.result.slot)
         end
@@ -487,7 +495,7 @@ end
 
 local function retry_search(sh,reason)
     if sh.sample then sh.sample.retries+=1 end
-    local wait=if Profiles.dropRange() and Profiles.value(10)=="Instant" then 1 else math.random(10,20)
+    local wait=if not sh.vans and Profiles.dropRange() and Profiles.value(10)=="Instant" then 1 else math.random(10,20)
     sh.next_at=U.clock+wait
     log("Context waiting "..wait.."s / "..reason)
 end
@@ -931,6 +939,10 @@ local function shift_tick(dt: number)
         if sh.next_at ~= nil then
             sh.next_at = math.max(sh.next_at :: number, U.clock + more)
         end
+    end
+    if sh.releasing then
+        if Cleanup.pending(sh.releasing) then return end
+        sh.releasing=nil
     end
     if sh.searching ~= nil then
         sh.searching += dt
@@ -1924,8 +1936,7 @@ local function step(j: Job, dt: number)
             end
             if j.record.sample then j.record.sample.paid=U.clock end
             if shift and not shift.survey and shift.vans and j.ticket.simulated and j.info.rideId=="RydeVans" then
-                -- Only a completed receipt grants the next search a return draw.
-                shift.completed={from=j.pickup.slot,to=dest.slot,roll=math.random()}
+                shift.completed={to=dest.slot}
             end
             local group = j.info and j.info.kind == "Group"
             Cleanup.paid(fare, j.ticket.id, if group then 1 else j.record.row.riders or 1)

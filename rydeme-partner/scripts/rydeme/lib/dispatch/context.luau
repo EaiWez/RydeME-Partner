@@ -227,6 +227,11 @@ function M.cancel(p,why)
     end
 end
 
+-- Never offer a fresh party at the just-settled curb, even on a retry.
+function M.afterDrop(p,slot)
+    p.skipped[slot]=true
+end
+
 -- A survey owns just two endpoints. Never register a saved point in the
 -- index or substitute a random dispatch candidate after a failed probe.
 function M.survey(p,request)
@@ -342,9 +347,8 @@ local function add(p,slot)
     end
     local list = p.lists[round]
     if vans then
-        -- One draw per completed transfer, shared by all probes. Favor a
-        -- nearby return within its approach band (65%), including a chance
-        -- to promote the exact reverse (30%). Never bypass checked routes.
+        -- Only the archived dev.2 regression fixture supplies a return draw.
+        -- Ordinary RydeVans planning excludes that pickup before ranking.
         local prior=p.completed
         d.rank=math.random()
         if not drop and atCurb(p.from,d) then

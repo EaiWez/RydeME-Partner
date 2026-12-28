@@ -285,6 +285,8 @@ do
     journal.sampleEnd(metric,j)
     journal.sampleEnd(metric,j)
     check(metric.total==72 and metric.accepted==1 and metric.completed==1 and not r.row.sample,"XL sample once outside receipt")
+    check(#logs[#logs-1]<256 and #logs[#logs]<256 and string.find(logs[#logs-1],"1/2 Completed")
+        and string.find(logs[#logs],"2/2 party=- route=123/456",1,true),"paired XL outcome")
     journal.sampleStop(metric)
     check(string.find(logs[#logs],"compare shift service=RydeXL") and string.find(logs[#logs],"net=72"),"XL shift ledger")
     journal.sampleOffer(metric,{test=true,kind="Solo",rideId="Economy XL"})
@@ -542,6 +544,12 @@ V.size=function() return load end
 check(issued>=rejectedAt+2,"new checked pickup and destination after retry")
 Offer.respond(card,"decline") frame(.1)
 check(not Ride.trip(),"decline stays on shift")
+-- Isolate dev.2 return regressions. Only this historical fault matrix and
+-- location replay inject the old policy. Restore the shipping policy below.
+local afterDrop=C.afterDrop
+C.afterDrop=function(p,slot)
+    p.completed={from=p.previousPickup,to=slot,roll=math.random()}
+end
 local previousStop
 for leg,n in {4,5,4,5} do
     if leg==2 then roadHits=1 elseif leg==3 then crowd,leadBlock=2,true elseif leg==4 then invalidate=true end
@@ -676,8 +684,9 @@ for _,size in {4,5} do
     check(Ride.driverCancel(trip),"cancel at fallback")
     cleaned()
 end
-point={x=point.x+90,y=point.y,z=point.z}
 local cancel=accept(4)
+-- Measure the approach from the actual offer, independent of the previous curb.
+point={x=cancel.pickup.x+90,y=cancel.pickup.y,z=cancel.pickup.z}
 waitFor(function() return #roster==4 and cancel.party.members[4].fare end,"four handles acquired")
 check(Ride.driverCancel(cancel) and not Ride.trip(),"normal cancellation with a full party")
 cleaned()
@@ -917,11 +926,73 @@ local function locationJourneys()
     print("RydeVans full location journeys",rides)
 end
 locationJourneys()
-do
-    local summaries,completed,cancelled={},0,0
-    for _,line in logs do
-        local id=string.match(line,"compare #(%d+) RydeVans")
+C.afterDrop=afterDrop
+V.size=maximum
+-- Actual release policy, without an alternator, pinned pickup or return draw.
+local function releaseRecovery()
+    local a=accept(5)
+    point=a.pickup
+    waitFor(function() return a.phase=="ride" end,"release boarding")
+    travel(a.pickup,a.dest)
+    waitFor(function() return not Ride.trip() end,"release settlement")
+    local settled=U.clock
+    check(a.record.row.status=="Completed" and a.record.row.total>0,"release receipt")
+    local issuedBefore=issued
+    local held={ped="pending",ticket=a.ticket}
+    check(cleanup.attach(held),"hold an exit pending after cooldown")
+    cleaned()
+    while U.clock-settled<5.8 do frame(.1) end
+    check(not Offer.pending() and issued==issuedBefore,"no back-to-back search")
+    for _=1,20 do frame(.1) end
+    check(not Offer.pending() and issued==issuedBefore and cleanup.detach(held),"wait for ownership handoff")
+    fault="empty"
+    waitFor(function() return issued>issuedBefore and not next(roads) end,"failed approach after settlement")
+    check(not Offer.pending(),"no unverified follow-up")
+    fault=nil
+    local nextCard=request(5)
+    check(nextCard.pickup.slot~=a.dest.slot and nextCard.info.returnKind=="other"
+        and issued>=issuedBefore+2,"fresh checked approach after settlement")
+    Offer.respond(nextCard,"decline") frame(.1)
+    local b=accept(5)
+    check(b.pickup.slot~=a.dest.slot,"decline cannot restore the prior curb")
+    check(Ride.driverCancel(b),"release cancellation")
+    cleaned()
+    local c=accept(5)
+    point=c.pickup
+    waitFor(function() return c.confirmed~=nil end,"first reservation after cancellation")
+    local reserved=c.party.seats[5]
+    occupants[reserved]="visitor"
+    waitFor(function() return not Ride.trip() end,"interrupted boarding")
+    check(c.record.row.status=="Interrupted" and c.record.row.total==0,"failure unpaid")
+    check(occupants[reserved]=="visitor" and not releases.visitor,"keep foreign occupant")
+    occupants[reserved]=nil
+    cleaned()
+    local d=accept(5)
+    check(Ride.driverCancel(d),"dispatch recovered after failure")
+    cleaned()
+    print("Release dispatcher recovered after settlement, decline, cancellation and interruption")
+end
+releaseRecovery()
+local function verifyComparisons()
+    local accepted,summaries,completed,cancelled={},{},0,0
+    local function joined(a,b)
+        local key=string.match(a,"compare (#%d+ %S+ session=%d+) 1/2 .+ end$")
+        if key and key==string.match(b or "","timing (#%d+ %S+ session=%d+) 2/2 .+ end$") then
+            return a.." "..b
+        end
+    end
+    for i,raw in logs do
+        local ticket=string.match(raw,"accepted #(%d+) RydeVans ")
+        if ticket then accepted[ticket]=true end
+        local id=string.match(raw,"compare #(%d+) RydeVans")
         if id then
+            local timing=logs[i+1]
+            local line=joined(raw,timing)
+            check(line and #raw<256 and #timing<256,"complete bounded records including prefix")
+            check(not joined(raw,nil) and not joined(raw,string.sub(timing,1,-2))
+                and not joined(string.sub(raw,1,-2),timing) and not joined(raw,timing:gsub("#%d+","#999999")),
+                "missing, truncated and mispaired samples excluded")
+            check(accepted[id],"no comparison without an accepted ticket")
             check(not summaries[id],"single comparison per ticket")
             summaries[id]=true
             if string.find(line," Completed ") then
@@ -934,9 +1005,13 @@ do
             end
         end
     end
+    for ticket in accepted do
+        check(summaries[ticket],"missing entire comparison for ticket "..ticket)
+    end
     check(completed>=22 and cancelled>=4,"comparison covers completed and cancelled trips")
     print("RydeVans comparison summaries",completed,cancelled)
 end
+verifyComparisons()
 check(not loaded["rydeme/vans/trial"] and not loaded["rydeme/vans/actors"],"no trial backend")
 P.select(1)
 check(not require("rydeme/notifications/journal").sampleShift(),"no comparison on ordinary profile")

@@ -33,9 +33,6 @@ local BACK_SECONDS, BACK_SHARE = 20, 0.7
 local noticeFault = false
 local Career=require("rydeme/career/career")
 local Profiles=require("rydeme/career/profiles")
-local VanDiagnostics=require("rydeme/vans/diagnostics")
-local survey = require("rydeme/locations/survey")
-survey.finished=true -- automatic live profiling was limited to dev.1
 local Pref=require("rydeme/storage/preferences")
 Pref.listen()
 local ready = false
@@ -305,7 +302,6 @@ end
 
 vise.on_tick(function(dt)
     if not vise.native.available() then
-        VanDiagnostics.reset()
         U.perf,lastFinish=nil,nil
         previousTicket=-1
         return
@@ -340,11 +336,9 @@ vise.on_tick(function(dt)
     U.game_clock_tick()
     if Pref.status=="Pending safe reload" then Pref.refresh(U.clock,Ride.trip()~=nil or Offer.pending()) end
     if Stats.tick() then
-        VanDiagnostics.reset()
         -- The old world's blips and prompts went with the load; no waiting line is said into the new one. The load
         -- can show in the very tick the player is moved: that move is the load's, nothing waits on it.
         Pick.forget_world()
-        if survey.started then survey.stop() end
         jump_until = nil
         last_at = nil
         Services.stop(true)
@@ -358,7 +352,6 @@ vise.on_tick(function(dt)
         go_offline("a save was loaded", nil)
         Pick.forget_marks()
     end
-    if not survey.finished then survey.tick(dt,held,ready or Ride.busy() or on_mission()) end
     local far = jumped()
     -- signed out, a fare of the last ride may still be on foot and a door of theirs still unlocked
     local ours = ready or Ride.busy() or Fare.on_foot() > 0
@@ -415,7 +408,6 @@ vise.on_tick(function(dt)
     ready_tick()
     Ride.shift_tick(if held then 0 else dt)
     if held then
-        VanDiagnostics.pause()
         return
     end
     local setup=if measure then vise.time.clock() else 0
@@ -442,11 +434,6 @@ vise.on_tick(function(dt)
     if not displayed and not noticeFault then
         noticeFault = true
         log("Notification error: " .. tostring(err))
-    end
-    if detailed and not mission_was and Profiles.dev() then
-        VanDiagnostics.tick(Pick.session,ready or Ride.busy(),Ride.trip(),dt,player)
-    elseif VanDiagnostics.active then
-        VanDiagnostics.reset()
     end
     local finish=if measure or detailed then vise.time.clock() else 0
     if detailed then
@@ -488,13 +475,11 @@ vise.on_tick(function(dt)
 end)
 
 vise.on_unload(function(_reason)
-    pcall(VanDiagnostics.unload)
     flushStages()
     log("unload: discard any unsettled booking")
     pcall(Career.flush)
     pcall(Ride.stop_shift, nil)
     pcall(Pilot.unload)
-    pcall(survey.stop)
     pcall(Pick.release_routes)
     Services.stop(true)
     pcall(Marks.clear_all)
@@ -510,5 +495,3 @@ end)
 Pick.load_saved()
 vise.log(string.format("[%s] v%s loaded (armaku base 0.5.0), session %d", Text.TITLE, require("rydeme/core/config").version, Pick.session))
 vise.log("[RydeME Partner] RydeVans dispatch=shared placement=group boarding=group exit=shared placementV2=RydeVans radii=3/6/10 recovery=shared readiness=timed boardingMode=progressive lead=local search=near-path-compact-wide boardingRecovery=bounded bookings=random terminals=3 hotels=6")
-
--- RV2 dev.2: Rental Bus stationary diagnostics only.

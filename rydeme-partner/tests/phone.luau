@@ -236,6 +236,52 @@ if toolsCapture or landingCapture or not capture then
         local pending,reason=false,nil
         Screen.bindDispatch(function() return reason end,function() return pending end)
         snapshot(77)
+        if not capture then
+            local vans=require("rydeme/vans/control")
+            local load,draw=vise.gameui.picture_load,phoneDraw.line
+            vise.gameui.picture_load=function(path,name)
+                if name=="rdyeme_menu" or name=="rdyeme_labels" then return nil end
+                return load(path,name)
+            end
+            local bare=loaders["rydeme/ui/phone"]()
+            bare.load()
+            vise.gameui.picture_load=load
+            local fallback=false
+            local captions={}
+            phoneDraw.line=function(x,y,text,...)
+                captions[text]=true
+                return (if fallback then bare.line else draw)(x,y,text,...)
+            end
+            local function has(n,...)
+                table.clear(captions)
+                snapshot(n)
+                fallback,phoneDraw.menu=true,bare.menu
+                table.clear(captions)
+                snapshot(n)
+                fallback,phoneDraw.menu=false,menu
+                for _,text in {...} do check(captions[text],"effective filter missing "..text) end
+                check(not captions["Short"] and not captions["Solo"],"override hides saved choices")
+            end
+            P.choose(3,2)
+            P.choose(5,3)
+            vans.toggle()
+            has(112,"RydeVans / Group","Airport / hotel","View filters")
+            key("DPAD_RIGHT")
+            has(113,"RydeVans","Group / 1 drop","0.5 - 7 km","Airport transfer","Both ways")
+            down(1) select() -- preset locked
+            down(1) select() -- booking locked
+            has(114,"RydeVans only","Group / 1 drop")
+            key(38) key(38) key(38) select()
+            has(115,"RydeVans only / Filters locked","Group / 1 drop","Airport / hotel","Live")
+            Screen.back() Screen.back()
+            vans.toggle()
+            check(P.value(3)=="Solo" and P.value(5)=="Short","saved filters intact")
+            table.clear(captions)
+            snapshot(116)
+            check(captions["Solo"] and not captions["RydeVans / Group"],"saved booking visible again")
+            phoneDraw.line=draw
+            P.defaults()
+        end
         down(1) snapshot(78)
         key("DPAD_DOWN") snapshot(79)
         down(1) snapshot(80)
@@ -403,6 +449,41 @@ do
     info.via,info.via3,info.leg,info.leg3="Leonida Keys","Ocean Beach","1.2 km","3.4 km"
     snapshot(49)
     if not capture then
+        -- Exercise the real glyph fallback with menu artwork unavailable.
+        local load,draw,rect,decline=vise.gameui.picture_load,phoneDraw.line,phoneDraw.rect,ride.declineBalance
+        local balance
+        ride.declineBalance=function() return balance end
+        for _,labels in {true,false} do
+            vise.gameui.picture_load=function(path,name)
+                if name=="rdyeme_menu" or (not labels and name=="rdyeme_labels") then return nil end
+                return load(path,name)
+            end
+            local bare=loaders["rydeme/ui/phone"]()
+            bare.load()
+            phoneDraw.menu,phoneDraw.line=bare.menu,bare.line
+            local marks={}
+            phoneDraw.rect=function(x,y,w,h,...)
+                if y==1085 and h==6 then table.insert(marks,{x,w}) end
+                rect(x,y,w,h,...)
+            end
+            local function focused(x,w)
+                table.clear(marks)
+                snapshot(117)
+                check(#marks==1 and marks[1][1]==x and marks[1][2]==w,"missing artwork focus "..x)
+            end
+            offer.previewSecond=nil
+            focused(305,345)
+            key("DPAD_LEFT") focused(40,251)
+            key(39) focused(305,345)
+            balance={declines=1}
+            offer.previewSecond=nil
+            focused(482,168)
+            key(37) focused(190,283)
+            key(37) focused(40,141)
+            key(39) key(39) focused(482,168)
+            offer.previewSecond,balance=nil,nil
+        end
+        vise.gameui.picture_load,phoneDraw.line,phoneDraw.rect,phoneDraw.menu,ride.declineBalance=load,draw,rect,menu,decline
         info.test=true
         info.note="TEST / No payout / Surge 1.50x +$45 / Distance up to +$12 / Stop +30s"
         snapshot(50)

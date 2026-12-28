@@ -71,7 +71,7 @@ ${read('scripts/rydeme/lib/passengers/cleanup.luau')}
 end)()
 modules["rydeme/passengers/cleanup"]=C
 local D=(function()
-${read('scripts/rydeme/lib/vans/diagnostics.luau')}
+${read('../developer/diagnostics/diagnostics.luau')}
 end)()
 ${read('tests/vans_diagnostics.luau')}`
   await vm.loadstring(code,'vans_diagnostics',true)()

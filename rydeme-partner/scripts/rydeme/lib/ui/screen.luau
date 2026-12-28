@@ -986,6 +986,13 @@ local stages: {[string]: string} = {
     leave = "Trip complete",
 }
 
+local function responseButton(art:string,x:number,w:number,a:number)
+    if Phone.menu(art,x,1009,w,82,nil,a) then return end
+    local on=art~="panel"
+    Phone.rect(x,1009,w,82,if on then Dev.selected.flat else CARD,a)
+    if on then Phone.rect(x,1085,w,6,LILAC,a) end
+end
+
 local function requestCard(info,remaining,a)
     local timer=if remaining<=3 then RED elseif remaining<=8 then GOLD else GREEN
     label(LEFT,171,"New ride request",38,478,WHITE,a)
@@ -1060,17 +1067,17 @@ local function requestCard(info,remaining,a)
     end
     local balance=b.keep or b.preview
     if balance then
-        Phone.menu(if second and not b.keep then "selected" else "panel",40,1009,141,82,nil,a)
-        Phone.menu(if b.keep then "selected" else "panel",190,1009,283,82,nil,a)
-        Phone.menu(if second then "panel" else "primary",482,1009,168,82,nil,a)
+        responseButton(if second and not b.keep then "selected" else "panel",40,141,a)
+        responseButton(if b.keep then "selected" else "panel",190,283,a)
+        responseButton(if second then "panel" else "primary",482,168,a)
         label(60,1050,"Decline",24,108,RED,a)
         label(202,1036,"Decline & keep streak",21,258,if balance.declines>0 then WHITE else GREY,a)
         label(227,1068,if b.protectionFailed then "Reselect to refresh" else balance.declines.." left today",19,211,GREY,a)
         label(496,1050,"Accept ride",23,145,WHITE,a)
         return
     end
-    Phone.menu(if second then "selected" else "panel",40,1009,251,82,nil,a)
-    Phone.menu(if second then "panel" else "primary",305,1009,345,82,nil,a)
+    responseButton(if second then "selected" else "panel",40,251,a)
+    responseButton(if second then "panel" else "primary",305,345,a)
     label(111,1050,"Decline",28,165,RED,a)
     label(395,1050,"Accept ride",29,230,WHITE,a)
 end
@@ -1580,16 +1587,27 @@ function Dev.metric(x:number,y:number,title:string,value:string,a:number)
     label(x+14,y+26,title,19,170,TYPE_MUTED,a)
     label(x+14,y+68,value,35,170,WHITE,a)
 end
+-- These values override saved Scenario choices only while the filter is on.
+-- Demand, driver and runtime controls still apply to the simulation.
+Dev.vanFilters={[3]="Group / 1 drop",[4]="RydeVans",[5]="0.5 - 7 km",
+    [7]="Airport / hotel",[8]="Airport transfer",[9]="Both ways"}
+function Dev.fixed(id:number)
+    return Dev.vans.enabled() and (id==0 or Dev.vanFilters[id]~=nil)
+end
+function Dev.value(id:number)
+    return if Dev.fixed(id) then Dev.vanFilters[id] else toolValue(Profiles.value(id))
+end
 function Dev.summary(a:number)
     local on=cursor==2 and focus==2 and navFocus==BODY
     local busy=locked()
     Dev.box(LEFT,668,610,138,if on then Dev.selected else Dev.button,a)
     if on then Phone.rect(44,695,5,84,lilac,a) end
-    label(63,696,Config.rideName(Profiles.value(3)),26,372,WHITE,a)
-    label(461,696,if busy then "Locked" else "Edit scenario",20,139,if busy then GOLD else soft,a)
+    local vans=Dev.vans.enabled()
+    label(63,696,if vans then "RydeVans / Group" else Config.rideName(Profiles.value(3)),26,372,WHITE,a)
+    label(461,696,if busy then "Locked" elseif vans then "View filters" else "Edit scenario",20,139,if busy then GOLD else soft,a)
     glyph("chevron",615,696,24,soft,a)
-    label(63,738,toolValue(Profiles.value(4)).." · "..Profiles.value(5),21,230,TYPE_MUTED,a)
-    right(738,Profiles.value(8).." · "..Profiles.value(7),21,326,WHITE,a)
+    label(63,738,if vans then "Airport / hotel" else toolValue(Profiles.value(4)).." · "..Profiles.value(5),21,230,TYPE_MUTED,a)
+    right(738,if vans then "1 pickup / 1 drop" else Profiles.value(8).." · "..Profiles.value(7),21,326,WHITE,a)
     label(63,777,"Timing / policy",20,245,TYPE_MUTED,a)
     right(777,Profiles.value(10).." · "..Profiles.value(12),21,310,WHITE,a)
 end
@@ -1677,18 +1695,18 @@ local function toolReview(a:number)
     label(108,125,"Test setup",40,465,WHITE,a)
     label(108,171,"Review your next test",22,500,TYPE_MUTED,a)
     Dev.box(LEFT,316,610,575,Dev.card,a)
-    label(65,351,"Current test configuration",21,550,TYPE_MUTED,a)
-    label(65,410,toolValue(Profiles.value(3)),39,550,WHITE,a)
+    label(65,351,if Dev.vans.enabled() then "RydeVans only / Filters locked" else "Current test configuration",21,550,TYPE_MUTED,a)
+    label(65,410,Dev.value(3),39,550,WHITE,a)
     -- Booking already occupies the headline, including long Pool layouts.
     local y=465
     for i,tool in Profiles.tools do
         if i==3 then continue end
         label(65,y,tool[1],21,220,TYPE_MUTED,a)
-        right(y,toolValue(Profiles.value(i)),22,332,WHITE,a)
+        right(y,Dev.value(i),22,332,WHITE,a)
         y+=39
     end
     glyph("info",65,936,29,lilac,a)
-    label(94,936,"Accept requests on Home.",21,549,TYPE_MUTED,a)
+    label(94,936,if Dev.vans.enabled() then "Turn off RydeVans to use saved filters." else "Accept requests on Home.",21,549,TYPE_MUTED,a)
     Dev.box(LEFT,978,610,64,Dev.selected,a)
     toolCenter(1010,"Back to workspace",WHITE,a)
 end
@@ -1708,9 +1726,9 @@ local function toolGroup(y:number,title:string,start:number,count:number,a:numbe
         local reset=id==13
         glyph(devIcons[id],81,cy,30,if reset then RED else soft,a)
         label(111,cy,if reset then "Reset simulation" else Profiles.tools[id][1],23,227,if reset then RED else WHITE,a)
-        local value=if reset then "Review" else toolValue(Profiles.value(id))
+        local value=if reset then "Review" else Dev.value(id)
         Phone.line(590,cy,value,"semibold",Phone.fit(value,"semibold",22,265),soft,a,"right")
-        glyph("chevron",615,cy,24,TYPE_MUTED,a)
+        glyph(if Dev.fixed(id) then "lock" else "chevron",615,cy,24,TYPE_MUTED,a)
     end
 end
 local function toolNotice(y:number,first:string,secondLine:string,a:number)
@@ -1724,10 +1742,10 @@ local function toolBody(a:number)
         Dev.box(LEFT,358,610,95,if focus==2 then Dev.selected else Dev.button,a)
         if focus==2 then Phone.rect(45,376,6,59,lilac,a) end
         Phone.round_rect(60,377,56,56,14,Dev.selected.flat,a)
-        glyph("bolt",88,405,32,soft,a)
-        label(136,387,"Quick test presets",24,445,WHITE,a)
-        label(136,423,"Start with a common booking scenario",19,445,TYPE_MUTED,a)
-        glyph("chevron",612,405,32,lilac,a)
+        glyph(if Dev.fixed(0) then "lock" else "bolt",88,405,32,soft,a)
+        label(136,387,if Dev.fixed(0) then "RydeVans only" else "Quick test presets",24,445,WHITE,a)
+        label(136,423,if Dev.fixed(0) then "Turn off on Overview for saved filters" else "Start with a common booking scenario",19,445,TYPE_MUTED,a)
+        if not Dev.fixed(0) then glyph("chevron",612,405,32,lilac,a) end
         toolGroup(498,"Booking setup",2,4,a)
         toolGroup(810,"Route filters",6,3,a)
     elseif Dev.tab==2 then
@@ -1922,6 +1940,7 @@ local function chooseTool()
         elseif not locked() then
             if Dev.tab==2 and focus==4 then Benefits.open() return end
             local id=devRows[Dev.tab][focus-1]
+            if Dev.fixed(id) then return end
             Dev.sheet=id
             if id==13 then
                 Dev.choice=2 -- Cancel by default.
@@ -1933,7 +1952,7 @@ local function chooseTool()
     end
     local id,choice,n=Dev.sheet,Dev.choice,optionCount()
     Dev.sheet=-1
-    if choice>n or locked() then Guard.pending=nil return end
+    if choice>n or locked() or Dev.fixed(id) then Guard.pending=nil return end
     if id==13 then
         if Guard.consume("simulation") then activate(3,"reset") end
         return

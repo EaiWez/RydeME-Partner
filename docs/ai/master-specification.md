@@ -14,11 +14,11 @@ Always use the live start gate. An unavailable reason must never imply a differe
 
 ## v0.6.1 Developer RydeVans
 
-**[Dev.2 closed as a local development checkpoint](0.6.1-dev3-handoff.md).** The Vapid Shuttle is the sole selected vehicle. The optional F2 survey workflow remains Developer-only. Keep saved surveys separate from ordinary dispatch until reviewed, qualified by role and deliberately integrated. Survey routing exceptions do not change commercial booking rules.
+**[Stabilization candidate and acceptance gates](../testing/0.6.1-stabilization.md)** follow the [dev.2 closeout](0.6.1-dev3-handoff.md). The Vapid Shuttle is the sole selected vehicle. The optional F2 survey workflow remains Developer-only. Keep saved surveys separate from ordinary dispatch until reviewed, qualified by role and deliberately integrated. Survey routing exceptions do not change commercial booking rules.
 
 The owner approved [dev.2 Shuttle expansion, immersion and economic evidence](../testing/0.6.1-dev2.md). With **RydeVans only** enabled, dispatch a single checked airport–hotel Group transfer. Use the maximum natively demonstrated passenger load per verified vehicle configuration. The Vapid Shuttle currently qualifies for five. Retain the [three lower VCIA terminals and six hotels](../testing/0.6.1-locations.md) for Developer testing. Further vans and airports require native qualification.
 
-Choose tourists, families or business travellers once per party using existing wardrobe permissions. Distinguish arrivals and departures in current booking surfaces and messages. Favor eligible returns after successful settlement without guaranteeing work. Compare simulated earnings and journey time against RydeXL Group before changing any fare formula.
+Choose tourists, families or business travellers once per party using existing wardrobe permissions. Distinguish arrivals and departures in current booking surfaces and messages. Defer immediate returns and back-to-back boarding. Wait for prior Shuttle passenger ownership to clear and exclude the settled curb from the next booking on that shift, including retries. Keep progressive boarding within each booking. Show effective filters and lock only overridden Scenario choices. Target representative lower-terminal checks without expanding the catalogue. Compare simulated earnings and journey time against RydeXL Group before changing any fare formula.
 
 Keep the shared passenger controller, Adaptive Placement V2, appearance recovery, individual readiness, progressive boarding, whole-party reservations, navigation, settlement and cleanup. Developer simulation, observations and receipts stay isolated from ordinary profiles and payments. Deployment and native acceptance are separate.
 

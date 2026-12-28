@@ -90,6 +90,7 @@ local function deliver(j)
     frame()
     check(not Ride.on_ride() and not Pay.finish(j.ticket,cab,0,j.record,true),"payment consumed")
     check(releases.A==1 and releases.B==1,"release both handles once")
+    check(Ride.on_shift(),"ordinary Group remains online after payment")
 end
 local j=startGroup(nil)
 runUntil(function() return j.phase=="ride" end,"concurrent pickup",45)
@@ -140,6 +141,7 @@ check(#entered==2,"no cross-seat reassignment")
 movingX=102
 runUntil(function() return not Ride.on_ride() end,"neither rider boards",320)
 check(j.record.row.total==0 and j.record.row.stars==0 and releases.A==1 and releases.B==1,"both blocked no penalty")
+check(Ride.on_shift(),"ordinary Group remains online after boarding failure")
 local normal=Pick.pavement
 local normalRead=loaded["rydeme/locations/nav"].read
 for _,fails in {0,1,2} do
@@ -171,6 +173,7 @@ end
 j=startGroup("both")
 runUntil(function() return #entered==2 end,"waiting to board",40)
 check(Ride.driverCancel(j) and releases.A==1 and releases.B==1 and credits==8,"cancel concurrently")
+check(Ride.on_shift(),"ordinary Group remains online after cancellation")
 j=startGroup("B")
 runUntil(function() return j.boarded end,"one seated",40)
 unload("test")

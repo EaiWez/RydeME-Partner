@@ -38,6 +38,12 @@ end
 function C.guard(ped)
     return ordinary[ped]
 end
+-- Released handles can stay in observation for 120s. Only ownership blocks reuse.
+function C.pending(ticket)
+    for _,r in ordinary do if r.ticket==ticket then return true end end
+    for _,e in entries do if e.owner and e.owner.ticket==ticket then return true end end
+    return false
+end
 function C.full()
     local n=0
     for _ in ordinary do n+=1 end

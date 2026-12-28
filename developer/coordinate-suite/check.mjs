@@ -13,10 +13,11 @@ const live = (process.argv.slice(2).find(x=>!x.startsWith('--')) || 'L:/VODKA')+
 const installed = f => read(live+f.replace('scripts/','').replace('rydeme/lib/','lib/rydeme/'))
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8',maxBuffer:8e6})
 const dev1='9fb2af8f9cd721d74b3bba5ff898199624816d06'
-const changes=new Set(git('diff','--relative','--name-only',dev1,'HEAD','--','scripts/').trim().split(/\r?\n/))
-const previous=f=>changes.has(f) ? git('show',dev1+':rydeme-partner/'+f) : read(f)
+const changes=new Set(git('diff','--relative','--name-only',dev1,'--','scripts/').trim().split(/\r?\n/))
+const previous=f=>!fs.existsSync(f) || changes.has(f) ? git('show',dev1+':rydeme-partner/'+f) : read(f)
 for (const [label,load] of [['checkout',read],['installed',installed],['dev.1',previous]]) {
   const files = modules()
+  if(label==='dev.1') files.set('rydeme/locations/survey','scripts/rydeme/lib/locations/survey.luau')
   files.set('rdyeme_partner','scripts/rdyeme_partner.luau')
   let code = `local vise,loaders,loaded={},{},{}
 local function require(k)
@@ -27,9 +28,7 @@ local experiment,firstUse,freshProfile=true,false,false
 `
   const add=(k,s)=>{code+='loaders['+JSON.stringify(k)+']=function()\n'+s+'\nend\n'}
   for (const [k,f] of files) {
-    if(label==='dev.1' && k==='rydeme/vans/diagnostics') continue
     if(label==='installed' && !fs.existsSync(live+f.replace('scripts/','').replace('rydeme/lib/','lib/rydeme/'))) {
-      if(k==='rydeme/vans/diagnostics') continue
       throw Error(f)
     }
     const src=load(f)

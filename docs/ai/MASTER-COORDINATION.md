@@ -1,6 +1,8 @@
 # RydeME Partner — Master Coordination
 
-**Development publication** · Resume from the [v0.6.1-dev.2 handoff](0.6.1-next-session.md). The branch divergence recorded at local closeout was reconciled. Check the remote and exact tagged CI run before resuming.
+**v0.6.1 stabilization** · The [offline evidence and native UAT checklist](../testing/0.6.1-stabilization.md) supersede the dev.3 proposal for this scope. Preserve the dev.2 rollback, historical return tests and optional Suite separately. No deployment, native session, release build or stable integration is authorized.
+
+**Historical development publication** · Resume from the [v0.6.1-dev.2 handoff](0.6.1-next-session.md). The branch divergence recorded at local closeout was reconciled. Check the remote and exact tagged CI run before resuming.
 
 **27 December 2026 · v0.6.1-dev.2 closed locally.** Start with the [Session 90 closeout and proposed dev.3 scope](0.6.1-dev3-handoff.md). Preserve the installed runtime checkpoint and private survey data. No release or dev.3 implementation is authorized by this handoff.
 

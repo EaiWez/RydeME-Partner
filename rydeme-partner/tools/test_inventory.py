@@ -24,10 +24,9 @@ class Inventory(unittest.TestCase):
     def test_current_files(self):
         files = build.runtime_data()
         previous = receipt("0.5.4")
-        self.assertEqual(set(files), set(previous) | {
+        self.assertEqual(set(files), (set(previous) - {"lib/rydeme/locations/survey.luau"}) | {
             "lib/rydeme/career/allowance.luau",
             "lib/rydeme/vans/control.luau",
-            "lib/rydeme/vans/diagnostics.luau",
             "lib/rydeme/passengers/pilot.luau",
             "lib/rydeme/passengers/wardrobe.luau",
             "rydeme/media/rdyeme_labels.png",
@@ -35,12 +34,22 @@ class Inventory(unittest.TestCase):
             *("lib/rydeme/pilot/"+key+".luau" for key in
               ("context","selector","phase3_01","phase4_02","phase_one_69","phase_two","phase_five")),
         })
-        self.assertEqual(sum(k.startswith("lib/rydeme/") for k in files), 77)
+        self.assertEqual(sum(k.startswith("lib/rydeme/") for k in files), 75)
         # dev.11 adds four vector icons to unused cells in the existing sheet.
         previous["rydeme/media/icons/rdyeme_menu.png"] = "8828dc0675727418af82730ccef2ce8056c27eff5c317449d3a281ce123ef77e"
         for name, digest in previous.items():
             if not name.endswith(".luau"):
                 self.assertEqual(build.digest(files[name]), digest, name)
+
+    def test_release_isolation(self):
+        files = build.runtime_data()
+        self.assertEqual(len(files), 91)
+        for name, data in files.items():
+            self.assertNotRegex(name.lower(), r"coordinate|survey|teleport|diagnostic|overlay|\.data|\.json")
+            if name.endswith(".luau"):
+                self.assertNotRegex(data.decode(), r'coordinate_(test|travel|booking|locations)|rydeme_coordinates|rydeme\.survey\.|survey_\d|vans/diagnostics|locations/survey|\bF2\b|START_PLAYER_TELEPORT')
+        self.assertEqual({n for n in files if n.endswith(".luau") and not n.startswith("lib/")},
+                         {"rdyeme_drivers.luau", "rdyeme_partner.luau"})
 
     def test_reject_drift(self):
         # Empty stand-ins suffice. Inventory failures must precede payload reads.

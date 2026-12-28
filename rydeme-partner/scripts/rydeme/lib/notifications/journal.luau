@@ -298,7 +298,8 @@ end
 -- stays the authority for money. Never put samples in the saved row.
 function J.sampleShift()
     if not P.dev() or P.value(11)=="Off" then return nil end
-    return {epoch=P.epoch,start=U.clock,offers=0,returns=0,reversals=0,retries=0,
+    return {epoch=P.epoch,session=require("rydeme/locations/pick").session or 0,
+        start=U.clock,offers=0,returns=0,reversals=0,retries=0,
         accepted=0,completed=0,total=0,other=0}
 end
 
@@ -308,6 +309,7 @@ end
 
 function J.sampleOffer(m,info)
     if not comparison(info) then m.other+=1 return end
+    if m.service and m.service~=info.rideId then m.mixed=true end
     m.service=info.rideId
     m.offers+=1
     if info.returnKind=="curb" or info.returnKind=="reverse" then m.returns+=1 end
@@ -316,6 +318,7 @@ end
 
 function J.sampleStart(m,j,at,approach,drop)
     if not comparison(j.info) or not j.ticket.simulated then return end
+    if j.info.drops and #j.info.drops>1 then m.mixed=true end
     m.accepted+=1
     j.record.sample={last=at,empty=0,loaded=0,approach=approach,drop=drop,
         idle=U.clock-(m.lastEnd or m.start)}
@@ -343,20 +346,25 @@ function J.sampleEnd(m,j)
     local function duration(a,b)
         return if a and b then math.max(0,b-a) else -1
     end
-    U.log(string.format("compare #%d %s %s pax=%d party=%s route=%s/%s return=%s plan_m=%.0f/%.0f driven_m=%.0f/%.0f idle_s=%.1f approach_s=%.1f board_s=%.1f ride_s=%.1f exit_s=%.1f active_s=%.1f quote=%d surge=%.2f supplement=%d late=%d damage=%d fuel=%d tip=%d rewards=%d net=%d",
-        j.ticket.id,rideName(r.service),r.status,r.riders,j.info.party or "-",tostring(j.pickup.slot or 0),
-        tostring(t.drop or 0),j.info.returnKind or "-",t.approach,j.ticket.meters,t.empty,t.loaded,t.idle,
-        duration(s.start,s.arrivedAt),duration(s.arrivedAt,t.depart),duration(t.depart,t.paid),
-        duration(t.paid,U.clock),U.clock-s.start+t.idle,r.gross,r.surge,j.info.supplement or 0,
+    -- VISE truncates each call at 256 bytes including the Partner prefix.
+    -- Keep the financial outcome first. Require both numbered parts and their
+    -- end markers before admitting a ticket to a timing comparison.
+    local key=string.format("#%d %s session=%d",j.ticket.id,rideName(r.service),m.session)
+    U.log(string.format("compare %s 1/2 %s pax=%d drops=%d quote=%d surge=%.2f supplement=%d late=%d damage=%d fuel=%d tip=%d rewards=%d net=%d end",
+        key,r.status,r.riders,if j.info.drops then #j.info.drops else 1,r.gross,r.surge,j.info.supplement or 0,
         r.late,r.damage,r.fuel or 0,r.tip,(r.reward or 0)+(r.incentive or 0)+(r.distanceBonus or 0),r.total))
+    U.log(string.format("timing %s 2/2 party=%s route=%d/%d return=%s plan_m=%.0f/%.0f driven_m=%.0f/%.0f idle_s=%.1f approach_s=%.1f board_s=%.1f ride_s=%.1f exit_s=%.1f active_s=%.1f end",
+        key,j.info.party or "-",j.pickup.slot or 0,t.drop or 0,j.info.returnKind or "-",t.approach,j.ticket.meters,t.empty,t.loaded,t.idle,
+        duration(s.start,s.arrivedAt),duration(s.arrivedAt,t.depart),duration(t.depart,t.paid),
+        duration(t.paid,U.clock),U.clock-s.start+t.idle))
 end
 
 function J.sampleStop(m)
     if not P.dev() or P.epoch~=m.epoch or (m.offers==0 and m.retries==0) then return end
     local elapsed=U.clock-m.start
-    U.log(string.format("compare shift service=%s active_s=%.1f offers=%d returns=%d reversals=%d retries=%d other=%d accepted=%d completed=%d net=%d net_per_min=%.2f",
+    U.log(string.format("compare shift service=%s active_s=%.1f offers=%d returns=%d reversals=%d retries=%d other=%d accepted=%d completed=%d net=%d net_per_min=%.2f session=%d end",
         rideName(m.service or "unknown"),elapsed,m.offers,m.returns,m.reversals,m.retries,m.other,m.accepted,m.completed,m.total,
-        if elapsed>0 and m.offers>0 and m.other==0 then 60*m.total/elapsed else -1))
+        if elapsed>0 and m.offers>0 and m.other==0 and not m.mixed then 60*m.total/elapsed else -1,m.session))
 end
 
 function J.begin(ticket, info, meters,stars,reviews)

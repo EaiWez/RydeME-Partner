@@ -1,6 +1,5 @@
 -- The old boarding suites supply their own synthetic stops, routes and delays.
 -- Exercise the staged ride lifecycle around that same boundary.
-loaded["rydeme/locations/survey"]={finished=true,stop=noop}
 loaded["rydeme/dispatch/context"]={
     limits=function(_,limit) return limit,nil end,
     new=function(from,_,_,kind)
