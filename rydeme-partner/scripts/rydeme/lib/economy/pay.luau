@@ -40,17 +40,27 @@ function M.distanceBonus(meters:number,rate:number,retained:number):number
     return math.floor(math.clamp(base*percent/100+0.5,0,distancePolicy.cap))
 end
 
-function M.extra(pickup:number,kind:string?):number
+-- Paid once inside the locked fare. Never multiply pickup distance by surge.
+local VAN_PICKUP_CAP=120
+local GROUP_EXTRA=6
+function M.extra(pickup:number,kind:string?,service:string?):number
     local approach=math.floor(math.clamp((pickup-500)*0.006,0,18)+0.5)
-    return approach+(if kind=="Shared" then 16 elseif kind=="Group" then 6 else 0)
+    if service=="RydeVans" and kind=="Group" and pickup>3500 then
+        approach=math.min(VAN_PICKUP_CAP,18+math.floor((pickup-3500)*0.012+0.5))
+    end
+    return approach+(if kind=="Shared" then 16 elseif kind=="Group" then GROUP_EXTRA else 0)
 end
 
-function M.accept(cab: string, quote: any, meters: number, premium: number?, pair: boolean?, extra:number?, offered:number?): any
+function M.accept(cab: string, quote: any, meters: number, premium: number?, pair: boolean?, extra:number?, offered:number?, pickup:number?): any
     local surge=premium or 1
     if not (surge>=1 and surge<=require("rydeme/core/config").demand.cap) then return nil end
     if settling or active or Stats.blocked() or meters <= 0 or not (quote.rate > 0 and quote.rate <= 100) then return nil end
     local supplement=extra or 0
-    if supplement%1~=0 or supplement<0 or supplement>34 then return nil end
+    if supplement%1~=0 or supplement<0 then return nil end
+    if quote.name=="RydeVans" then
+        if not pair or not pickup or not (pickup>=0 and pickup<math.huge)
+            or supplement~=M.extra(pickup,"Group",quote.name) then return nil end
+    elseif supplement>34 then return nil end
     local gross=M.estimate(meters,quote.rate*surge)+supplement
     if offered and offered~=gross then return nil end
     serial += 1

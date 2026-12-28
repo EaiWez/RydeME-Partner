@@ -21,13 +21,18 @@ for _,link in {{5585,6185},{5609,10897},{5617,2809}} do
         print("Proxy metres",link[1],link[2],reverse,math.round(m))
     end
 end
+for _,sample in {{0,0},{500,0},{1500,6},{3500,18},{3501,18},{5000,36},{8200,74},{10000,96},{12000,120},{18000,120}} do
+    local m,reward=sample[1],sample[2]
+    check(Pay.extra(m,"Group","RydeVans")==reward+6,"Shuttle pickup and Group")
+    check(Pay.extra(m,"Group","Economy XL")==Pay.extra(m,"Group"),"ordinary fare invariant")
+end
 local function simulate(label,rate,riders,overdue)
     local n,gross,costs,net,seconds=0,0,0,0,0
     for _,meters in pairs do
         for _,approach in {500,1500} do
             for _,hour in {11,18} do
                 local d=Demand.quote(hour,30,0)
-                local quote=Pay.estimate(meters,rate*d.rate)+Pay.extra(approach,"Group")
+                local quote=Pay.estimate(meters,rate*d.rate)+Pay.extra(approach,"Group",if riders==5 then "RydeVans" else "Economy XL")
                 local target=Journey.estimate(meters,d)
                 -- In the fee stress case assume 95 seconds stopped with a
                 -- 90-second allowance. Conservatively exclude all bonuses.
@@ -60,6 +65,7 @@ end
 for _,fee in {false,true} do
     simulate("RydeVans",1,5,fee) -- verified simulated rate in vans061
     simulate("RydeXL",xl,3,fee)
+    simulate("Vans-1.15-proposal",1.15,5,fee)
     simulate("Vans-at-XL",xl,5,fee)
 end
 check(credits==0,"no payments")

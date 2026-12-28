@@ -464,7 +464,7 @@ local function start_ride(cab: string, p: Plan)
         return
     end
     local _, _, meters = planned(p)
-    local ticket = Pay.accept(cab, p.quote, meters :: number, p.info.surge, p.kind~="Solo",p.info.supplement,p.info.gross)
+    local ticket = Pay.accept(cab, p.quote, meters :: number, p.info.surge, p.kind~="Solo",p.info.supplement,p.info.gross,p.pick.length)
     if ticket == nil then dismissed = "booking unavailable" return end
     Stats.offer("accept")
     job = {
@@ -601,7 +601,7 @@ local function offer(sh: Shift, p: Plan)
     local demand=Demand.current()
     local pickup_m = p.pick.length or (if here then distance(here, q) else nil)
     local route, card = Text.offer(q, pickup_m, d, length :: number)
-    card.supplement=Pay.extra(pickup_m or 0,p.kind)
+    card.supplement=Pay.extra(pickup_m or 0,p.kind,quote.name)
     local base=Pay.estimate(length :: number,quote.rate)+card.supplement
     local price=Pay.estimate(length :: number,quote.rate*demand.rate)+card.supplement
     card.gross=price

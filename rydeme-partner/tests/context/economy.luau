@@ -26,6 +26,18 @@ for i,weight in {30,35,15,12,5,3} do
 end
 check(Group.draw("Economy",driver,.65,1)=="Group" and Group.draw("Economy",driver,.65,4)=="Solo","purpose changes party")
 check(Pay.extra(500,"Solo")==0 and Pay.extra(1500,"Group")==12 and Pay.extra(5000,"Shared")==34,"supplements")
+do
+    local q={name="RydeVans",rate=1}
+    local total=Pay.estimate(1100,1.5)+80
+    check(not Pay.accept("van",q,1100,1.5,true,80,total,5000),"inflated approach")
+    check(not Pay.accept("van",q,1100,1.5,true,80,total+1,8200),"changed quote")
+    check(not Pay.accept("van",q,1100,1.5,true,80,total,nil),"missing route")
+    check(not Pay.accept("van",{name="Economy XL",rate=1},1100,1.5,true,80,total,8200),"ordinary cap")
+    local ticket=Pay.accept("van",q,1100,1.5,true,80,total,8200)
+    check(ticket and ticket.gross==total and table.isfrozen(ticket),"locked Shuttle quote")
+    Pay.cancel(ticket,false)
+    check(credits==0,"no advance on cancellation")
+end
 for stars,odds in {0,0,15,45,75} do
     local n=0
     for roll=0,99 do if Pay.tip(100,stars,roll,.5)>0 then n+=1 end end
