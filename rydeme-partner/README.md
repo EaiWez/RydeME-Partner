@@ -1,8 +1,8 @@
 # RydeME Partner v0.6.2
 
-[Owner UAT passed](../docs/testing/0.6.2-uat.md). The latest published download is v0.6.1. Its installation steps and startup message below refer to that package.
+[Verification and owner UAT](../docs/testing/0.6.2-uat.md) · [GitHub release](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.2)
 
-[v0.6.1 release files and rollback](releases/v0.6.1/) · [Driver guide](#driver-guide) · [Driver profiles](#driver-profiles) · [Credits](#credits)
+[v0.6.2 release files and rollback](releases/v0.6.2/) · [Driver guide](#driver-guide) · [Driver profiles](#driver-profiles) · [Credits](#credits)
 
 Use **GTA VI 1.0.2.1 on Windows** with the full [VISE 1.0.0 runner](https://github.com/letilav0/VISE/releases/tag/v1.0.0). Install VISE separately. Partner depends on the shared helpers supplied with the runner.
 
@@ -22,9 +22,9 @@ Passenger spawning can cause a brief stutter. VISE Menu performance warnings rem
 
 ## Installation
 
-Download the [v0.6.1 manual ZIP](releases/v0.6.1/) and verify its [SHA-256](releases/v0.6.1/SHA256SUMS.txt). Extract it outside the game. Close the game, launcher and settings watcher. Back up the entire `scripts` folder including hidden files and `.data`, plus profiles and story saves.
+Download the [v0.6.2 manual ZIP](releases/v0.6.2/) and verify its [SHA-256](releases/v0.6.2/SHA256SUMS.txt). Extract it outside the game. Close the game, launcher and settings watcher. Back up the entire `scripts` folder including hidden files and `.data`, plus profiles and story saves.
 
-Merge the ZIP's `scripts` folder into the game root. Overwrite matching Partner runtime files. Never replace the entire folder. Start the game and check `vise.log` for `v0.6.1 loaded`. For older copies and rollback see [Install and recover](#install-and-recover).
+Merge the ZIP's `scripts` folder into the game root. Overwrite matching Partner runtime files. Never replace the entire folder. Start the game and check `vise.log` for `v0.6.2 loaded`. For older copies and rollback see [Install and recover](#install-and-recover).
 
 The ZIP contains no player records, personal settings, receipts or saves. VISE creates `scripts/.data/rdyeme_drivers.json` locally with a snapshot of Lucia’s latest readable career totals and Jason’s totals if created. Developer test trips are excluded. A complete backup also needs your original saves and settings. Lucia’s progress still follows the story save. Jason’s progress, ride history and settings still use `scripts/.data/rdyeme_partner.json`. Keep both files and the story saves together. Never share your `.data` folder.
 
@@ -122,7 +122,7 @@ You can go online on foot. Offers start once you are driving an eligible vehicle
 
 ### Ride Types and vehicle eligibility
 
-**v0.6.2** uses curated larger SUVs and MPVs for RydeXL and RydePlus XL. The published v0.6.1 ZIP retains its earlier five-passenger-position XL requirement.
+**v0.6.2** uses curated larger SUVs and MPVs for RydeXL and RydePlus XL. The previous v0.6.1 ZIP retains its earlier five-passenger-position XL requirement.
 
 In v0.6.2, XL eligibility requires an approved larger model, three usable passenger positions, rear passenger door access and at least one accessible free seat. RydePlus XL also requires the Premium vehicle class. The Vapid Aleutian and Albany Cavalcade XL are included in the larger-vehicle category. Vehicle condition, driver rating and live seat checks still determine availability. A model name containing "XL" alone does not qualify it.
 
@@ -216,7 +216,7 @@ Developers can tune [career, pickup, safety, surge and HUD settings](scripts/ryd
 
 ## Verification
 
-See the [v0.6.1 verification record](../docs/testing/0.6.1-release.md). For source checks, run `npm ci --ignore-scripts` and `npm test` from `rydeme-partner` with Node.js 22 or newer. Only from a version with a checked-in manual package, `python tools/manual_release.py --verify` compares the checked-in ZIP and checksum with a clean build. Offline checks cannot confirm in-game performance.
+See the [v0.6.2 verification record](../docs/testing/0.6.2-uat.md). For source checks, run `npm ci --ignore-scripts` and `npm test` from `rydeme-partner` with Node.js 22 or newer. For a checked-in manual package, `python tools/manual_release.py --verify` compares the checked-in ZIP and checksum with a clean build. Offline checks cannot confirm in-game performance.
 
 ## Project history
 
@@ -250,7 +250,7 @@ The ZIP maps [source modules](scripts/rydeme/lib/) to `scripts/lib/rydeme/`. The
 
 ### Install and recover
 
-Use the [manual upgrade and rollback guide](releases/v0.6.1/). Keep current player stores and saves when restoring runtime files. Older installer receipts describe the older build only.
+Use the [manual upgrade and rollback guide](releases/v0.6.2/). Keep current player stores and saves when restoring runtime files. Older installer receipts describe the older build only.
 
 ### Driver data
 
@@ -278,7 +278,7 @@ Run `python tools/sync.py "C:\Example\Game\scripts" --watch` once from this chec
 - [ ] Repeat the Downtown pickup with a parked car near the pavement. Check three distinct riders or safe reduction if all spots are blocked.
 - [ ] Test Group and RydePool with shared and separate drops. Check each turn, exit, final receipt, cancellation and no Developer cash.
 - [ ] Compare Ride Types at noon and night on foot and in a vehicle, with Daylight contrast on and off. Check Home and Activity.
-- [ ] On v0.6.1, check the startup log for missing imports, confirm one phone registration, then open each tab and test a request. Verify dispatch, navigation, boarding, settlement and cleanup before and after a restart.
+- [ ] On v0.6.2, check the startup log for missing imports, confirm one phone registration, then open each tab and test a request. Verify dispatch, navigation, boarding, settlement and cleanup before and after a restart.
 - [ ] Check Perks & Rewards and Developer Preview Benefits, button colour, focus and Back on keyboard and controller. Try Reduced, Normal and Off, both Diamond presets and a preferred purpose. Confirm changes leave displayed quotes intact.
 - [ ] Open the app once. Check the version, chooser, totals, safety holds and System Information. Decline an offer, then explicitly accept one. Offers stay off native banners.
 - [ ] Complete and decline successive Developer rides without signing in again. Check that Stop testing stops new offers and the game balance stays unchanged.

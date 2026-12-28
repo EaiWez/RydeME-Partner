@@ -2,7 +2,7 @@
 
 ## v0.6.2 · Hotfix
 
-[Owner UAT passed](docs/testing/0.6.2-uat.md). Source integration approved for develop and main. The latest published package remains v0.6.1.
+[Manual ZIP and rollback](rydeme-partner/releases/v0.6.2/) · [Verification and owner UAT](docs/testing/0.6.2-uat.md) · [GitHub release](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.2)
 
 ### Quick Phone Access
 
@@ -10,7 +10,7 @@
 
 ### Vehicle classification and wording
 
-Development changes following the owner-approved XL definition and [issue #3](https://github.com/diskondire/RydeME-Partner/issues/3). The published v0.6.1 package is unchanged.
+Includes the owner-approved XL definition and fixes for [issue #3](https://github.com/diskondire/RydeME-Partner/issues/3).
 
 - Defined RydeXL and RydePlus XL as eligible larger SUVs and MPVs. Ordinary bookings retain a maximum of three passengers plus the driver.
 - Aligned XL's live seat requirement with those ordinary bookings: three usable passenger positions, rear passenger door access and at least one accessible free seat. Premium classification, condition, rating and boarding checks still apply where required.

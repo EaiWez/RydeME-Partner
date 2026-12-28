@@ -32,7 +32,7 @@ def main():
     parser.add_argument("--verify", action="store_true")
     parser.add_argument("--output", type=Path, default=ROOT / "releases" / ("v" + VERSION))
     args = parser.parse_args()
-    name = "RydeMe v" + VERSION + ".zip"
+    name = "RydeMe.v" + VERSION + ".zip"
     data = render()
     digest = sha256(data).hexdigest()
     files = {name: data, "SHA256SUMS.txt": (digest + "  " + name + "\n").encode()}

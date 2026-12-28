@@ -2,9 +2,9 @@
 
 # RydeME Partner
 
-**v0.6.2 source · Quick Phone Access · Windows · GTA VI 1.0.2.1 · VISE 1.0.0**
+**v0.6.2 · Quick Phone Access · Windows · GTA VI 1.0.2.1 · VISE 1.0.0**
 
-[Download the published v0.6.1 ZIP from GitHub](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.1) · [Manual installation and checksum](rydeme-partner/releases/v0.6.1/) · [Previous v0.5.6 package](rydeme-partner/releases/v0.5.6/)
+[Download RydeMe v0.6.2](https://github.com/diskondire/RydeME-Partner/releases/download/v0.6.2/RydeMe.v0.6.2.zip) · [Manual installation and checksum](rydeme-partner/releases/v0.6.2/) · [Previous v0.6.1 package](rydeme-partner/releases/v0.6.1/)
 
 RydeME Partner is an independent ride-hailing career mod for GTA VI. Choose the requests you want, pick up riders in Leonida and build your reputation as a driver.
 
@@ -14,7 +14,7 @@ RydeME Partner is an independent ride-hailing career mod for GTA VI. Choose the 
 
 ## v0.6.2 hotfix
 
-Owner UAT passed for the [v0.6.2 source](docs/testing/0.6.2-uat.md). The published v0.6.1 package does not include these changes.
+[Release notes](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.2) · [Verification and owner UAT](docs/testing/0.6.2-uat.md)
 
 - **Quick Phone Access** opens RydeME when you open the phone online. Press Back from Home to use the native phone menu. To turn it off, go offline and open **Settings → Configuration → Quick Phone Access**. New and upgrading players start with it on unless they saved an off preference.
 - **Vehicle eligibility** includes the Aleutian and Cavalcade XL for eligible XL bookings. Ordinary rides still take up to three passengers. RydeVans remains a separate Shuttle service.
@@ -22,9 +22,9 @@ Owner UAT passed for the [v0.6.2 source](docs/testing/0.6.2-uat.md). The publish
 
 ## Installation
 
-Install the full [VISE 1.0.0 runner](https://github.com/letilav0/VISE/releases/tag/v1.0.0) separately. Download the manual ZIP from the [release page](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.1), verify its SHA-256 and extract it outside the game folder. Close the game, launcher and any settings watcher. Back up `scripts` including hidden files, profiles and story saves.
+Install the full [VISE 1.0.0 runner](https://github.com/letilav0/VISE/releases/tag/v1.0.0) separately. Download the manual ZIP from the [release page](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.2), verify its SHA-256 and extract it outside the game folder. Close the game, launcher and any settings watcher. Back up `scripts` including hidden files, profiles and story saves.
 
-Merge the extracted `scripts` folder into the game root. Overwrite matching Partner runtime files only. Keep `scripts/.data`, existing settings and all other mods. Check `vise.log` for `v0.6.1 loaded`. See the [upgrade and rollback instructions](rydeme-partner/releases/v0.6.1/) before upgrading a customized copy.
+Merge the extracted `scripts` folder into the game root. Overwrite matching Partner runtime files only. Keep `scripts/.data`, existing settings and all other mods. Check `vise.log` for `v0.6.2 loaded`. See the [upgrade and rollback instructions](rydeme-partner/releases/v0.6.2/) before upgrading a customized copy.
 
 ## RydeVans in v0.6.1
 
@@ -85,7 +85,7 @@ You can go online on foot. Requests start once you’re driving an eligible vehi
 
 ### 🚕 Ride Services
 
-The XL definitions below describe the **v0.6.2 source**. The published v0.6.1 ZIP retains the earlier XL eligibility checks. See the [current vehicle policy](rydeme-partner/README.md#ride-types-and-vehicle-eligibility).
+The XL definitions below describe the **v0.6.2**. The published v0.6.1 ZIP retains the earlier XL eligibility checks. See the [current vehicle policy](rydeme-partner/README.md#ride-types-and-vehicle-eligibility).
 
 | Ride service | Vehicle category | Passengers per booking, excluding the driver |
 | --- | --- | --- |

@@ -1,8 +1,8 @@
 # RydeME Partner — Master Coordination
 
-**v0.6.2 · Owner UAT passed.** Source integration on develop and main is approved for the [tested hotfix](../testing/0.6.2-uat.md). Quick Phone Access defaults on and respects saved opt-outs. This approval covers the source and documentation only. Continue new work on develop.
+**v0.6.2 · Owner-approved stable release** · [Manual ZIP](../../rydeme-partner/releases/v0.6.2/) · [Verification and UAT](../testing/0.6.2-uat.md). Quick Phone Access defaults on and respects saved opt-outs. Continue new work on develop.
 
-**v0.6.1 · Latest published package** · [Manual ZIP](../../rydeme-partner/releases/v0.6.1/) · [Verification and native follow-up](../testing/0.6.1-release.md). The owner authorized this release on main, its version tag and GitHub Release. Continue new work on develop. Keep future packages manual-only and preserve player stores.
+**v0.6.1 · Previous package** · [Manual ZIP](../../rydeme-partner/releases/v0.6.1/) · [Verification and native follow-up](../testing/0.6.1-release.md). The owner authorized this release on main, its version tag and GitHub Release. Continue new work on develop. Keep future packages manual-only and preserve player stores.
 
 ### v0.6.2 · Vehicle classification and wording
 
