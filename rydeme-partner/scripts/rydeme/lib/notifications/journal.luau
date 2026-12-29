@@ -176,7 +176,9 @@ function J.tickBanner(appOpen,job)
         if U.clock-b.closed<0.5 then return end
     end
     pending=nil
-    local ok,id=pcall(banner,b.title,b.body)
+    -- Keep the full advice on Home and in Driver updates. The native heading is narrower.
+    local heading=if b.title==pickupTitle then "No reachable pickups" else b.title
+    local ok,id=pcall(banner,heading,b.body)
     if not ok then supported=false end
     U.log(string.format("Banner %s / %s / delay=%.1fs",if ok and id then "queued id="..tostring(id)
         else "unavailable",b.title,U.clock-b.at))

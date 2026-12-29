@@ -11,7 +11,7 @@ end
 vise.native.call=function(name,sig,...)
     if name=="VISE::_PHONE_NOTIFY" then
         local heading,body=select(3,...)
-        if buffer.readstring(heading,0,buffer.len(heading)-1)==title then
+        if buffer.readstring(heading,0,buffer.len(heading)-1)=="No reachable pickups" then
             check(buffer.readstring(body,0,buffer.len(body)-1)==advice,"local advice")
             table.insert(notifications,U.clock)
         end
