@@ -35,8 +35,8 @@ P.items={
     {"destroyed","Destroyed vehicle",180,"Initial suspension for vehicle loss",15,600,15,"s"},
 }
 -- Phone-only toggle. Keep existing INI files and companion snapshots compatible.
-table.insert(P.items,{"demandAlerts","Dispatcher alerts",false,"Nearby demand changes between bookings"})
-table.insert(P.items,{"demandMap","Demand map",false,"Show high demand zones while online"})
+table.insert(P.items,{"demandAlerts","Dispatcher alerts",true,"Nearby demand changes between bookings"})
+table.insert(P.items,{"demandMap","Demand map",true,"Show high demand zones while online"})
 table.insert(P.items,{"quickPhone","Quick Phone Access",true,"Online only. Back returns to the phone menu."})
 table.insert(P.items,{"smallTalk","Passenger conversation",false,"Occasional conversation on longer trips"})
 P.booking={

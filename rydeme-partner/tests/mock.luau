@@ -8,6 +8,7 @@ local function check(v,what)
     checks += 1
 end
 local kv, blobs, logs, keys, buttons, ids = {}, {}, {}, {}, {}, {}
+if demandOptOut then kv.pro_settings_v1={demandMap=false,demandAlerts=false} end
 if not firstUse then kv.rdyeme_guide_v1={seen=true} end
 -- Use the R3 Economy-only test driver's explicit preferences in fare fixtures.
 -- The 0.4 migration suite also starts with empty storage for default checks.

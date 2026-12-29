@@ -431,6 +431,7 @@ local function phone_tick()
         if arg == ACTION_BACK or arg == ACTION_CLOSE then
             if not Screen.back() then leaveQuick() end
         elseif arg == ACTION_OPEN or arg == ACTION_SELECT then
+            log(string.format("Quick Phone Access: press (%08X)",arg))
             Screen.select(hooks.toggle, hooks.ready())
         end
         return

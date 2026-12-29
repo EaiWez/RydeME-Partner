@@ -90,10 +90,9 @@ local servicePause=services.paused
 services.paused=yes
 check(not Ride.pickupWarning(),"hidden while requests paused")
 services.paused=servicePause
-check(not prefs.demandAlerts,"dispatcher alerts opt in")
+check(prefs.demandAlerts,"dispatcher alerts default on")
 local capped,repeatedAt=0,nil
 local start=notifications[1]
-prefs.demandAlerts=true
 for i=1,4200 do
     local prior=U.clock-start
     prefs.demandAlerts=prior<89 or prior>=115

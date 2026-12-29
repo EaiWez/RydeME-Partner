@@ -132,7 +132,7 @@ type Consent = {
     action:string, driver:number, epoch:number, revision:number, generation:number,
     binding:number, first:boolean, painted:boolean, armed:boolean,
 }
-local Guard={pending=nil :: Consent?,shiftUntil=0,actionFrame=false}
+local Guard={pending=nil :: Consent?,shiftUntil=0,actionFrame=false,offerArmed=false}
 
 local Benefits:any={active=false}
 local Dev={
@@ -2575,6 +2575,7 @@ local function sync()
     if active ~= shown then
         history = false
         shown = active
+        Guard.offerArmed=false
         Guard.routeJob,Guard.routePages=nil,nil
         if active and active==Offer.peek() then active.keep,active.protectionFailed=nil,nil end
         if active then firstGuide=false end
@@ -2676,6 +2677,10 @@ function M.select(toggle: () -> (), ready:boolean?)
         -- still enforces the stop, phase and explicit second choice.
         if not Guard.actionFrame or not Guard.phoneOpen() then return end
         if shown~=Offer.peek() and (shown~=Ride.trip() or not Phone.tripSurface(H.player_ped())) then return end
+    end
+    if bookingOpen and shown and shown==Offer.peek() and not Guard.offerArmed then
+        U.log("phone offer: ignored Select before neutral frame")
+        return
     end
     nextPress = U.clock + 0.2
     if Benefits.active then Benefits.choose() return end
@@ -3043,6 +3048,14 @@ function M.tick()
         local verified,painted=Phone.frame(me,paint)
         rendered=verified==true
         Guard.actionFrame=rendered or painted==true
+    end
+    -- A held Home action can repeat past the opening debounce. Require a
+    -- neutral frame on the submitted offer, then let native events drive it.
+    if not (Guard.actionFrame and bookingOpen and shown and shown==Offer.peek()) then
+        Guard.offerArmed=false
+    elseif not Guard.offerArmed or U.clock<nextPress then
+        local input=vise.input :: any
+        Guard.offerArmed=not ((input.is_down and input.is_down(13)) or (input.pad_is_down and input.pad_is_down("A")))
     end
     if c and Guard.pending==c then
         if not Guard.valid(c,true) then Guard.invalidate() return end

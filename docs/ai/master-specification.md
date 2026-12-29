@@ -10,7 +10,7 @@ The starting source is tag `v0.5.5-dev.14` at [`975a1103502b9b006243120f53b14f5d
 
 The [current test record](../testing/0.7-uat.md) supersedes the early trial description. Separate local route availability from demand. Preserve trip limits, booking eligibility, player settings and accepted quotes. Time, rain, purpose and pickup location influence dispatch. Airport and Nightlife have a geographic supplement of up to 0.15×. Combined demand caps at 2.00×.
 
-- Demand map and Dispatcher alerts are independent opt-ins under Settings → Configuration. Retain Home guidance when map support is missing. Respect existing saved values.
+- Demand map and Dispatcher alerts default to on independently under Settings → Configuration. Each missing value inherits on, including during an upgrade. Honour a saved false for either option. Retain Home guidance when map support is missing. Respect existing saved values.
 - Display up to 12 qualifying areas. Use amber for High (1.25× to below 1.50×) and orange-red for Very high (1.50× and above). Use district, category and tier with a short fallback when district text is unavailable or unsafe. Keep the native radius and leave booking navigation alone.
 - Two consecutive route misses show local pickup advice with the demand rate still visible. Keep the first warning. With alerts enabled, allow one reminder on a further failed search after 90 active seconds. Clear on a valid pickup, relocation of at least 500 m or sign-out. Give priority to offers, rides and safety holds.
 - Driver updates and native banners are transient. Do not add SMS conversations, persistent notification state, automatic waypoints or extra weather assumptions.

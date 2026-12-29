@@ -1,6 +1,6 @@
 # RydeME Partner v0.6.2
 
-**Development preview** · [v0.7 testing and known limitations](../docs/testing/0.7-uat.md). The driver guide below describes the published v0.6.2 package. In the v0.7 build, go offline to turn on **Demand map** or **Dispatcher alerts** in **Settings → Configuration**. Both start off. Check Home for pickup availability even if both are off.
+**Development preview** · [v0.7 testing and known limitations](../docs/testing/0.7-uat.md). The driver guide below describes the published v0.6.2 package. In the v0.7 build, **Demand map** and **Dispatcher alerts** start on. Go offline and open **Settings → Configuration** to switch either one off. Upgrading keeps your saved choices. Home still shows pickup availability with both off.
 
 [Verification and owner UAT](../docs/testing/0.6.2-uat.md) · [GitHub release](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.2)
 

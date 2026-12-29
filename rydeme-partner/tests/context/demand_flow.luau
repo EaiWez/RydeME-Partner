@@ -10,6 +10,8 @@ C.tick=function(p,dt)
     original(p,dt)
 end
 local prefs=require("rydeme/storage/preferences").values
+check(prefs.demandAlerts and prefs.demandMap,"new profile enables demand features")
+prefs.demandAlerts=false
 local config=require("rydeme/core/config").demand
 local journal=require("rydeme/notifications/journal")
 local banners=0
@@ -43,7 +45,7 @@ open()
 local text=require("rydeme/ui/text")
 check(lines["Dispatcher  /  "..text.stopName(here.tip.name,30)] and lines[text.distance(here.tip.distance,2).." away"],"named target and distance")
 check(lines[string.format("%s demand  /  Potential %.2fx",here.tip.level,here.tip.rate)],"target level and potential surge")
-check(not prefs.demandAlerts and banners==0,"no default alerts")
+check(not prefs.demandAlerts and banners==0,"explicit opt-out suppresses alerts")
 prefs.demandAlerts=true
 frame()
 check(banners==0,"no alert over Home")

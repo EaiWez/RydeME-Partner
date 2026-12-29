@@ -1,7 +1,9 @@
 -- The old boarding suites supply their own synthetic stops, routes and delays.
 -- Exercise the staged ride lifecycle around that same boundary.
+local fixtureContext=loaders["rydeme/dispatch/context"]()
 loaded["rydeme/dispatch/context"]={
-    recovery=loaders["rydeme/dispatch/context"]().recovery,
+    recovery=fixtureContext.recovery,
+    clusterWeight=fixtureContext.clusterWeight,
     limits=function(_,limit) return limit,nil end,
     new=function(from,_,_,kind)
         return {tried=0,probes=0,seconds=0,routes=0,pick=loaded["rydeme/locations/pick"].pickup_choice(from),kind=kind,purpose="Business"}

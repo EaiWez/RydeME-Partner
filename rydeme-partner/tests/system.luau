@@ -31,17 +31,34 @@ check(not settings.values.quickPhone and not loaders["rydeme/storage/preferences
 selectRow()
 check(settings.values.quickPhone,"reenable shortcut")
 move(38)
-check(lines["Demand map"] and settings.values.demandMap==false,"map opt in")
+check(lines["Demand map"] and settings.values.demandMap,"demand map defaults on")
 selectRow()
-check(settings.values.demandMap and loaders["rydeme/storage/preferences"]().values.demandMap,"saved map choice")
+local reloadPrefs=loaders["rydeme/storage/preferences"]
+check(not settings.values.demandMap and not reloadPrefs().values.demandMap,"saved map opt-out")
+check(reloadPrefs().values.demandAlerts,"disabling map leaves alerts on")
 selectRow()
-check(not settings.values.demandMap,"disable map")
+check(settings.values.demandMap and reloadPrefs().values.demandMap,"reenable map")
 move(38)
-check(lines["Dispatcher alerts"] and not settings.values.demandAlerts,"alerts opt in")
+check(lines["Dispatcher alerts"] and settings.values.demandAlerts,"dispatcher alerts default on")
 selectRow()
-check(loaders["rydeme/storage/preferences"]().values.demandAlerts and not settings.values.demandMap,"alerts independent of map")
+check(not reloadPrefs().values.demandAlerts and reloadPrefs().values.demandMap,"saved independent alert opt-out")
 selectRow()
-check(not loaders["rydeme/storage/preferences"]().values.demandAlerts,"alerts opt out persisted")
+check(reloadPrefs().values.demandAlerts,"reenable alerts")
+do
+    local read=vise.storage.get
+    local legacy={quickPhone=false,baseFare=28}
+    vise.storage.get=function(k)
+        if k=="pro_settings_v1" then return legacy end
+        return read(k)
+    end
+    local upgraded=reloadPrefs().values
+    check(upgraded.demandMap and upgraded.demandAlerts and not upgraded.quickPhone and upgraded.baseFare==28,"legacy settings inherit demand defaults only")
+    check(legacy.demandMap==nil and legacy.demandAlerts==nil,"no write on upgrade")
+    legacy.demandMap,legacy.demandAlerts=false,false
+    local off=reloadPrefs().values
+    check(not off.demandMap and not off.demandAlerts,"both saved demand opt-outs preserved")
+    vise.storage.get=read
+end
 
 -- Separate callback work from wall gaps. A sample window must not span pauses.
 do

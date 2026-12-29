@@ -74,14 +74,18 @@ local experiment = true
     tests.push('offer_transition','unload_receipt')
     const original=JSON.parse(read('tests/context/p0-traces.json'))
     const dynamic=JSON.parse(read('tests/context/demand-traces.json'))
-    const verified = new Set(), weighted = new Set()
+    const alerts=JSON.parse(read('tests/context/alerts-traces.json'))
+    const verified = new Set(), weighted = new Set(), withAlerts = new Set()
     // Exercise the original passenger traces on the control dispatch as well
     // as the new routes. Never replace the earlier oracle with a fresh digest.
     const cases=tests.map(test=>[test,false])
     if (process.env.RYDE_TRACE) {
+      // Keep both historical digest sets by replaying saved opt-outs.
+      // Default-on adds eligibility reads and can refresh the seat cache earlier.
+      for (const name of Object.keys(alerts)) cases.push([name,false,true])
       for (const name of [...Object.keys(dynamic),'rural']) cases.push([name,true])
     }
-    for(const [test,control] of cases) {
+    for(const [test,control,optOut] of cases) {
       if(process.argv.length>2 && !process.argv.slice(2).includes(test)) continue
       const own=demandTests.includes(test) || ['chains','storage051','driving','messages','rolling','bike_d2','bike_mount','bike_place','bike_block','bike_fail','hotel','economy','vans_economy','trials','edges','integration','hotel_payment','rural','retry','purpose','airport','airport_ui','matrix'].includes(test)
       let fixture=own ? read('tests/context/roads.luau') : ''
@@ -184,7 +188,7 @@ Group.capacity=function(car) return math.min(2,capacity(car)) end
       }
       const cpu=process.cpuUsage()
       // VISE omits the utf8 library. Shadow it before defining the module loaders.
-      const hostScope=test==='demand_map' ? 'local utf8=nil\n' : ''
+      const hostScope=(test==='demand_map' ? 'local utf8=nil\n' : '')+(optOut?'local demandOptOut=true\n':'')
       try { const result=await vm.loadstring(hostScope+bundle+setup+'local firstUse='+(test==='navigation04')+'\nlocal freshProfile='+(['ui_consistency','benefits056','phone','migration04','navigation04','focus04','quick_phone','launch07','combined09'].includes(test))+'\n'+read('tests/mock.luau')+'\n'+fixture+'\n'+source,test,true)()
         if (trace) {
           const rows = result[0]
@@ -200,16 +204,18 @@ Group.capacity=function(car) return math.min(2,capacity(car)) end
           // Verified every prior row in order. Only identity, seat and zero-delta
           // balance reads added for the six release blockers.
           const candidate=!control && Object.hasOwn(dynamic,test)
-          const expected = (candidate ? dynamic : original)[test]
+          const defaults=!control && !optOut
+          const expected = (defaults ? alerts : candidate ? dynamic : original)[test]
           if (process.env.RYDE_TRACE==='verify') {
             if (expected!==digest) throw Error('passenger trace diverged: '+test)
-            if(candidate) weighted.add(test)
+            if(defaults) withAlerts.add(test)
+            else if(candidate) weighted.add(test)
             else verified.add(test)
           }
         }
       } catch(err) { console.error(test, err.message); process.exitCode=1; continue }
       const used=process.cpuUsage(cpu)
-      console.log(control?'control':mode,test,'passed',(used.user+used.system)/1000,'CPU ms')
+      console.log(control?'control':optOut?'opt-out':mode,test,'passed',(used.user+used.system)/1000,'CPU ms')
     }
     if (process.env.RYDE_TRACE==='verify' && process.argv.length===2) {
       const names = Object.keys(JSON.parse(read('tests/context/dev1-traces.json')))
@@ -218,6 +224,9 @@ Group.capacity=function(car) return math.min(2,capacity(car)) end
       console.log('Verified all 11 passenger traces')
       if (weighted.size!==6) throw Error('Incomplete demand passenger traces')
       console.log('Verified all 6 weighted route traces')
+      if (withAlerts.size!==names.length || names.some(name=>!withAlerts.has(name)))
+        throw Error('Incomplete default-on passenger traces')
+      console.log('Verified all 11 default-on passenger traces')
     }
   }
 } finally { vm.destroy() }

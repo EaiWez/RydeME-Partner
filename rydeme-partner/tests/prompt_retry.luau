@@ -23,6 +23,7 @@ buttons[2]=true frame() buttons[2]=false
 local q=require("rydeme/notifications/journal").queue
 check(q[#q].title=="Booking declined" and q[#q].detail=="","decline title alone")
 check(not Offer.pending() and not Ride.on_ride(),"fresh decline")
+check(table.concat(logs,"\n"):match("booking decline after [%d.]+s / source=HUD"),"fresh HUD response traced")
 for i=1,650 do frame() if Offer.peek() and Offer.peek().up then break end end
 check(Offer.peek() and Offer.peek()~=c and Offer.peek().up,"next HUD without phone")
 unload()

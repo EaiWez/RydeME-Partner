@@ -112,6 +112,7 @@ function M.tick(dt: number, sits: boolean, cab: string, validate: ((string, any)
     c.ready = sits and Line.offer_ready()
     local phone = phone_out()
     local reply,balance = c.phoneAnswer,c.balance
+    local fromPhone = reply ~= nil
     c.phoneAnswer,c.balance = nil,nil
     -- Keep refuelling independent of visibility and the shared deadline.
     local canPrompt = c.ready and not phone and not Pump.at(cab)
@@ -134,7 +135,7 @@ function M.tick(dt: number, sits: boolean, cab: string, validate: ((string, any)
         -- A rejected protection request leaves the original timer and card intact.
         if validate then reply=validate(reply,balance) elseif reply=="keep" then reply=nil end
         if not reply then return nil end
-        log(string.format("booking %s after %.1fs",reply,c.t))
+        log(string.format("booking %s after %.1fs / source=%s",reply,c.t,if fromPhone then "phone" else "HUD"))
         M.stop()
         if reply == "accept" then Marks.second(c.dest, Marks.NAME_DEST) end
         return reply

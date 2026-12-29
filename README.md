@@ -180,7 +180,7 @@ RydeME Partner remains under active development. Feedback and bug reports are al
 
 ### v0.7 preview · Where are riders waiting?
 
-In the [v0.7 preview](docs/testing/0.7-uat.md), the optional demand map highlights busy pickup areas. Amber icons show High demand and orange-red icons show Very high demand. The circles keep the game's shading. The driver app also warns you when it can't find a route to a pickup. **The current download is v0.6.2.**
+In the [v0.7 preview](docs/testing/0.7-uat.md), the demand map highlights busy pickup areas. The map and dispatcher alerts start on unless you previously switched them off. Amber icons show High demand and orange-red icons show Very high demand. The circles keep the game's shading. The driver app also warns you when it can't find a route to a pickup. **The current download is v0.6.2.**
 
 ![Development preview of the demand map, ride offer and phone route in Vice City](docs/promo/demand-preview.jpg)
 
