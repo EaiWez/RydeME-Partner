@@ -77,13 +77,7 @@ Before you accept a ride, check why the passenger is travelling and how many sto
 
 ## Driver app
 
-| Home | Ride Types |
-| :---: | :---: |
-| ![Home with earnings, driver rating and dispatch status](docs/promo/home.jpg) | ![Ride Types showing vehicle requirements for XL and premium rides](docs/promo/ride-types.jpg) |
-| **Activity** | **Help Centre** |
-| ![Completed trips with individual fares and ratings](docs/promo/activity.jpg) | ![Help Centre topics for rides, payments and driver safety](docs/promo/help-centre.jpg) |
-
-Select an image to enlarge it. Screens and controls vary by build.
+Screens and controls vary by build.
 
 <details>
 <summary>Earlier driver app screenshots (v0.4)</summary>
@@ -100,12 +94,22 @@ Select an image to enlarge it. Screens and controls vary by build.
 
 You can go online on foot. Requests start once you’re driving an eligible vehicle with a free seat and a ride type enabled.
 
-- **Home** — Check your earnings, completed trips, driver rating, demand and available bonuses at a glance.
-- **Ride Types** — Choose the services you want to offer and see which ones your vehicle qualifies for.
-- **Activity** — Review previous trips, earnings, receipts and driving performance.
-- **Career** — Track your reputation, unlock membership benefits, view achievements and manage driver profiles.
+#### Home
+
+Check your earnings, completed trips, driver rating, demand and available bonuses at a glance.
+
+![Home with earnings, driver rating and dispatch status](docs/promo/home.jpg)
+#### Activity
+
+Review previous trips, earnings, receipts and driving performance.
+
+![Completed trips with individual fares and ratings](docs/promo/activity.jpg)
 
 ### 🚕 Ride Services
+
+Choose the services you want to offer and see which ones your vehicle qualifies for on the **Ride Types** screen.
+
+![Ride Types showing vehicle requirements for XL and premium rides](docs/promo/ride-types.jpg)
 
 The XL definitions below describe the **v0.6.2**. The published v0.6.1 ZIP retains the earlier XL eligibility checks. See the [current vehicle policy](rydeme-partner/README.md#ride-types-and-vehicle-eligibility).
 
@@ -126,6 +130,8 @@ RydePool is a booking type available on RydeLite, RydeGo and RydeXL. It collects
 
 ### 🏆 Driver Career & Rewards
 
+Track your reputation, unlock membership benefits, view achievements and manage driver profiles on the **Career** screen.
+
 - Progress through five membership tiers, from Bronze to Diamond.
 - Discover the benefits available at each membership level.
 - Track milestones, achievements and driving performance.
@@ -134,10 +140,15 @@ RydePool is a booking type available on RydeLite, RydeGo and RydeXL. It collects
 ### ⚙️ More Control & Customisation
 
 - **Driver Profiles** — Maintain separate driving careers for Lucia and Jason.
-- **Help Centre** — Access useful guides and frequently asked questions directly from the app.
 - **Daylight Contrast** — Improve screen visibility when driving during the day.
 - **Customisable Settings** — Adjust your gameplay preferences directly from your phone.
 - **Improved Navigation** — Move between screens using a simpler, controller-friendly interface.
+
+### Help Centre
+
+Access guides and frequently asked questions from the app.
+
+![Help Centre topics for rides, payments and driver safety](docs/promo/help-centre.jpg)
 
 ### 🎮 Getting Around
 
