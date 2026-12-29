@@ -1210,6 +1210,7 @@ local function commercial(id)
         check((n==4 or n==5) and card.info.rideId=="RydeVans" and not card.info.test
             and card.info.kind=="Group" and card.pickup.slot~=previous,"fresh commercial Group")
         local before,paid,oldCount=credits,driverStats.money,journal.count
+        local bank=vise.native.call("VISE::_ADD_CASH","u32,i64->i64",0x545AA73A,0)
         Offer.respond(card,"accept")
         frame(.1)
         local j=Ride.trip()
@@ -1237,12 +1238,20 @@ local function commercial(id)
             and journal.count==oldCount+1 and driverStats.money==paid+row.total,"profile receipt")
         check(driverStats.rides==rides+trial and driverStats.reviews==reviews+trial,"membership and review progress")
         check(not Pay.finish(j.ticket,cab,0,j.record,true) and credits==before+1,"one real bank call")
+        local claim=kv["rdyeme_settlement_v1_"..id]
+        local saved=loaders["rydeme/notifications/journal"]().read(row.id)
+        check(claim and claim.owner==id and claim.phase=="done" and claim.receipt==row.id
+            and claim.due==row.total and claim.accepted==row.total,"Shuttle terminal payment marker")
+        check(saved and saved.total==row.total and saved.gross==card.info.gross
+            and vise.native.call("VISE::_ADD_CASH","u32,i64->i64",0x545AA73A,0)-bank==row.total,
+            "Shuttle quote, durable receipt and bank delta agree")
         for _,ped in roster do check(exits[ped]==1,"commercial unload") end
         released()
     end
     if id==2 then
         -- A real progressive Group may have seated the lead while the remaining
         -- passengers are still approaching. Inject only the danger observation.
+        local serial=kv.rdyeme_settlement_v1_2.serial
         waitFor(function() return Offer.peek() and Offer.peek().started end,"next Shuttle offer",1100)
         Offer.respond(Offer.peek(),"accept")
         frame(.1)
@@ -1267,6 +1276,8 @@ local function commercial(id)
         fare.danger=original
         check(seen and j.record.row.status=="Pickup cancelled" and j.record.row.total==0,"unpaid partial Shuttle")
         check(driverStats.rides==rides+4 and driverStats.reviews==reviews+4 and credits==8,"no new payout or review")
+        check(kv.rdyeme_settlement_v1_2.serial==serial and not Pay.finish(j.ticket,cab,0,j.record,true),
+            "interrupted Shuttle cannot consume another claim or settle later")
         released()
         waitFor(function() return Offer.peek() and Offer.peek().started end,"new offer after unsafe pickup",1100)
     end

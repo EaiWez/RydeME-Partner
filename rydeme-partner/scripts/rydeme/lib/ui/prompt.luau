@@ -119,16 +119,18 @@ end
 
 function M.sampleNavigation()
     local pad=vise.input :: any
-    local fallback=not pad.pad_connected or not pad.pad_connected()
+    -- Re-arm from a neutral sample after a switch to native controls, just
+    -- as on phone open. A held bumper must not switch pages a second time.
+    if pad.pad_just_pressed and pad.pad_connected and pad.pad_connected() then
+        if next(held) then M.resetNavigation() end
+        return
+    end
     for key,action in controls do
-        local down=false
-        if fallback then
-            down=gameDown(0,action) or gameDown(2,action)
-            local id=if key=="LB" then previous elseif key=="RB" then following else nil
-            if id and not down then
-                local ok,value=call("HUD::_UI_PROMPT_IS_PRESSED","i32->b",id)
-                down=ok and value==true
-            end
+        local down=gameDown(0,action) or gameDown(2,action)
+        local id=if key=="LB" then previous elseif key=="RB" then following else nil
+        if id and not down then
+            local ok,value=call("HUD::_UI_PROMPT_IS_PRESSED","i32->b",id)
+            down=ok and value==true
         end
         edges[key]=down and held[key]==false
         held[key]=down

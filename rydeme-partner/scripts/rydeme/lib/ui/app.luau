@@ -43,6 +43,8 @@ local APP_KEY = "RdyeMe"
 -- Observed in 1.0.2.1 Settings clone row 0 (UIEVENTS action parameter).
 local ACTION_SELECT = 0xE4985CC2
 local APP_ICON = "rydeme/media/icons/rdyeme_icon.png"
+-- VISE caches both the name and the file path for the game session.
+local PARTNER_LOGO = "rydeme/media/icons/rdyeme_partnerlogo.png"
 local PHONE_CHANNEL = 0xC44A10D7
 local MSG_FOCUS, MSG_ACTION, ACTION_OPEN, ACTION_CLOSE = 0x984750E7, 0xB841988C, 0xE15DE0A1, 0xDE4D21CB
 local ACTION_BACK = 0x728E4B44
@@ -100,10 +102,14 @@ end
 local function setup_app()
     app_asked = true
     local gameui = (vise :: any).gameui
-    -- The launcher uses the original dedicated 128px picture registration.
+    -- One stable picture for the launcher and all new RydeME banners.
     if gameui ~= nil and gameui.picture_load ~= nil then
-        local ok, key, err = pcall(gameui.picture_load, APP_ICON, "rdyeme_icon")
-        if ok and key then
+        local ok, key, err = pcall(gameui.picture_load, PARTNER_LOGO, "rdyeme_partnerlogo")
+        if not ok or not key or key == 0 then
+            log("Partner logo unavailable, using original launcher registration")
+            ok, key, err = pcall(gameui.picture_load, APP_ICON, "rdyeme_icon")
+        end
+        if ok and key and key ~= 0 then
             app_icon = key
             require("rydeme/notifications/journal").setIcon(key)
         end

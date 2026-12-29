@@ -238,6 +238,15 @@ local function refresh(force: boolean)
     end
     if veh then v.condition,v.body,v.engine = require("rydeme/driving/condition").inspect(veh) end
     profile = Tiers.classify(v)
+    if page==1 and view.online and not profile.reason then
+        profile.demand=Ride.demandHere(veh,profile)
+        if profile.demand and profile.demand.tip then
+            local tip=profile.demand.tip
+            profile.demand.place="Dispatcher  /  "..Text.stopName(tip.name,30)
+            profile.demand.distance=Text.distance(tip.distance,2).." away"
+            profile.demand.outlook=string.format("%s demand  /  Potential %.2fx",tip.level,tip.rate)
+        end
+    end
     if page==2 then cursor=math.min(cursor,#profile.rows) end
     profile.condition,profile.body,profile.engine = v.condition,v.body,v.engine
     if veh ~= lastVehicle or force then
@@ -483,6 +492,7 @@ local function availability(a:number)
     local action=if shown then "Open booking" elseif hold then (if Career.safety()=="unavailable" then "View safety status" else "View suspension")
         elseif view.online then "Go offline" else "Go online"
     local paused=view.online and not shown and not hold and profile.reason~=nil
+    local warning,advice=Ride.pickupWarning()
     local status=if paused then "Dispatch paused" elseif hold then "Dispatch blocked" else (if shown then (if shown==Offer.peek() then "New ride request" else "Ride in progress")
         elseif view.online then "You're Online" else "You're Offline")
     local detail=if hold then safetySummary() elseif shown then shown.info.title
@@ -494,6 +504,9 @@ local function availability(a:number)
         elseif not view.online then "Go online to receive rides"
         elseif Services.paused() then "Requests paused" elseif profile.reason then profile.reason
         else "Receiving ride requests"
+    if warning and advice and view.online and not shown and not hold and not paused then
+        status,detail=warning,advice
+    end
     if cursor==1 and navFocus==BODY then Phone.round_rect(LEFT-5,248,620,166,31,FOCUS,a) end
     if hold then Phone.round_rect(LEFT,253,610,156,26,{11,4,7},a)
     else panel(253,156,if view.online or shown then "online" else "offline",a) end
@@ -521,7 +534,9 @@ local function dashboard(a:number)
     local health=if n then tostring(n).."% health" else "Health unavailable"
     if page==1 then
         local rides,money,seconds=Stats.today()
-        local d=Demand.current()
+        local nearby=if view.online and not Offer.pending() and not Services.active
+            and not Ride.on_ride() and not Career.status() and Ride.cab()==lastVehicle then profile.demand else nil
+        local d=if nearby then nearby.sample else Demand.current()
         local h=d.hour
         local greeting=if not h then "Welcome," elseif h<5 or h>=17 then "Good evening,"
             elseif h<12 then "Good morning," else "Good afternoon,"
@@ -562,8 +577,15 @@ local function dashboard(a:number)
             elseif Services.active then "GPS   /   "..Services.active.point.name
             elseif Profiles.dev() then "Close phone after generating. No real payouts."
             elseif view.online and profile.reason then profile.reason
+            elseif nearby and nearby.tip then nil
             else string.format("Today  %d/%d  +$%d      Week  %d/%d  +$%d",daily,c.daily[1],c.daily[2],weekly,c.weekly[1],c.weekly[2])
-        Phone.line(345,1090,hint,"medium",Phone.fit(hint,"medium",22,608),GREY,a,"center")
+        if hint then
+            Phone.line(345,1090,hint,"medium",Phone.fit(hint,"medium",22,608),GREY,a,"center")
+        else
+            label(LEFT,1075,nearby.place,22,425,WHITE,a)
+            right(1075,nearby.distance,21,145,GREY,a)
+            Phone.line(345,1101,nearby.outlook,"medium",21,GREEN,a,"center")
+        end
         return
     end
     -- The menu atlas is already opaque. Limit linear-light peaks only on
@@ -2786,7 +2808,8 @@ function M.select(toggle: () -> (), ready:boolean?)
 end
 
 local function pressed(key: number, pad: string): boolean
-    return vise.input.just_pressed(key) or (vise.input :: any).pad_just_pressed(pad) or Navigation.navigationPressed(pad)
+    local readPad=(vise.input :: any).pad_just_pressed
+    return vise.input.just_pressed(key) or (readPad and readPad(pad)) or Navigation.navigationPressed(pad)
 end
 
 local function navigate()

@@ -4,7 +4,7 @@ local sprites, count, page={},0,0
 local paths={}
 local tinted={}
 vise.gameui.picture_load=function(path,name)
-    local icons={rdyeme_icon=true,rdyeme_menu=true,rdyeme_ui=true,rdyeme_timer=true}
+    local icons={rdyeme_icon=true,rdyeme_partnerlogo=true,rdyeme_menu=true,rdyeme_ui=true,rdyeme_timer=true}
     local sub=if icons[name] then "icons/" elseif name=="rdyeme_mark" then "branding/" else ""
     check(path=="rydeme/media/"..sub..name..".png","unexpected picture path for "..name)
     paths[name]=path

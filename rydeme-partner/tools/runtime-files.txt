@@ -14,6 +14,7 @@ lib/rydeme/driving/journey.luau
 lib/rydeme/economy/pay.luau
 lib/rydeme/economy/pump.luau
 lib/rydeme/economy/services.luau
+lib/rydeme/locations/demand_map.luau
 lib/rydeme/locations/doors.luau
 lib/rydeme/locations/drops.luau
 lib/rydeme/locations/drops_1.luau
@@ -81,8 +82,19 @@ rdyeme_partner.luau
 rydeme/media/branding/rdyeme_mark.png
 rydeme/media/icons/rdyeme_icon.png
 rydeme/media/icons/rdyeme_menu.png
+rydeme/media/icons/rdyeme_partnerlogo.png
 rydeme/media/icons/rdyeme_timer.png
 rydeme/media/icons/rdyeme_ui.png
+rydeme/media/icons/rydeme_airport.png
+rydeme/media/icons/rydeme_business.png
+rydeme/media/icons/rydeme_demand.png
+rydeme/media/icons/rydeme_general.png
+rydeme/media/icons/rydeme_hotel.png
+rydeme/media/icons/rydeme_leisure.png
+rydeme/media/icons/rydeme_nightlife.png
+rydeme/media/icons/rydeme_residential.png
+rydeme/media/icons/rydeme_shopping.png
+rydeme/media/icons/rydeme_transport.png
 rydeme/media/rdyeme_cjk.png
 rydeme/media/rdyeme_glyphs.png
 rydeme/media/rdyeme_labels.png

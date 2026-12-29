@@ -17,6 +17,7 @@ local Journal = require("rydeme/notifications/journal")
 local Notice = require("rydeme/notifications/card")
 local Stats = require("rydeme/storage/stats")
 local Marks = require("rydeme/locations/marks")
+local DemandMap = require("rydeme/locations/demand_map")
 local Fare = require("rydeme/passengers/fare")
 local Voice = require("rydeme/passengers/voice")
 local Donor = require("rydeme/passengers/donor")
@@ -88,6 +89,7 @@ local function toggle_ready()
     start_at = nil
     log(if ready then "ready" else "signed out")
     if not ready and Ride.busy() then
+        DemandMap.stop()
         Ride.stop_shift(nil, true)
     end
 end
@@ -105,6 +107,7 @@ local function go_offline(why: string, text: string?, failed: boolean?)
     end
     ready = false
     start_at = nil
+    DemandMap.stop()
     Journal.notify("Offline",why,true)
     log("signed out: " .. why)
     if Ride.busy() then
@@ -343,6 +346,7 @@ vise.on_tick(function(dt)
         last_at = nil
         Services.stop(true)
         Demand.reset()
+        DemandMap.forget()
         Career.reset()
         Marks.forget()
         Journal.clearMessages()
@@ -407,6 +411,9 @@ vise.on_tick(function(dt)
     sat = Seat.inside and Ride.cab() ~= nil
     ready_tick()
     Ride.shift_tick(if held then 0 else dt)
+    if not held then
+        DemandMap.tick(U.clock,ready and Pref.values.demandMap and Ride.demandMapActive(),Profiles.epoch)
+    end
     if held then
         return
     end
@@ -429,7 +436,9 @@ vise.on_tick(function(dt)
     end
     Doors.tick(dt)
     Line.tick(dt)
-    Journal.tickBanner(App.isOpen(),Ride.trip())
+    local appOpen=App.isOpen()
+    if ready and Pref.values.demandAlerts and not appOpen then Ride.dispatcher() end
+    Journal.tickBanner(appOpen,Ride.trip())
     local displayed, err = pcall(Notice.events,Ride.trip(),Offer.peek())
     if not displayed and not noticeFault then
         noticeFault = true
@@ -475,6 +484,7 @@ vise.on_tick(function(dt)
 end)
 
 vise.on_unload(function(_reason)
+    DemandMap.stop(_reason)
     flushStages()
     log("unload: discard any unsettled booking")
     pcall(Career.flush)

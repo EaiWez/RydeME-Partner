@@ -80,6 +80,7 @@ local function start(pool,stops,partial,twoSeats)
     return j
 end
 local function done(j,count,bonus)
+    local lastPickup=if j.info.via3 then 1100 elseif j.info.via then 600 else 100
     local before,stars,trips=credits,Stats.now.reviews,Journal.count
     local total=money
     for i=1,count do
@@ -97,6 +98,8 @@ local function done(j,count,bonus)
     local row=Journal.read(trips)
     check(not Ride.on_ride() and Journal.count==trips and (row.completedStops or 1)==count,"one receipt")
     check(Stats.now.reviews==stars+1 and credits==before+1 and money-total==row.total,"one payment and review")
+    check(j.paceMeters==2100-lastPickup+1600*(count-1),
+        "pace retains served drops only, excluding pickup legs")
     check((row.distanceBonus or 0)==bonus and row.total==row.gross+row.tip+row.reward+row.incentive+bonus,"bonus once")
     check(not Pay.finish(j.ticket,cab,0,j.record,true),"no replay")
     for _,ped in roster do check(exits[ped]==1 and releases[ped]==1,"exit and release once") end

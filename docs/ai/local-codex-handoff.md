@@ -1,5 +1,7 @@
 # Local testing
 
+**30 December 2026 · v0.7** — Check [the latest native and offline results](../testing/0.7-uat.md) before using earlier instructions. The development runtime reports v0.7.0 on VISE 1.2.1. Keep v0.6.2 as the public download until the open release checks are resolved. Preserve profiles and receipts. Resume with an authorized native offer-transition check. Leave the separate Taxi work untouched.
+
 Use `develop` for development and testing. For [dev.14](../testing/0.5.5-dev14.md), verify tag `v0.5.5-dev.14`, the exact successful CI commit, the runtime banner and the local overlay manifest. Check the [521-look trial](../testing/0.5.5-dev10-wardrobe.md#developer-expansion-to-521) and [installed differences](../testing/0.5.5-dev10-wardrobe.md#installed-state-and-architecture). Preserve expansion C, Test34, Pilot and the private behaviour and speech version gates. Snapshot current player data before installation. Do not restore a historical snapshot over later play.
 
 The [optimization audit](../testing/0.5.5-dev10-optimization-report.md) remains closed. Preserve Sessions 47 and 48 and the limits of Session 50. Native acceptance of the unified workspace is pending. Check all four internal tabs and the four global destinations with the [UI replay procedure](ui-ux-agent-handoff.md#developer-home--dev14).

@@ -169,9 +169,12 @@ press(33,"Developer profile")
 do
     local original,connected=vise.native.call,vise.input.pad_connected
     vise.input.pad_connected=function() return false end
-    local action=4
+    local action,source,reads=4,2,0
     vise.native.call=function(name,sig,group,control,...)
-        if name=="PAD::IS_CONTROL_PRESSED" then return group==2 and control==action end
+        if name=="PAD::IS_CONTROL_PRESSED" then
+            reads+=1
+            return group==source and control==action
+        end
         return original(name,sig,group,control,...)
     end
     local function sample(expected)
@@ -190,6 +193,28 @@ do
     sample("Developer profile")
     sample("Developer profile")
     buttons[3]=nil
+    -- A bumper already down when VISE loses the pad is not a new press.
+    vise.input.pad_connected=function() return true end
+    reads=0
+    action=4
+    sample("Developer profile")
+    check(reads==0,"connected VISE pad skips native navigation polling")
+    vise.input.pad_connected=function() return false end
+    sample("Developer profile")
+    action=nil
+    sample("Developer profile")
+    action=4
+    sample("RydeBike")
+    action=nil
+    sample("RydeBike")
+    local reader=vise.input.pad_just_pressed
+    vise.input.pad_just_pressed=nil
+    vise.input.pad_connected=function() return true end
+    source=0
+    action=3
+    sample("Developer profile")
+    sample("Developer profile")
+    vise.input.pad_just_pressed=reader
     vise.native.call,vise.input.pad_connected=original,connected
 end
 press("RB","RydeBike")

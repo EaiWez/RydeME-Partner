@@ -17,6 +17,12 @@ const changes=new Set(git('diff','--relative','--name-only',dev1,'--','scripts/'
 const previous=f=>!fs.existsSync(f) || changes.has(f) ? git('show',dev1+':rydeme-partner/'+f) : read(f)
 for (const [label,load] of [['checkout',read],['installed',installed],['dev.1',previous]]) {
   const files = modules()
+  // The historical entry and pre-0.7.1 installations predate the optional map.
+  // A candidate importing it must always supply the actual module.
+  if(label==='dev.1' || (label==='installed' && !process.argv.includes('--verify-live')
+      && !installed('scripts/rdyeme_partner.luau').includes('rydeme/locations/demand_map'))) {
+    files.delete('rydeme/locations/demand_map')
+  }
   if(label==='dev.1') files.set('rydeme/locations/survey','scripts/rydeme/lib/locations/survey.luau')
   files.set('rdyeme_partner','scripts/rdyeme_partner.luau')
   let code = `local vise,loaders,loaded={},{},{}

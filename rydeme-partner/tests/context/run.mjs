@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import { join } from 'node:path'
 import { modules } from '../modules.mjs'
 import { LuauState } from 'luau-web'
 import { fileURLToPath } from 'node:url'
@@ -7,6 +8,43 @@ import { fileURLToPath } from 'node:url'
 process.chdir(fileURLToPath(new URL('../../', import.meta.url)))
 const vm = await LuauState.createAsync()
 const read = path => fs.readFileSync(path, 'utf8')
+// Optional local replay uses the installed, unmodified facade and adapter.
+// None of the host's scripts, native data or binaries enter the repository.
+function mapFixture(root) {
+  let code='\nlocal probe=(function()\n'+read('../developer/diagnostics/demand_map.luau')+'\nend)()\n'
+  code+='local function manualEntry()\n'+read('../developer/diagnostics/rydeme_demand_trial.luau')+'\nend\n'
+  // Optional offline replay against the two source files from VISE v1.2.1.
+  const sdk=process.env.RYDE_MAP_SDK
+  if (sdk) {
+    for (const [id,blob] of Object.entries({
+      game_ui:'efccd4b87ee79e329ce7cecc5bbdf02dd30f292b',
+      game_ui_native:'36baeb6da359a68c1d8b08ec9fbe360054bdf051'
+    })) {
+      const data=fs.readFileSync(join(sdk,id+'.luau'))
+      if (createHash('sha1').update('blob '+data.length+'\0').update(data).digest('hex')!==blob)
+        throw Error('Expected VISE v1.2.1 source for '+id)
+      code+='loaders["'+id+'"]=function()\n'+data.toString('utf8')+'\nend\n'
+    }
+    return code+'local installed=true\nlocal tagged=true\n'
+  }
+  if (!root) return code+'local installed=false\n'
+  const bundle=JSON.parse(read(join(root,'vise-bundle.json')))
+  if (bundle.version!=='1.2.0' || bundle.target_build!=='1.0.2.1') throw Error('Wrong VISE bundle')
+  const hashes={
+    'profiles/natives.1.0.2.1.json':'2ae5631f14f1c71ba3309ec6371226841128af288c10c6068c3819b2e24e15fd',
+    'scripts/lib/game_ui.luau':'4872cc3b3cc1cb414fcf9c06b5a89ff8a98559f49a2df7664a13400e236d114c',
+    'scripts/lib/game_ui_native.luau':'3007344686364731b67c3966e1c0e236a879fc4ac364176173d05637528f280f',
+    'scripts/lib/world_nav.luau':'a7e7075fd8336247d4641c68193cf57a5c383097054464a1aa2b0502555a93bb',
+  }
+  for (const [path,hash] of Object.entries(hashes)) {
+    const data=fs.readFileSync(join(root,path))
+    if (createHash('sha256').update(data).digest('hex')!==hash) throw Error('VISE file changed '+path)
+    if (path.startsWith('scripts/lib/game_ui')) {
+      code+='loaders["'+path.split('/').pop().slice(0,-5)+'"]=function()\n'+data.toString('utf8')+'\nend\n'
+    }
+  }
+  return code+'local installed=true\n'
+}
 try {
   for (const mode of ['release']) {
     const files = modules()
@@ -31,11 +69,33 @@ local experiment = true
     console.log(mode, files.size, 'modules compiled')
     const tests = ['modules','lost_close','prompt_retry','wanted','landing','vans061','flow','events','cornering','combined','journey','brand','phone','fallback','navigation04','focus04','quick_phone','launch07','combined09','system','foundation','storage051','driving','messages','rolling','bike_d2','bike_mount','bike_place','bike_block','bike_fail','hotel','economy','vans_economy','trials','edges','integration','hotel_payment','rural','retry','purpose','airport','airport_ui','matrix','core','patience','cleanup','pavement','career','notification','performance','migration04','safety34','profiles','group','party','boarding','spawn','passenger_tasks','diversity','trio','chains','stops','immersion','vehicle_names','conversation']
     tests.push('distance_units','ui_consistency','reset061','threats','actions056','preferences056','late056','benefits056','names056','receipts056','career056hold','allowance056','usage056','settlement','last_wanted','wardrobe','placement49','stuck49')
-    const verified = new Set()
-    for(const test of tests) {
+    const demandTests = ['demand070','demand_flow','demand_grid','demand_map']
+    tests.push(...demandTests)
+    tests.push('offer_transition','unload_receipt')
+    const original=JSON.parse(read('tests/context/p0-traces.json'))
+    const dynamic=JSON.parse(read('tests/context/demand-traces.json'))
+    const verified = new Set(), weighted = new Set()
+    // Exercise the original passenger traces on the control dispatch as well
+    // as the new routes. Never replace the earlier oracle with a fresh digest.
+    const cases=tests.map(test=>[test,false])
+    if (process.env.RYDE_TRACE) {
+      for (const name of [...Object.keys(dynamic),'rural']) cases.push([name,true])
+    }
+    for(const [test,control] of cases) {
       if(process.argv.length>2 && !process.argv.slice(2).includes(test)) continue
-      const own=['chains','storage051','driving','messages','rolling','bike_d2','bike_mount','bike_place','bike_block','bike_fail','hotel','economy','vans_economy','trials','edges','integration','hotel_payment','rural','retry','purpose','airport','airport_ui','matrix'].includes(test)
+      const own=demandTests.includes(test) || ['chains','storage051','driving','messages','rolling','bike_d2','bike_mount','bike_place','bike_block','bike_fail','hotel','economy','vans_economy','trials','edges','integration','hotel_payment','rural','retry','purpose','airport','airport_ui','matrix'].includes(test)
       let fixture=own ? read('tests/context/roads.luau') : ''
+      if (test==='offer_transition' || test==='unload_receipt') {
+        fixture+=read('tests/world.luau')+'\nlocal replaced='+(test==='offer_transition')+'\n'
+        fixture+=read('tests/interruption_world.luau')+'\n'
+      }
+      if (control) fixture+='\nrequire("rydeme/core/config").demand.dynamic=false\n'
+      if (test==='demand_map') fixture+=mapFixture(process.env.RYDE_VISE_HOME)
+      if (test==='demand_grid') {
+        const levels=process.env.RYDE_GRID==='full' ? 6 : process.env.RYDE_GRID==='dry' ? 1 : 0
+        fixture+='\nlocal gridSize='+levels+'\nlocal gridTiming='+(process.env.RYDE_GRID_TIMING==='1')+'\n'
+        if (process.env.RYDE_DETOUR==='1') fixture=fixture.replace(')*1.2',')*1.55')
+      }
       const pair=['threats','vans061','actions056','preferences056','group','party','boarding','spawn','trio','stops','wardrobe','placement49','stuck49'].includes(test)
       // Run the default wardrobe and import fixtures against the actual shipped pack.
       // Legacy donor traces use their original provider and isolated synthetic world.
@@ -70,14 +130,14 @@ local experiment = true
         if(process.env.RYDE_PHASE_ONE==='1') fixture+=module('phase_one_69','dist/wardrobe/phase_one_69/phase1_01.luau')
         if(local) fixture+=module('phase1_01','dist/wardrobe/city_six/phase1_01.luau')
       }
-      if(pair || ['names056','career056hold','last_wanted','lost_close','prompt_retry','passenger_tasks','wanted','landing','vans061','flow','navigation04','focus04','quick_phone','launch07','combined09','system','safety34','profiles','integration','messages','rolling','hotel_payment','rural','retry','airport_ui','bike_mount','bike_place','bike_block','bike_fail'].includes(test)) {
+      if(pair || ['names056','career056hold','last_wanted','lost_close','prompt_retry','passenger_tasks','wanted','landing','vans061','flow','navigation04','focus04','quick_phone','launch07','combined09','system','safety34','profiles','integration','demand_flow','messages','rolling','hotel_payment','rural','retry','airport_ui','bike_mount','bike_place','bike_block','bike_fail'].includes(test)) {
         let world=read('tests/world.luau')
         if (test==='vans061') {
           fixture=read('tests/context/roads.luau')
           world=world.replace(/local Pick=stub[\s\S]*?loaded\["rydeme\/locations\/pick"\]=Pick/,'')
           world=world.replace('local Ride=require','local chooseRoad=Pick.choose_tick\nlocal Ride=require')
         }
-        if (['integration','messages','rolling','hotel_payment','rural','retry','airport_ui','bike_mount','bike_place','bike_block','bike_fail'].includes(test)) {
+        if (['integration','demand_flow','messages','rolling','hotel_payment','rural','retry','airport_ui','bike_mount','bike_place','bike_block','bike_fail'].includes(test)) {
           world=world.replace(/local Pick=stub[\s\S]*?loaded\["rydeme\/locations\/pick"\]=Pick/,'')
           world=world.replace('local Ride=require',read('tests/context/drive.luau')+'\nlocal Ride=require')
         }
@@ -93,6 +153,7 @@ Group.capacity=function(car) return math.min(2,capacity(car)) end
 `
       const bikeRide=['bike_mount','bike_place','bike_block','bike_fail'].includes(test)
       let source=bikeRide ? 'local scenario="'+test+'"\n'+read('tests/context/bike_mount.luau') : test==='hotel_payment' ? read('tests/context/hotel_payment.luau')+'\n'+read('tests/context/integration.luau') : test==='rural' ? 'local ruralRecovery=true\n'+read('tests/context/integration.luau') : test==='matrix' ? read('tests/context/route_matrix.luau')+read('tests/context/matrix.luau') : read((own?'tests/context/':'tests/')+test+'.luau')
+      if(test==='offer_transition') source+='\n'+read('tests/unload_receipt.luau')
       if(!own) {
         // Keep control fixtures unchanged. Apply the experiment's prices and tip bounds.
         source=source.replace('{13,16,21,29,34,42,53,63}','{40,44,52,68,83,86,104,125}')
@@ -122,7 +183,9 @@ Group.capacity=function(car) return math.min(2,capacity(car)) end
         source += '\nreturn table.concat(traceRows,"\\n")'
       }
       const cpu=process.cpuUsage()
-      try { const result=await vm.loadstring(bundle+setup+'local firstUse='+(test==='navigation04')+'\nlocal freshProfile='+(['ui_consistency','benefits056','phone','migration04','navigation04','focus04','quick_phone','launch07','combined09'].includes(test))+'\n'+read('tests/mock.luau')+'\n'+fixture+'\n'+source,test,true)()
+      // VISE omits the utf8 library. Shadow it before defining the module loaders.
+      const hostScope=test==='demand_map' ? 'local utf8=nil\n' : ''
+      try { const result=await vm.loadstring(hostScope+bundle+setup+'local firstUse='+(test==='navigation04')+'\nlocal freshProfile='+(['ui_consistency','benefits056','phone','migration04','navigation04','focus04','quick_phone','launch07','combined09'].includes(test))+'\n'+read('tests/mock.luau')+'\n'+fixture+'\n'+source,test,true)()
         if (trace) {
           const rows = result[0]
           const digest = createHash('sha256').update(rows).digest('hex')
@@ -136,21 +199,25 @@ Group.capacity=function(car) return math.min(2,capacity(car)) end
           // 094c036 boarding: 25575106e6ab2500bd2b69cce310ab67dee249c9c1a24cac792b804fc063eab4
           // Verified every prior row in order. Only identity, seat and zero-delta
           // balance reads added for the six release blockers.
-          const expected = JSON.parse(read('tests/context/p0-traces.json'))[test]
+          const candidate=!control && Object.hasOwn(dynamic,test)
+          const expected = (candidate ? dynamic : original)[test]
           if (process.env.RYDE_TRACE==='verify') {
             if (expected!==digest) throw Error('passenger trace diverged: '+test)
-            verified.add(test)
+            if(candidate) weighted.add(test)
+            else verified.add(test)
           }
         }
       } catch(err) { console.error(test, err.message); process.exitCode=1; continue }
       const used=process.cpuUsage(cpu)
-      console.log(mode,test,'passed',(used.user+used.system)/1000,'CPU ms')
+      console.log(control?'control':mode,test,'passed',(used.user+used.system)/1000,'CPU ms')
     }
     if (process.env.RYDE_TRACE==='verify' && process.argv.length===2) {
       const names = Object.keys(JSON.parse(read('tests/context/dev1-traces.json')))
       if (names.length!==11 || verified.size!==11 || names.some(name=>!verified.has(name)))
         throw Error('Incomplete passenger trace verification')
       console.log('Verified all 11 passenger traces')
+      if (weighted.size!==6) throw Error('Incomplete demand passenger traces')
+      console.log('Verified all 6 weighted route traces')
     }
   }
 } finally { vm.destroy() }

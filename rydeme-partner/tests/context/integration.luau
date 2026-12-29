@@ -1,15 +1,28 @@
 open()
+local ruralLength
 if ruralRecovery then
     point=sparse
     Stats.now.rides,Stats.now.reviews,Stats.now.stars=10,10,39
+    local step=C.tick
+    C.tick=function(plan,dt)
+        step(plan,dt)
+        if plan.done and not plan.reason then ruralLength=plan.dest.length end
+    end
 end
 local origin=point
 local previous=Stats.now.rides
 selectRow() close()
 check(Ride.on_shift(),"shift")
-for i=1,400 do
-    frame()
-    if Offer.peek() and Offer.peek().started then break end
+for draw=1,(if ruralRecovery then 3 else 1) do
+    for i=1,400 do
+        frame()
+        if Offer.peek() and Offer.peek().started then break end
+    end
+    -- A weighted rural draw can legitimately be short. Keep the original
+    -- deadline per card and the long-trip assertion on the accepted route.
+    if not ruralRecovery or not Offer.peek() or ruralLength>3000 then break end
+    check(ruralLength>=500 and credits==0,"valid short rural alternative")
+    Offer.respond(Offer.peek(),"decline")
 end
 local o=Offer.peek()
 if not o then print(table.concat(logs," | ",math.max(1,#logs-10))) end

@@ -2,6 +2,7 @@
 
 The live [Trello board](https://trello.com/b/7eM3HZRl/gta6-rydeme-partner) is the planning and progress tracker. Milestones and feature priorities may change; planned work is not a release commitment.
 
+- [v0.7 development results and remaining native checks](../docs/testing/0.7-uat.md)
 - [Current approved scope and open checks](../docs/ai/master-specification.md)
 - [Completed changes](../CHANGELOG.md)
 - [Published releases](https://github.com/diskondire/RydeME-Partner/releases)

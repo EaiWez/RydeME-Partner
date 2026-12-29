@@ -1,5 +1,7 @@
 # RydeME Partner v0.6.2
 
+**Development preview** · [v0.7 testing and known limitations](../docs/testing/0.7-uat.md). The driver guide below describes the published v0.6.2 package. In the v0.7 build, go offline to turn on **Demand map** or **Dispatcher alerts** in **Settings → Configuration**. Both start off. Check Home for pickup availability even if both are off.
+
 [Verification and owner UAT](../docs/testing/0.6.2-uat.md) · [GitHub release](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.2)
 
 [v0.6.2 release files and rollback](releases/v0.6.2/) · [Driver guide](#driver-guide) · [Driver profiles](#driver-profiles) · [Credits](#credits)
@@ -216,7 +218,7 @@ Developers can tune [career, pickup, safety, surge and HUD settings](scripts/ryd
 
 ## Verification
 
-See the [v0.6.2 verification record](../docs/testing/0.6.2-uat.md). For source checks, run `npm ci --ignore-scripts` and `npm test` from `rydeme-partner` with Node.js 22 or newer. For a checked-in manual package, `python tools/manual_release.py --verify` compares the checked-in ZIP and checksum with a clean build. Offline checks cannot confirm in-game performance.
+See the [v0.6.2 verification record](../docs/testing/0.6.2-uat.md). For source checks, run `npm ci --ignore-scripts` and `npm test` from `rydeme-partner` with Node.js 22 or newer. For an unpublished candidate, run `python tools/manual_release.py --output <empty-folder>` and then repeat with `--verify` and the same folder. Published versions carry a manual ZIP and checksum. Offline checks cannot confirm in-game performance.
 
 ## Project history
 

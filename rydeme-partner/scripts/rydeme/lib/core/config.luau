@@ -13,7 +13,7 @@ return {
     wardrobeTest34 = true,
     wardrobePhaseOne = false,
     wardrobePilot = true,
-    version = "0.6.2",
+    version = "0.7.0",
     title = "RydeME Partner",
     rideName = function(id: string?): string
         if not id then return "--" end
@@ -56,6 +56,10 @@ return {
     stops = {Fuel=60,Repair=90,perKm=90,maximum=240,radius=40},
     demand = {
         refresh=15, waitScale=1, cap=2, rampMinutes=10,
+        -- Shared demand model. Per-driver preferences are handled separately.
+        dynamic=true, localBonus=0.15, coreRadius=300, edgeRadius=750,
+        standardDense=0.16, standardSparse=0.20, repeatStandard=0.55,
+        guardAfter=5, restrictedAfter=4, shareCap=0.32, adviceCooldown=60,
         -- Start hour, additive premium, name, ordered from midnight
         periods={{0,0.30,"Nightlife"},{3,0,"Quiet hours"},{6,0.35,"Morning peak"},
             {10,0,"Daytime"},{12,0.15,"Lunch"},{14,0,"Afternoon"},

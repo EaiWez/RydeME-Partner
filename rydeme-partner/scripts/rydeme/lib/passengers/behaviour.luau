@@ -25,6 +25,8 @@ export type Job = {
     info: any?,
     boarded: boolean?,
     route_m: number?,
+    tail: number?,
+    paceMeters: number?,
     ticket: any,
     phase: string,
     cab: string,
@@ -160,6 +162,9 @@ end
 
 function M.ride_begins(j: Job)
     j.rolled, j.stood, j.stand_warned = 0, 0, nil
+    -- Freeze the retained drop legs when the moving clock starts. route_m
+    -- changes at each stop and the ticket can include earlier pickups.
+    j.paceMeters = if j.route_m then j.route_m + (j.tail or 0) else nil
     if j.phone_kept and j.fare ~= nil then
         local _, state = has_phone(j.fare)
         log(string.format("the fare brought the phone from the kerb: the game reports phone state %d on the seat", state))
@@ -217,7 +222,7 @@ function M.phone_tick(j: Job, fare: string, dt: number, to_stop: number)
 end
 
 function M.recordPace(j: Job)
-    local route_m = j.route_m or j.ticket.meters
+    local route_m = j.paceMeters or j.route_m or j.ticket.meters
     local rolled = j.rolled or 0
     if rolled >= 10 then
         pace_m += route_m

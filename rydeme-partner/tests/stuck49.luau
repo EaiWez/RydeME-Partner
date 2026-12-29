@@ -94,6 +94,8 @@ local function replay(name)
             if t==60 then placeRider("A",0) end
         elseif name=="occupied" and t==44 then occupants[2]="visitor"
         elseif name=="later occupant" and t==90 then occupants[2]="visitor"
+        elseif name=="deadline occupant" and t==120 then occupants[2]="visitor"
+        elseif name=="deadline arrival" and t==120 then seatOf.A,occupants[2]=2,"A"
         elseif name=="transient" and t==46 then placeRider("A",0)
         elseif name=="redirect" and t>=80 then
             x=102
@@ -129,12 +131,16 @@ local function replay(name)
         check(j.fare=="B" and j.first=="C" and releases.A==1 and not releases.B and not releases.C,
             "retain only both confirmed riders and release failed lead once")
     end
-    if name=="occupied" or name=="later occupant" then check(occupants[2]=="visitor","bystander kept seat") end
+    if name=="occupied" or name=="later occupant" or name=="deadline occupant" then
+        check(occupants[2]=="visitor" and not releases.visitor,"bystander kept seat")
+    end
     return {status=result,n=n,t=t,parked=parked,missed=missed,first=first,second=secondFailure,
         explicit=explicit,stalls=stalls,goals=goals,entered=seen}
 end
 
 local scenarios={"rolling","stationary","retry","stall","empty","walking","entering","transient","occupied","later occupant","redirect","animating"}
+table.insert(scenarios,"deadline occupant")
+table.insert(scenarios,"deadline arrival")
 -- Expectations
 for _,name in scenarios do
     local r=replay(name)
@@ -144,7 +150,11 @@ for _,name in scenarios do
         check(#r.goals==2 and math.abs(r.goals[2].x-r.goals[1].x-0.75)<0.001,"fresh same-seat door goal")
     elseif name=="transient" then
         check(r.n==3 and r.missed==0 and #r.goals==1,"short interruption is not a failed route")
-    elseif name=="occupied" or name=="later occupant" then
+    elseif name=="deadline arrival" then
+        -- All aboard returns before the stopped-time accumulator advances.
+        check(r.n==3 and r.missed==2 and r.t==120 and not releases.A,
+            "confirmed seat at the recovery boundary beats a stale route failure")
+    elseif name=="occupied" or name=="later occupant" or name=="deadline occupant" then
         check(r.n==2 and r.parked==250 and not r.entered.A,"seat loss protects full allowance")
     elseif name=="animating" then
         check(r.n==3 and r.t==150 and not r.entered.A,"retain native entry after the second failed route")

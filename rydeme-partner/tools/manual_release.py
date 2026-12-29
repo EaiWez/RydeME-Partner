@@ -28,11 +28,12 @@ def render():
 
 
 def main():
+    release = "0.7" if VERSION == "0.7.0" else VERSION
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--verify", action="store_true")
-    parser.add_argument("--output", type=Path, default=ROOT / "releases" / ("v" + VERSION))
+    parser.add_argument("--output", type=Path, default=ROOT / "releases" / ("v" + release))
     args = parser.parse_args()
-    name = "RydeMe.v" + VERSION + ".zip"
+    name = "RydeMe.v" + release + ".zip"
     data = render()
     digest = sha256(data).hexdigest()
     files = {name: data, "SHA256SUMS.txt": (digest + "  " + name + "\n").encode()}

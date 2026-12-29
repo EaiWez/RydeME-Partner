@@ -1,5 +1,15 @@
 # RydeME Partner
 
+## v0.7 · In testing
+
+[Verification and open checks](docs/testing/0.7-uat.md) · [Native map issue](https://github.com/diskondire/RydeME-Partner/issues/9)
+
+- Time, rain and local pickup activity inform dispatch, Home recommendations and quoted fares. A quote stays fixed when conditions change.
+- The optional RydeME Demand map shows up to 12 High or Very high areas with category icons and district labels where available. The game controls circle shading.
+- Optional dispatcher banners suggest nearby busy areas and can report rain-related demand. Driver updates keep the latest messages.
+- After two consecutive failed route searches, Home explains why pickups are unavailable. With Dispatcher alerts on, one more warning can appear after 90 seconds of active play.
+- Fixed a phone failure when the game lacks the UTF-8 library. New receipts avoid repeating the Nightlife label when both time and place share that name.
+
 ## v0.6.2 · Hotfix
 
 [Manual ZIP and rollback](rydeme-partner/releases/v0.6.2/) · [Verification and owner UAT](docs/testing/0.6.2-uat.md) · [GitHub release](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.2)

@@ -10,6 +10,7 @@ local rideName = require("rydeme/core/config").rideName
 local Services = require("rydeme/economy/services")
 local Journey = require("rydeme/driving/journey")
 local Demand = require("rydeme/dispatch/demand")
+local DemandConfig = require("rydeme/core/config").demand
 local H = require("vise_helpers")
 local Pick = require("rydeme/locations/pick")
 local Peds = require("rydeme/passengers/peds")
@@ -102,9 +103,16 @@ local NEXT_AFTER_FAIL = 9
 -- them out: an offer never comes at a fixed moment nor the instant the driver sits down. After a drop-off it
 -- counts once more from the end of the stop's goodbye: the ride ends before the fare is out of the cab and speaks.
 local NEXT_MORE_MIN, NEXT_MORE_MAX = 1, 2
-local function dispatchWait(seconds:number,premiumOnly:boolean?):number
+-- Use the driver's area only for the next wait. A fare belongs to its pickup.
+local function dispatchWait(cab:string,vans:boolean?,premiumOnly:boolean?,floor:number,extra:number):number
+    local q=Demand.current()
+    if DemandConfig.dynamic and not vans and not Profiles.dev()
+        and (Demand.activity(1,q.hour,true)>1 or Demand.activity(3,q.hour,true)>1) then
+        q=Demand.at(q,U.position(cab))
+    end
+    local seconds=extra+math.max(floor,Demand.delay(q))+Stats.delay()
     if Profiles.value(10)=="Instant" then return 0 end
-    if premiumOnly and Demand.current().rate==1 then return math.ceil(seconds*1.25) end
+    if premiumOnly and q.rate==1 then return math.ceil(seconds*1.25) end
     return seconds
 end
 local function next_more(): number
@@ -117,7 +125,8 @@ type Plan = { partyRoll:number?, completed:any?, bookingRevision:number?, bookin
     floor: number?, done: boolean, reason: string? }
 -- After a decline the next offer waits (offer_at): hammering Decline must not spin through the town.
 -- `parting`: when the last ride ended at its stop, until the goodbye there is over.
-type Shift = { survey:any?, sample:any?, completed:any?, releasing:any?, lastPickup:number?, lastDrop:number?, lastPurpose:number?, vans:boolean?, vanModel:string?, offerEpoch:number?, offerGeneration:number?, premiumOnly:boolean?, eligibilityAt:number?, cab: string, streak: number, next_at: number?, choosing: Plan?, offered: Plan?, alt: Plan?, ready: Plan?,
+type PickupWarning = { origin: Point, checkAt: number, since: number?, repeated: boolean? }
+type Shift = { pickupWarning: PickupWarning?, demandHistory:any?, survey:any?, sample:any?, completed:any?, releasing:any?, lastPickup:number?, lastDrop:number?, lastPurpose:number?, vans:boolean?, vanModel:string?, offerEpoch:number?, offerGeneration:number?, premiumOnly:boolean?, eligibilityAt:number?, cab: string, streak: number, next_at: number?, choosing: Plan?, offered: Plan?, alt: Plan?, ready: Plan?,
     offer_at: number?, pickupMisses: number?, missOrigin: Point?, stop: Place?, away: boolean?, parting: number? }
 local DECLINE_PAUSE = 3 -- minimum
 local shift: Shift? = nil
@@ -289,7 +298,7 @@ local function end_job(text: string?, failed: boolean?, fled: boolean?, dragged:
             plan_cancel(sh.choosing)
             sh.choosing = nil
         end
-        sh.next_at = U.clock + dispatchWait((if failed then NEXT_AFTER_FAIL else NEXT_AFTER_DROP) + Demand.delay() + Stats.delay(),sh.premiumOnly)
+        sh.next_at = U.clock + dispatchWait(sh.cab,sh.vans,sh.premiumOnly,0,if failed then NEXT_AFTER_FAIL else NEXT_AFTER_DROP)
         if sh.vans and not sh.survey then
             sh.releasing=j.ticket
             sh.next_at=math.max(sh.next_at,U.clock+NEXT_DELAY)
@@ -369,6 +378,21 @@ local function passengerSource(airport)
     return Donor.get()~=nil or (airport=="RydeVans" and Pilot.available())
 end
 local seeded=false
+-- A warning describes consecutive local search failures. It must not reset
+-- or advance the independent recovery stages used for dispatch.
+local function clearSearchWarning(sh: Shift)
+    sh.pickupWarning=nil
+    Journal.clearPickupWarning()
+end
+
+function M.pickupWarning(): (string?,string?)
+    local sh=shift
+    if not sh or not sh.pickupWarning or not sh.pickupWarning.since or job or dismissed
+        or sh.ready or sh.offered or Offer.pending() or Services.paused() or Career.status()
+        or not Seat.sits or not Seat.inside then return nil,nil end
+    return Journal.pickupAdvice(sh.vans)
+end
+
 local function plan_ride(from: Point)
     if not seeded then
         math.randomseed(math.floor(U.clock*1000 + from.x*7 + from.y*13) + Pick.session*7919)
@@ -382,7 +406,12 @@ local function plan_ride(from: Point)
     local kind = if sh and sh.vans then "Group" elseif multi then Group.draw(quote.name,Stats.now,roll) else "Solo"
     local airport=if sh and sh.vans then "RydeVans" else Profiles.value(7)
     if airport~="RydeVans" and airport and airport~="Off" and Profiles.booking()=="Random" then kind="Solo" end
-    local ok,hour = call("CLOCK::GET_CLOCK_HOURS","->i32")
+    local sample=if sh and sh.demandHistory then Demand.current() else nil
+    local hour=sample and sample.hour
+    if not hour then
+        local ok,h=call("CLOCK::GET_CLOCK_HOURS","->i32")
+        hour=if ok and type(h)=="number" then h else 12
+    end
     local ratingRange=Group.range(Stats.now)
     local limit,approach=Context.limits(from,ratingRange)
     -- Explicit Developer distance filter. Keep fixed airport and multi-drop fixtures intact.
@@ -393,7 +422,7 @@ local function plan_ride(from: Point)
         limit=math.min(limit,band.hi)
         wish=band.lo+math.random()*(limit-band.lo)
     end
-    local p = Context.new(from,if ok and type(hour)=="number" then hour else 12,
+    local p = Context.new(from,hour,
         passengerSource(airport),kind,band.lo,band.hi,wish,airport,sh and sh.lastPurpose,sh and sh.lastPickup,sh and sh.lastDrop)
     if sh and sh.vans then
         if sh.survey then Context.survey(p,sh.survey) end
@@ -413,7 +442,7 @@ local function plan_ride(from: Point)
     if sh and not Profiles.dev() and (not p.airport or (sh.vans and not sh.survey)) then
         if sh.missOrigin and distance(from,sh.missOrigin)>=500 then
             sh.missOrigin,sh.pickupMisses=nil,nil
-            Journal.clearPickupWarning()
+            clearSearchWarning(sh)
         end
         p.searchOrigin=from
     end
@@ -423,6 +452,9 @@ local function plan_ride(from: Point)
         p.ratingRange,p.maxRide,p.maxPickup=ratingRange,limit,approach
         if p.searchOrigin then Context.recovery(p,sh.pickupMisses or 0) end
         p.priority,p.preferred=BookingPref.purposeWeights(Stats.now,limit)
+        if sh and sample and not p.forced and p.direction=="Auto" and not p.dropRange then
+            p.sample,p.history=sample,sh.demandHistory
+        end
         if multi then
             p.party=function(id) return Group.draw(quote.name,Stats.now,roll,id) end
         end
@@ -593,12 +625,13 @@ local function offer(sh: Shift, p: Plan)
     sh.offerEpoch,sh.offerGeneration=Profiles.epoch,Stats.generation()
     sh.offered = p
     sh.missOrigin,sh.pickupMisses=nil,nil
-    Journal.clearPickupWarning()
+    clearSearchWarning(sh)
     if not sh.survey then Pick.mark(q) Pick.mark(d) end
     log(string.format("offer: ride %.1f km to %s at %.1f %.1f, pickup %s at %.1f %.1f (%s from the cab)",
         (length :: number) / 1000, d.name, d.x, d.y, q.name, q.x, q.y,
         if p.pick.length ~= nil then string.format("%.1f km", (p.pick.length :: number) / 1000) else "?"))
     local demand=Demand.current()
+    if p.sample then demand=Demand.at(demand,q) end
     local pickup_m = p.pick.length or (if here then distance(here, q) else nil)
     local route, card = Text.offer(q, pickup_m, d, length :: number)
     card.supplement=Pay.extra(pickup_m or 0,p.kind,quote.name)
@@ -671,7 +704,10 @@ local function offer(sh: Shift, p: Plan)
     sh.lastPurpose,sh.lastPickup,sh.lastDrop=p.id,q.slot,d.slot
     p.info = card
     if sh.sample then Journal.sampleOffer(sh.sample,card) end
-    Offer.start(card.title .. "~n~" .. route, q, d, card)
+    local history=p.history
+    local purpose=p.purpose
+    Offer.start(card.title .. "~n~" .. route, q, d, card,
+        if history then function() Demand.record(history,purpose) end else nil)
 end
 
 -- Fresh samples for driver-initiated actions, independent of the background
@@ -772,7 +808,7 @@ local function offer_tick(sh: Shift, dt: number)
         sh.streak = 0
     end
     -- Keep Home's Go offline action reachable even with Instant test timing.
-    local delay = dispatchWait(math.max(DECLINE_PAUSE,Demand.delay()) + Stats.delay(),sh.premiumOnly)
+    local delay = dispatchWait(sh.cab,sh.vans,sh.premiumOnly,DECLINE_PAUSE,0)
     sh.offer_at = U.clock + math.max(DECLINE_PAUSE,delay)
     sh.next_at = U.clock
 end
@@ -787,6 +823,8 @@ local function choose_pickup(sh: Shift, dt: number)
         return
     end
     plan_tick(p, dt)
+    -- A checked pickup can precede the destination and offer by several ticks.
+    if sh.pickupWarning and p.routes>0 then clearSearchWarning(sh) end
     if not p.done then
         return
     end
@@ -797,7 +835,21 @@ local function choose_pickup(sh: Shift, dt: number)
             or (p.probes>0 and (p.reason=="deadline pick" or p.reason=="route budget"))) then
             sh.missOrigin=sh.missOrigin or p.searchOrigin
             sh.pickupMisses=math.min(5,(sh.pickupMisses or 0)+1)
-            if sh.pickupMisses==2 then Journal.pickupWarning(p.airport=="RydeVans") end
+            local warning=sh.pickupWarning
+            local here=position(sh.cab)
+            if not here or distance(here,p.searchOrigin)>=500 then
+                clearSearchWarning(sh)
+            elseif not warning or distance(here,warning.origin)>=500 then
+                clearSearchWarning(sh)
+                sh.pickupWarning={origin=p.searchOrigin,checkAt=U.clock+0.75}
+            elseif not warning.since then
+                warning.since=U.clock
+                if M.pickupWarning() then Journal.pickupWarning(sh.vans,false,M.pickupWarning) end
+            elseif not warning.repeated and U.clock-warning.since>=90 and M.pickupWarning() then
+                warning.repeated=Journal.pickupWarning(sh.vans,true,M.pickupWarning)
+            end
+        elseif sh.pickupWarning then
+            clearSearchWarning(sh)
         end
         log(string.format("Pickup search misses=%d stage=%d approach=%s trip=%d sampled=%d probes=%d empty=%d over=%d seconds=%.2f result=%s",
             sh.pickupMisses or 0,p.recovery or 0,if p.citywide then "citywide" else tostring(p.maxPickup or "bands"),p.maxRide,p.tried,p.probes,
@@ -852,7 +904,10 @@ local function start_shift()
             if not found then dismissed=rideName(requested).." unavailable / Check Ride Types" return end
         end
     end
-    shift = { sample=Journal.sampleShift(), vans=Vans.active(check.model), vanModel=check.model, premiumOnly=Tiers.premiumOnly(check), cab = cab, streak = 0, next_at = U.clock + dispatchWait(math.max(FIRST_FARE_DELAY,Demand.delay()) + Stats.delay(),Tiers.premiumOnly(check)) }
+    local vans,premium=Vans.active(check.model),Tiers.premiumOnly(check)
+    shift = { sample=Journal.sampleShift(), vans=vans, vanModel=check.model, premiumOnly=premium,
+        demandHistory=if DemandConfig.dynamic and not vans then {} else nil,
+        cab=cab,streak=0,next_at=U.clock+dispatchWait(cab,vans,premium,FIRST_FARE_DELAY,0) }
     -- 6 s of title dragged (user 12-18)
     hud(6, Text.TITLE, 4)
     Line.hold(4.5)
@@ -899,6 +954,12 @@ local function shift_tick(dt: number)
     local sh = shift
     if sh == nil or job ~= nil or cab_lost(sh.cab) then
         return
+    end
+    local warning=sh.pickupWarning
+    if warning and dt>0 and U.clock>=warning.checkAt then
+        warning.checkAt=U.clock+0.75
+        local here=position(sh.cab)
+        if here and distance(here,warning.origin)>=500 then clearSearchWarning(sh) end
     end
     if sh.survey and (sh.survey.done or not sh.survey.current()) then
         dismissed="Survey ended"
@@ -2149,6 +2210,10 @@ function M.doing(): string
     return if job ~= nil then "ride: " .. (job :: Job).phase elseif shift ~= nil then "between rides" else "no shift"
 end
 
+function M.demandMapActive(): boolean
+    return shift~=nil and shift.demandHistory~=nil and not Profiles.dev() and not dismissed
+end
+
 function M.on_shift(): boolean
     return shift ~= nil
 end
@@ -2168,6 +2233,52 @@ end
 
 function M.cab(): string?
     return if shift ~= nil then (shift :: Shift).cab else nil
+end
+
+-- Home reads this at its existing vehicle refresh cadence. No background
+-- marker, prompt, booking delay or location retained beyond this shift.
+function M.demandHere(cab:string?,profile:any?):any
+    local sh=shift
+    if not sh or sh.cab~=cab or not sh.demandHistory or Profiles.dev() or dismissed
+        or job or sh.ready or sh.offered or Services.active or Career.status()
+        or not Seat.sits or not Seat.inside then return nil end
+    local here=position(sh.cab)
+    if not here then return nil end
+    local world=Demand.current()
+    -- Read the same eligibility and preference limits as plan_ride without
+    -- drawing a service, passenger group, destination or route.
+    local vehicle=profile or Tiers.check(sh.cab,true)
+    if vehicle.reason or #vehicle.enabled==0 then return nil end
+    local ratingRange=Group.range(Stats.now)
+    local limit,approach=Context.limits(here,ratingRange)
+    if M.pickupWarning() then return {sample=Demand.at(world,here),world=world} end
+    local priority,preferred=BookingPref.purposeWeights(Stats.now,limit)
+    local tip=Demand.recommend(world,here,passengerSource(nil),sh.lastPickup,{
+        approach=approach,priority=priority,preferred=preferred,last=sh.lastPurpose,
+        history=sh.demandHistory,kind="Solo",ratingRange=ratingRange})
+    return {sample=Demand.at(world,here),world=world,tip=Demand.advice(sh.demandHistory,tip,U.clock)}
+end
+
+local function advisoryWindow(sh: Shift): boolean
+    -- Leave the full native banner lifetime clear before the next search.
+    return shift==sh and not job and not sh.releasing and not sh.parting and not sh.choosing
+        and not sh.offered and not sh.ready and not Offer.pending() and sh.next_at~=nil
+        and U.clock+4<sh.next_at and not dismissed and not Services.active and Seat.sits and Seat.inside
+end
+
+function M.dispatcher()
+    local sh=shift
+    if not sh or not sh.demandHistory or not advisoryWindow(sh) or M.pickupWarning() then return end
+    local history=sh.demandHistory
+    if U.clock<(history.nextPoll or 0)
+        or U.clock<(history.nextAlert or 0) then return end
+    history.nextPoll=U.clock+DemandConfig.refresh
+    local nearby=M.demandHere(sh.cab)
+    if nearby then
+        Journal.dispatcher(history,nearby.tip,nearby.world,function()
+            return advisoryWindow(sh) and Demand.current()==nearby.world
+        end)
+    end
 end
 
 function M.patience(): (number, number)

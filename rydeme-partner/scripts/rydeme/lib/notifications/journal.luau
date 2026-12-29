@@ -54,8 +54,27 @@ local function record(title,body,uiOnly,rider)
     U.log("Driver updates / "..(if P.dev() then "Test / " else "")..title.." / "..body)
 end
 local pickupTitle="No reachable pickups nearby"
-function J.pickupWarning(vans)
-    record(pickupTitle,if vans then "Try the airport or a hotel." else "Try moving to a main road.",false,nil)
+function J.pickupAdvice(vans)
+    return pickupTitle,if vans then "Try the airport or a hotel." else "Try moving to a main road."
+end
+function J.pickupWarning(vans,repeatOnly,stillSearching)
+    local title,body=J.pickupAdvice(vans)
+    if repeatOnly then
+        if not Pref.values.demandAlerts or pending or #J.queue>0 then return false end
+        -- The reminder reuses the first Driver update, without a duplicate row.
+        pending={title=title,body=body,at=U.clock,repeatOnly=true}
+    else
+        for i,row in J.messages do
+            if row.title==pickupTitle then table.remove(J.messages,i) break end
+        end
+        if pending then
+            record(title,body,true,nil)
+            return false
+        end
+        record(title,body,false,nil)
+    end
+    pending.stillSearching=stillSearching
+    return true
 end
 function J.clearPickupWarning()
     if pending and pending.title==pickupTitle then pending=nil end
@@ -66,9 +85,70 @@ end
 function J.message(title,body,rider)
     record(title,body,false,rider)
 end
+-- The short native banner has one heading and two body lines. Keep the same
+-- words in Driver updates. Use whole characters even without the utf8 library.
+local function advisoryCopy(sample,tip,rain)
+    local heading=sample.level.." demand"
+    local fare=string.format("Fares could reach %.2fx.",sample.rate)
+    if not tip then return heading.." citywide",rain..fare end
+    local width=require("rydeme/ui/phone").width
+    local distance=string.format("%d m away.",math.round(tip.distance))
+    local near=heading.." near "..tip.name
+    if width(near,"semibold",28)<=325 and #near<=30 then
+        return near,rain..(if rain=="" then "You're " else "")..distance.." "..fare
+    end
+    local place=tip.name
+    if #place>18 or width(place..", "..distance,"semibold",28)>348 then
+        local short=""
+        for ch in place:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+            if #short+#ch>15 or width(short..ch.."..., "..distance,"semibold",28)>348 then break end
+            short..=ch
+        end
+        place=short:gsub("%s+$","").."..."
+    end
+    if rain~="" then fare=rain..string.format("Up to %.2fx.",sample.rate) end
+    return heading.." nearby",place..", "..distance.." "..fare
+end
+
+-- One opt-in advisory, never a second weather queue. A local tip wins.
+-- Only a measured rain premium can qualify a citywide announcement.
+function J.dispatcher(history,tip,world,stillIdle)
+    if not Pref.values.demandAlerts or pending or #J.queue>0 or U.clock<(history.nextAlert or 0) then return end
+    local demand=require("rydeme/core/config").demand
+    local sample=tip or world
+    if not sample or (sample.level~="High" and sample.level~="Very high") or sample.rate<demand.waits[3][1] then
+        history.alertZone=nil
+        return
+    end
+    local wet=sample.wet or 0
+    if not tip and wet==0 then
+        if history.alertZone=="Citywide" then history.alertZone=nil end
+        return
+    end
+    local zone=if tip then tip.zone else "Citywide"
+    local slot=tip and tip.mapSlot
+    if history.alertZone==zone and history.alertSlot==slot and history.alertLevel==sample.level
+        and wet<=(history.alertWet or 0) then return end
+    local rain=""
+    for _,band in demand.rain do
+        if wet==band[2] then
+            rain=if band[3]=="Rain" then "It's raining. " else band[3]..". "
+            break
+        end
+    end
+    local title,body=advisoryCopy(sample,tip,rain)
+    J.message(title,body)
+    pending.advisory=true
+    pending.stillIdle=stillIdle
+    history.alertZone,history.alertSlot,history.alertLevel,history.alertWet=zone,slot,sample.level,wet
+    history.nextAlert=U.clock+demand.adviceCooldown
+end
 function J.tickBanner(appOpen,job)
     local b=pending
     if not b then return end
+    if b.stillSearching and (job or not b.stillSearching() or (b.repeatOnly and not Pref.values.demandAlerts)) then
+        pending=nil return
+    end
     if (b.rider and (job~=b.rider or job.phase~="wait"))
         or U.clock-b.at>15 then
         pending=nil
@@ -81,6 +161,10 @@ function J.tickBanner(appOpen,job)
         local ok,value=pcall(phone.is_open)
         open=not ok or value==true
     end
+    -- A phone closing in this frame can still own the grid. Allow the normal
+    -- half-second close debounce, but never replay into the next booking.
+    if b.advisory and (appOpen or job or not Pref.values.demandAlerts or #J.queue>0
+        or U.clock-b.at>3 or (b.stillIdle and not b.stillIdle())) then pending=nil return end
     if open then
         if not b.deferred then U.log("Banner deferred / "..b.title) end
         b.deferred=true

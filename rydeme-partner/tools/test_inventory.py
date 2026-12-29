@@ -26,24 +26,56 @@ class Inventory(unittest.TestCase):
         previous = receipt("0.5.4")
         self.assertEqual(set(files), (set(previous) - {"lib/rydeme/locations/survey.luau"}) | {
             "lib/rydeme/career/allowance.luau",
+            "lib/rydeme/locations/demand_map.luau",
             "lib/rydeme/vans/control.luau",
             "lib/rydeme/passengers/pilot.luau",
             "lib/rydeme/passengers/wardrobe.luau",
             "rydeme/media/rdyeme_labels.png",
+            "rydeme/media/icons/rdyeme_partnerlogo.png",
+            "rydeme/media/icons/rydeme_airport.png",
+            "rydeme/media/icons/rydeme_business.png",
+            "rydeme/media/icons/rydeme_general.png",
+            "rydeme/media/icons/rydeme_hotel.png",
+            "rydeme/media/icons/rydeme_leisure.png",
+            "rydeme/media/icons/rydeme_residential.png",
+            "rydeme/media/icons/rydeme_shopping.png",
+            "rydeme/media/icons/rydeme_transport.png",
+            "rydeme/media/icons/rydeme_demand.png",
+            "rydeme/media/icons/rydeme_nightlife.png",
             "licenses/rdyeme_Catalogue-LICENSE.txt",
             *("lib/rydeme/pilot/"+key+".luau" for key in
               ("context","selector","phase3_01","phase4_02","phase_one_69","phase_two","phase_five")),
         })
-        self.assertEqual(sum(k.startswith("lib/rydeme/") for k in files), 75)
+        self.assertEqual(sum(k.startswith("lib/rydeme/") for k in files), 76)
         # dev.11 adds four vector icons to unused cells in the existing sheet.
         previous["rydeme/media/icons/rdyeme_menu.png"] = "8828dc0675727418af82730ccef2ce8056c27eff5c317449d3a281ce123ef77e"
+        previous["rydeme/media/icons/rdyeme_icon.png"] = "c887a893fc915b01f27e0a76aaf0b07e3fe1bb37e15e0eeef95e55e6987fc606"
+        self.assertEqual(files["rydeme/media/icons/rdyeme_partnerlogo.png"], files["rydeme/media/icons/rdyeme_icon.png"])
         for name, digest in previous.items():
             if not name.endswith(".luau"):
                 self.assertEqual(build.digest(files[name]), digest, name)
 
+    def test_map_icons(self):
+        files = build.runtime_data()
+        for kind, digest in {
+            "business": "0f5967d1e718740aa650998b7d74ab89d16e4962bd885eebccd8bb902619f4c4",
+            "general": "72daa48c393e23d5e42333321489fbb2c75163adc4b0ebb0dd25a97530f66469",
+            "hotel": "7c641d5d966dc63ce7ada5d81c744d972133736537bb1ffc544d28ff007babb9",
+            "leisure": "84ab34a8d1963e7451b0532f4686e42a2e74024055500be2ddb817eb9c196fff",
+            "residential": "6aaa68fe0e35523697a8d3676d01998791b3831a03d452ecd7b1998af1aca91f",
+            "shopping": "8a26c9640135e67b3b40315790c174fe72482de07e41d8d619178a1595c29d32",
+            "transport": "42175643bd7f1f479dc2a401addf29799d0efc2b3fb812bb6c91183568523f68",
+            "airport": "b378b52904a765391d0375cea40578797cad194ecdb9247786d9d23caf199688",
+            "demand": "0f413fa89b199265c8bb31a360e03c7519d1b3659e59d670cc37749a120e6089",
+            "nightlife": "8bead0df909b549b1e54d1191d45579e7653cb94f6a4f0912006141e3d7702c0",
+        }.items():
+            icon = files[f"rydeme/media/icons/rydeme_{kind}.png"]
+            self.assertEqual(icon[16:24], bytes.fromhex("0000010000000100"))
+            self.assertEqual(build.digest(icon), digest)
+
     def test_release_isolation(self):
         files = build.runtime_data()
-        self.assertEqual(len(files), 91)
+        self.assertEqual(len(files), 103)
         for name, data in files.items():
             self.assertNotRegex(name.lower(), r"coordinate|survey|teleport|diagnostic|overlay|\.data|\.json")
             if name.endswith(".luau"):

@@ -4,11 +4,24 @@ local calls,lookups={},0
 local old=vise.native.call
 local broken=false
 local loads=0
+-- Old name and path are already held by the running game's picture cache.
+local oldKey,freshKey="0xD1F11D7D08443327","0xABCDEF0123456789"
+local oldPath="rydeme/media/icons/rdyeme_icon.png"
+local newPath="rydeme/media/icons/rdyeme_partnerlogo.png"
+local registered=nil
+local add=vise.gameui.phone.app_add
+vise.gameui.phone.app_add=function(id,title,icon,...)
+    registered=icon
+    return add(id,title,icon,...)
+end
 vise.gameui.picture_load=function(path,name)
-    if name=="rdyeme_icon" then
+    if name=="rdyeme_icon" or path==oldPath then
+        return if name=="rdyeme_icon" and path==oldPath then oldKey else nil
+    end
+    if name=="rdyeme_partnerlogo" then
         loads+=1
-        check(path=="rydeme/media/icons/rdyeme_icon.png","launcher art")
-        return "0xD1F11D7D08443327"
+        check(path==newPath,"fresh launcher asset")
+        return freshKey
     end
     return name
 end
@@ -19,7 +32,7 @@ end
 vise.native.call=function(name,sig,id,sender,title,body,...)
     if name=="VISE::_PHONE_NOTIFY" then
         local cue,icon,ms=...
-        check(sig=="u32,buf,buf,buf,u32,u64,u32->u32" and cue==0 and icon=="0xD1F11D7D08443327" and ms==4000,"cached banner picture")
+        check(sig=="u32,buf,buf,buf,u32,u64,u32->u32" and cue==0 and icon==freshKey and icon==registered and ms==4000,"fresh shared banner picture")
         if broken then error("missing phone hook") end
         table.insert(calls,{title=buffer.readstring(title,0,buffer.len(title)-1),body=buffer.readstring(body,0,buffer.len(body)-1)})
         return 1
@@ -27,6 +40,7 @@ vise.native.call=function(name,sig,id,sender,title,body,...)
     return old(name,sig,id,sender,title,body,...)
 end
 open()
+check(registered==freshKey and loads==1,"launcher bypasses old cached path and name")
 J.message("Passenger","Waiting by the entrance")
 move(38) table.clear(lines) selectRow() frame()
 check(lines["Driver updates"] and lines["Passenger"] and lines["Waiting by the entrance"],"app inbox")
@@ -125,7 +139,167 @@ check(J.messages[1].body=="Hey, we're all here!" and Pref.messages.group[1]=="He
 Pref.messages.group={"Welcome {driver}!"}
 J.passenger(sample)
 check(J.messages[1].body=="Welcome Developer!","preserve custom group wording")
+-- Dispatcher shares the icon, transport and three-message feed. It may
+-- never displace a pending passenger banner or replay after a booking.
+do
+    local before=#calls
+    local clock=require("rydeme/core/util")
+    local tracker={}
+    local tip={zone="Airport",name="VCIA Terminal",distance=410,level="High",rate=1.35}
+    table.clear(J.queue)
+    Pref.values.demandAlerts=false
+    J.dispatcher(tracker,tip) J.tickBanner(false,nil)
+    check(not tracker.nextAlert and #calls==before,"opt out")
+    Pref.values.demandAlerts=true
+    J.message("Passenger","Priority")
+    J.dispatcher(tracker,tip)
+    J.tickBanner(false,nil)
+    check(#calls==before+1 and calls[#calls].body=="Priority" and not tracker.nextAlert,"native priority")
+    J.dispatcher(tracker,tip)
+    J.tickBanner(false,nil)
+    local sent=calls[#calls]
+    check(#calls==before+2 and sent.title=="High demand nearby" and sent.body==J.messages[1].body
+        and sent.body=="VCIA Terminal, 410 m away. Fares could reach 1.35x.","native demand advisory")
+    local due=tracker.nextAlert
+    check(due==clock.clock+60,"alert interval")
+    clock.clock=due-0.01
+    tip.level="Very high" tip.rate=1.65
+    J.dispatcher(tracker,tip) J.tickBanner(false,nil)
+    check(#calls==before+2,"new level waits")
+    clock.clock=due
+    J.dispatcher(tracker,tip) J.tickBanner(false,nil)
+    check(#calls==before+3 and calls[#calls].body:find("1.65x",1,true),"new level once")
+    clock.clock+=65
+    tip.distance=320 tip.rate=1.63
+    J.dispatcher(tracker,tip) J.tickBanner(false,nil)
+    check(#calls==before+3,"no duplicate on movement or small rate change")
+    tip.zone="Nightlife"
+    J.dispatcher(tracker,tip) J.tickBanner(false,nil)
+    check(#calls==before+4,"different area after cooldown")
+    J.dispatcher({},tip) J.tickBanner(true,nil)
+    J.tickBanner(false,nil) clock.clock+=1 J.tickBanner(false,nil)
+    J.dispatcher({},tip) J.tickBanner(false,{phase="pickup"})
+    check(#calls==before+4,"no delayed demand banner or booking interruption")
+    local D=require("rydeme/dispatch/demand")
+    local rain={}
+    local function weather(h,r)
+        J.dispatcher(rain,nil,D.quote(h,30,r))
+        J.tickBanner(false,nil)
+    end
+    weather(18,0) weather(4,.05)
+    J.dispatcher({},{zone="Airport",name="Terminal",level="Increased",rate=1.15})
+    J.tickBanner(false,nil)
+    check(#calls==before+4,"dry global peak, Increased and light rain below threshold suppressed")
+    weather(4,.25)
+    check(#calls==before+5 and calls[#calls].title=="High demand citywide"
+        and calls[#calls].body=="It's raining. Fares could reach 1.25x.","exact wet threshold")
+    weather(4,.55)
+    clock.clock+=60 weather(4,.25)
+    check(#calls==before+5,"weather cooldown and duplicate")
+    weather(4,.55)
+    check(#calls==before+6 and calls[#calls].body:find("Heavy rain",1,true),"stronger rain in same band")
+    local initial=#calls
+    local phone=vise.gameui.phone
+    local real=phone.is_open
+    local closing,idle=true,true
+    phone.is_open=function() return closing end
+    local function defer()
+        closing=true
+        J.dispatcher({},tip,nil,function() return idle end)
+        J.tickBanner(false,nil)
+        closing=false
+        J.tickBanner(false,nil)
+    end
+    defer()
+    clock.clock+=.4 J.tickBanner(false,nil)
+    check(#calls==initial,"wait for confirmed close")
+    clock.clock+=.2 J.tickBanner(false,nil) J.tickBanner(false,nil)
+    check(#calls==initial+1,"one native advisory after closing")
+    defer()
+    idle=false clock.clock+=1 J.tickBanner(false,nil)
+    idle=true J.tickBanner(false,nil)
+    defer()
+    Pref.values.demandAlerts=false clock.clock+=1 J.tickBanner(false,nil)
+    Pref.values.demandAlerts=true J.tickBanner(false,nil)
+    defer()
+    clock.clock+=3.1 J.tickBanner(false,nil)
+    defer()
+    clock.clock+=1 J.tickBanner(false,{phase="pickup"})
+    check(#calls==initial+1,"offer, opt-out, stale and job discard")
+    defer()
+    J.message("Receipt","Settlement")
+    clock.clock+=1 J.tickBanner(false,nil) J.tickBanner(false,nil)
+    check(#calls==initial+2 and calls[#calls].body=="Settlement","settlement preempts advisory")
+    phone.is_open=real
+    -- Approximate the captured 2560px native banner (350px title, 312px
+    -- first body line) with the phone's font advances, not character count.
+    local width=require("rydeme/ui/phone").width
+    local function pixels(s) return width(s,"semibold",28) end
+    local function copy(sample,world)
+        local start=#calls
+        J.dispatcher({},sample,world) J.tickBanner(false,nil)
+        local a=calls[#calls]
+        check(#calls==start+1 and J.messages[1].title==a.title and J.messages[1].body==a.body,"identical copy")
+        check(350*pixels(a.title)/pixels("Dispatcher / Aguilar Apts")<=382,"one banner heading")
+        local lines,line=1,""
+        for word in a.body:gmatch("%S+") do
+            local nextLine=if line=="" then word else line.." "..word
+            if 312*pixels(nextLine)/pixels("High demand / 0.49 km")>380 then
+                lines+=1 line=word
+            else line=nextLine end
+        end
+        check(lines<=2 and width(a.body,"semibold",22)<=550,"short banner and feed fit "..a.body)
+        return a
+    end
+    local localTip={zone="Residential",name="Aguilar Apts",level="High",distance=489.6,rate=1.35}
+    local dry=copy(localTip)
+    check(dry.title=="High demand nearby" and dry.body=="Aguilar Apts, 490 m away. Fares could reach 1.35x.","captured location")
+    localTip.name="VCIA"
+    local short=copy(localTip)
+    check(short.title=="High demand near VCIA" and short.body=="You're 490 m away. Fares could reach 1.35x.","short title")
+    localTip.level,localTip.rate,localTip.wet="Very high",1.75,.4
+    localTip.name="Aguilar Apts"
+    local wet=copy(localTip)
+    check(wet.title=="Very high demand nearby" and wet.body=="Aguilar Apts, 490 m away. Heavy rain. Up to 1.75x.","rain nearby")
+    for _,level in {"High","Very high"} do
+        localTip.level=level
+        for _,name in {"VCIA","Aguilar Apts","VCIA Terminal","Banner Hotel & Spa",string.rep("W",96),string.rep("界",48)} do
+            localTip.name=name
+            for _,r in {0,.05,.25,.55,.80,.95} do
+                local q=D.quote(8,31,r)
+                localTip.wet,localTip.rate,localTip.distance=q.wet,q.rate,749.7
+                local notice=copy(localTip)
+                check(notice.title:find(level,1,true)==1 and notice.body:find("750 m away.",1,true),"level and metres")
+                if r>0 then
+                    local city=copy(nil,q)
+                    check(city.title==q.level.." demand citywide" and not city.body:find("away",1,true),"citywide has no distance")
+                end
+            end
+        end
+    end
+    Pref.values.demandAlerts=false
+end
 broken=true
 for i=1,4 do J.message("Passenger","Message "..i) J.tickBanner(false,nil) end
 check(#J.messages==3 and J.messages[1].body=="Message 4" and J.messages[3].body=="Message 2","fallback and cap")
 check(not natives["VISE::_ADD_TEXT_MESSAGE"] and credits==0,"no save SMS or extra credit")
+for _,mode in {"missing","throw","both"} do
+    local fallback=loaders["rydeme/notifications/journal"]()
+    loaded["rydeme/notifications/journal"]=fallback
+    local app=loaders["rydeme/ui/app"]()
+    registered=nil
+    vise.gameui.picture_load=function(path,name)
+        if path==newPath and mode=="throw" then error("picture unavailable") end
+        if mode~="both" and path==oldPath and name=="rdyeme_icon" then return oldKey end
+        return nil
+    end
+    local bannerIcon=nil
+    vise.native.call=function(name,sig,id,sender,title,body,cue,icon,...)
+        if name=="VISE::_PHONE_NOTIFY" then bannerIcon=icon return 1 end
+        return old(name,sig,id,sender,title,body,cue,icon,...)
+    end
+    app.tick()
+    fallback.message("Passenger","Waiting")
+    fallback.tickBanner(false,nil)
+    check(registered==(if mode=="both" then 0 else oldKey) and bannerIcon==registered,"safe picture fallback "..mode)
+end

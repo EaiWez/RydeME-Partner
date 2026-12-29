@@ -30,6 +30,18 @@ selectRow()
 check(not settings.values.quickPhone and not loaders["rydeme/storage/preferences"]().values.quickPhone,"disabled shortcut persisted")
 selectRow()
 check(settings.values.quickPhone,"reenable shortcut")
+move(38)
+check(lines["Demand map"] and settings.values.demandMap==false,"map opt in")
+selectRow()
+check(settings.values.demandMap and loaders["rydeme/storage/preferences"]().values.demandMap,"saved map choice")
+selectRow()
+check(not settings.values.demandMap,"disable map")
+move(38)
+check(lines["Dispatcher alerts"] and not settings.values.demandAlerts,"alerts opt in")
+selectRow()
+check(loaders["rydeme/storage/preferences"]().values.demandAlerts and not settings.values.demandMap,"alerts independent of map")
+selectRow()
+check(not loaders["rydeme/storage/preferences"]().values.demandAlerts,"alerts opt out persisted")
 
 -- Separate callback work from wall gaps. A sample window must not span pauses.
 do

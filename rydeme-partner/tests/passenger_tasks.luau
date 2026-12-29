@@ -46,3 +46,19 @@ check(behaviour.start(j,"A","spawned")=="comes out of the door" and j.walking,"d
 loaded["rydeme/passengers/walk"].start=noop
 j.walking=false
 check(behaviour.start(j,"A","spawned")=="waiting" and not j.walking,"walk fallback")
+
+-- The current leg changes at each stop, but the moving clock spans all drops.
+for _,legs in {{3000},{2000,1000},{1000,1500,500}} do
+    local rider=loaders["rydeme/passengers/behaviour"]()
+    local trip={route_m=legs[1],tail=3000-legs[1],ticket={meters=4000}}
+    rider.ride_begins(trip)
+    for _,meters in legs do
+        trip.route_m=meters
+        trip.rolled+=meters/20
+    end
+    rider.recordPace(trip)
+    check(logs[#logs]:find("3.0 km in 150 s of driving, 20.0 m/s",1,true),"whole-trip pace across "..#legs.." drops")
+    local nextRide={cab=cab,route_m=1100,phone_ride=true}
+    rider.ride_begins(nextRide)
+    check(nextRide.phone_over and not nextRide.phone_at,"55-second follow-up stays below the phone threshold")
+end

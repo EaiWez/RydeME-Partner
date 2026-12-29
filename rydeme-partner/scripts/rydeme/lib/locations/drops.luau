@@ -154,4 +154,5 @@ function M.sample(from: Point, lo: number, hi: number, count: number, home_weigh
 end
 
 M.decode = drop_of
+M.isHome = is_home
 return M

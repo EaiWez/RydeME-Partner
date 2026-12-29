@@ -274,6 +274,16 @@ local dead: { [string]: boolean } = {}
 local function key(p: Point): string
     return string.format("%.0f,%.0f", p.x, p.y)
 end
+-- The demand index uses the same unavailable-curb set without decoding yards.
+local function skipped(x: number, y: number): boolean
+    return dead[string.format("%.0f,%.0f",x,y)]==true
+end
+function M.skipFilter(): ((number,number)->boolean)?
+    return if next(dead) then skipped else nil
+end
+function M.freshPickup(p: Point): boolean
+    return freshness(p,SPOT_RADIUS,SPOT_HEAT)>0
+end
 function M.skip(p: Point)
     dead[key(p)] = true
 end

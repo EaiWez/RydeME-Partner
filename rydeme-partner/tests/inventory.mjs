@@ -19,7 +19,9 @@ assert.deepEqual(imports, new Set(libraries.keys()), 'Library and import invento
 
 const pictures = new Set(files.filter(name => name.endsWith('.png')))
 const references = new Set(Array.from(source.matchAll(/["'](rydeme\/media\/[^"']+\.png)["']/g), m => m[1]))
-assert.equal(pictures.size, 11, 'Unexpected picture count')
+const shippedPictures = fs.readFileSync('tools/runtime-files.txt', 'utf8').split(/\r?\n/).filter(name => name.endsWith('.png'))
+assert.equal(shippedPictures.length, 22, 'Unexpected picture count')
+assert.deepEqual(pictures, new Set(shippedPictures), 'Source and manual ZIP picture inventories differ')
 assert.deepEqual(pictures, references, 'Picture and reference inventory differ')
 const menu = fs.readFileSync('scripts/rydeme/media/icons/rdyeme_menu.png')
 assert.equal(createHash('sha256').update(menu).digest('hex'),

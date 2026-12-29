@@ -1,6 +1,7 @@
 --!nonstrict
 -- Contextual bookings. Standard uses the same checked planner as every other purpose.
 local Pick = require("rydeme/locations/pick")
+local Demand = require("rydeme/dispatch/demand")
 local G = require("rydeme/core/config").groups
 local pools = require("rydeme/locations/index")
 local cells = require("rydeme/locations/drops_all").cells
@@ -21,7 +22,7 @@ local rules = {
     {"Standard", "standard", "standard"},
 }
 -- Look up a tile once. Exact distance, recency and road access are checked later.
-local function availability(p,category)
+local function availability(p,category,kind)
     if not p.tile then return 0 end
     local offset=if p.donor then 1 else 9
     local near,total=0,0
@@ -29,7 +30,7 @@ local function availability(p,category)
         total+=p.tile[tag+offset]
         near+=p.tile[tag+offset+16]
     end
-    if total < (if p.kind=="Shared" then 2 else 1) then return 0 end
+    if total < (if kind=="Shared" then 2 else 1) then return 0 end
     return if near>0 then 1+math.min(near,8)/8 else 0.4
 end
 
@@ -40,36 +41,64 @@ function M.purposeWeight(p,id)
     if p.preferred==rules[id][1] then return 2 end
     return if id==1 or id==2 or id==4 then 1.4 else 1
 end
+local function distribution(p)
+    local weights,outward=table.create(8,0),table.create(8,0)
+    for id=1,8 do
+        if p.used[id] then continue end
+        local rule=rules[id]
+        local base=rule[4][p.period]*balance[id]
+        if id==p.last then base*=0.45 end
+        local priority=M.purposeWeight(p,id)
+        local forward=rule[5][p.period]/100
+        if p.reverse then forward=1-forward end
+        -- p.party reuses the service, available seats and single party roll.
+        local kind=if p.sample and p.party then p.party(id) else p.kind
+        for side=2,3 do
+            local back=side==3
+            if p.direction=="Outbound" and back or p.direction=="Return" and not back then continue end
+            local direction=if back then 1-forward else forward
+            local a=availability(p,rule[side],kind)
+            local w=base*a*direction
+            if p.sample then
+                local access=p.access[rule[side]]
+                if kind=="Shared" and access.total<2 then continue end
+                w=Demand.weight(p.sample,id,back,base,direction,a,access)
+            end
+            -- Preserve the exact non-stacking membership factor before the cap.
+            w*=priority
+            weights[id]+=w
+            if not back then outward[id]=w end
+        end
+        if weights[id]>0 then outward[id]/=weights[id] end
+    end
+    if p.sample then Demand.normalize(weights) end
+    return weights,outward
+end
+
 local function draw(p)
     if p.forced then return p.forced,p.direction=="Return" end
-    if not p.used[9] and (p.specials>=3 or (p.attempt==0 and math.random(100)<=p.standardRate)) then
-        return 9,false
+    if p.specials>=3 then return (if not p.used[9] then 9 else nil),false end
+    if p.attempt==0 then
+        if p.sample then
+            local ordinary,due=Demand.standard(p.history,p.standardRate==14,p.ratingRange==3000)
+            p.guard=due
+            if ordinary then return 9,false end
+        elseif math.random(100)<=p.standardRate then return 9,false end
     end
-    local total,choices=0,{}
-    if p.specials<3 then
-        for id=1,8 do
-            if p.used[id] then continue end
-            local rule=rules[id]
-            local base=rule[4][p.period]*balance[id]
-            base*=M.purposeWeight(p,id)
-            if id==p.last then base*=0.45 end
-            local forward=rule[5][p.period]/100
-            if p.reverse then forward=1-forward end
-            for side=2,3 do
-                local back=side==3
-                if p.direction=="Outbound" and back or p.direction=="Return" and not back then continue end
-                local w=base*availability(p,rule[side])*(if back then 1-forward else forward)
-                if w>0 then
-                    total+=w
-                    table.insert(choices,{total,id,back})
-                end
-            end
-        end
+    if p.sample and (not p.access or p.accessDonor~=p.donor) then
+        p.access=Demand.supply(p.cab,p.maxPickup,p.donor,p.previousPickup)
+        p.accessDonor=p.donor
     end
-    if total==0 then return (if p.used[9] then nil else 9),false end
-    local v=math.random()*total
-    for _,item in choices do
-        if v<=item[1] then return item[2],item[3] end
+    local weights,outward=distribution(p)
+    local total,last=0,nil
+    for id,w in weights do
+        if w>0 then total+=w last=id end
+    end
+    if not last then return (if p.used[9] then nil else 9),false end
+    local roll=math.random()*total
+    for id,w in weights do
+        if w>0 and (roll<w or id==last) then return id,roll>=w*outward[id] end
+        roll-=w
     end
 end
 
@@ -92,6 +121,7 @@ local function same(a,b,gap)
 end
 
 local function begin(p,leg,from,pool)
+    p.reserve,p.reserveRank=nil,nil
     p.leg, p.from, p.pool = leg,from,pool
     p.offset, p.n, p.cursor = math.random(#pool)-1,math.min(cap,#pool),0
     p.lists = {{},{},{},{},{}}
@@ -178,9 +208,56 @@ function M.surveyStop(slot)
     if d and vanStop(slot,tag,d) then return d,tag end
 end
 
-function M.new(from,hour,donor,kind,lo,hi,wish,airport,last,previousPickup,previousDrop)
-    local t = if hour>=6 and hour<11 then 1 elseif hour>=11 and hour<17 then 2
+local function period(hour)
+    return if hour>=6 and hour<11 then 1 elseif hour>=11 and hour<17 then 2
         elseif hour>=17 and hour<22 then 3 else 4
+end
+
+-- Map ranking only. Compare active pickup sides at a common distance using
+-- the same period, direction lottery, density and weather as dispatch.
+-- Residential commuters return *from business*, never from homes at night.
+function M.clusterWeight(q,tag,count)
+    local t=period(q.hour)
+    local access={dist=0,count=count,total=count}
+    local function side(id,back)
+        if Demand.activity(id,q.hour,back)<=1 then return 0 end
+        local rule=rules[id]
+        local f=rule[5][t]/100
+        local chance=(11*f+(1-f))/12
+        return Demand.weight(q,id,back,rule[4][t]*balance[id],if back then 1-chance else chance,
+            1+math.min(count,8)/8,access)
+    end
+    return side(tag,tag~=6)+(if tag==4 then side(6,true) else 0)
+end
+
+-- Marginal first-draw pickup shares before a service/party roll. Average the
+-- two direction draws after normalization, preserving the planner's RNG.
+function M.recommendWeights(p,supply)
+    local tile,sparse=area(p.cab)
+    local chance,due=Demand.standardChance(p.history or {},sparse,p.ratingRange==3000)
+    local shares=table.create(8,0)
+    if due or not tile then return shares end
+    local view={tile=tile,period=period(p.sample.hour),sample=p.sample,access=supply,
+        last=p.last,priority=p.priority,preferred=p.preferred,donor=p.donor,
+        kind=p.kind or "Solo",direction="Auto",used={}}
+    for _,reverse in {false,true} do
+        view.reverse=reverse
+        local weights,outward=distribution(view)
+        local mass=(1-chance)*(if reverse then 1/12 else 11/12)
+        for id,w in weights do
+            if id==6 then
+                shares[6]+=mass*w*outward[id]
+                shares[4]+=mass*w*(1-outward[id])
+            else
+                shares[id]+=mass*w*(1-outward[id])
+            end
+        end
+    end
+    return shares
+end
+
+function M.new(from,hour,donor,kind,lo,hi,wish,airport,last,previousPickup,previousDrop)
+    local t=period(hour)
     if airport and airport~="Off" then
         local p={id=1,purpose=rules[1][1],airport=airport,
             returning=false,donor=donor,kind=kind,lo=lo,hi=hi,wish=wish,
@@ -322,6 +399,8 @@ local function add(p,slot)
     else
         row,tag=M.resolve(slot)
         if not row then M.cancel(p,"index mismatch") return end
+        -- A protected Standard pass must survive final transfer classification.
+        if p.guard and p.id==9 and (tag==1 or pools.stays[slot]) then return end
         x,y=row[2]/10,row[3]/10
     end
     local vans=p.airport=="RydeVans"
@@ -396,7 +475,17 @@ local function add(p,slot)
     else
         -- Prefer the requested length with a little jitter.
         local delta = if drop then math.abs(1.25*dist-p.wish) elseif p.recovery and p.leg=="pick" then dist else 0
-        d.rank = (delta + 50 + math.random()*350)/heat
+        local jitter=50+math.random()*350
+        d.rank = (delta+jitter)/heat
+        if p.sample and p.leg=="pick" then
+            d.rank*=1+(dist/750)^2
+        elseif p.guard and p.id==9 and p.leg=="dest" then
+            -- Leave room for road detours. No additional samples or probes.
+            local metres=1.25*Pick.distance(p.from.gate or p.from,d.gate or d)
+                +(p.from.gate_m or 0)+(d.gate_m or 0)
+            local rank=(math.abs(metres-(p.floor+p.limit)/2)+jitter)/heat
+            if not p.reserveRank or rank<p.reserveRank then p.reserve,p.reserveRank=d,rank end
+        end
     end
     if vans and p.citywide and drop then
         -- Soft priorities only. Keep all valid alternatives in the queue.
@@ -494,6 +583,9 @@ function M.tick(p,dt)
             if p.done then return end
         end
         if p.cursor<p.n then return end
+        if p.reserve and #p.lists[1]==12 and not table.find(p.lists[1],p.reserve) then
+            p.lists[1][12]=p.reserve
+        end
         if leg=="extension" then
             if p.count==0 or p.probes>=36 then complete(p) return end
             local nextLeg=Pick.contextChoice(p.from,p.lists,"dest",p.wish,p.floor,p.limit)

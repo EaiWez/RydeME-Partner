@@ -8,7 +8,7 @@ local title
 local attempts=0
 vise.gameui.phone.app_add=function(key,label,icon)
     title=label
-    check(icon=="rdyeme_icon","launcher uses circular logo")
+    check(icon=="rdyeme_partnerlogo","launcher uses new Partner logo")
     attempts+=1
     if attempts==1 then return false,"invalid_arg" end
     return 7

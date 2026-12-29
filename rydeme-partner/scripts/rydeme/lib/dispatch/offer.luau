@@ -17,14 +17,14 @@ local Config = require("rydeme/core/config")
 local SECONDS = Config.window
 
 type Point = { x: number, y: number, z: number }
-type Choice = { promptCheck: number?, shortcuts: boolean?, ready: boolean?, info: any?, phoneAnswer: string?, balance: any?, card: any, last: number?, started: boolean, words: string, pickup: Point, dest: Point, up: boolean, t: number, waits: string? }
+type Choice = { onDisplay: (() -> ())?, promptCheck: number?, shortcuts: boolean?, ready: boolean?, info: any?, phoneAnswer: string?, balance: any?, card: any, last: number?, started: boolean, words: string, pickup: Point, dest: Point, up: boolean, t: number, waits: string? }
 local now: Choice? = nil
 
-function M.start(words: string, pickup: Point, dest: Point, details: any?)
+function M.start(words: string, pickup: Point, dest: Point, details: any?, onDisplay: (() -> ())?)
     SECONDS = math.clamp(math.floor(Config.window), 1, 120)
     local ok, card = pcall(Notice.prepare, details)
     if not ok then log("booking card unavailable: " .. tostring(card)) end
-    now = { info = details, started = false, words = words, card = if ok then card else nil,
+    now = { info = details, onDisplay = onDisplay, started = false, words = words, card = if ok then card else nil,
         pickup = pickup, dest = dest, up = false, t = 0 }
     log(string.format("booking %s: %s (%ds)", if ok and card then "HUD" else "text", words, SECONDS))
 end
@@ -59,6 +59,7 @@ end
 local function firstDisplay(c: Choice)
     if c.started then return end
     c.started=true
+    if c.onDisplay then c.onDisplay() c.onDisplay=nil end
     if c.info and c.info.title then
         Journal.booking(c.info.title)
     end

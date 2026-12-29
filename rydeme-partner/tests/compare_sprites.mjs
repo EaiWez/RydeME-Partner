@@ -18,7 +18,9 @@ const glyph = 'rdyeme_glyphs', label = 'rdyeme_labels'
 // All non-text draws and unchanged text runs match exactly; text placement and style stay fixed.
 // Two changed atlas captions use glyph fallback. Existing peaks and equivalence gates stay intact.
 const optimized = {
-  phone: '7d4ca1fb60bca5068a5204be49c0bb6485ee7bfa471a9d318a6d432a5c6d47a6',
+  // Demand map and Dispatcher alerts change the scrollbar in Configuration (37).
+  // v0.7.0 changes seven version captions vs e5b0549, each with six glyph draws.
+  phone: '0bcceafd88271a0a49b02341b63d9f39e01efec0ff031921be8c7c46c2a17256',
   hud: '615d2e93bdc1f6b71bed3dfd1315b43c32f40ec3921120576e040b189d0d5dc0'
 }
 const reference = {
@@ -88,7 +90,7 @@ for (const mode of Object.keys(reference)) {
   const expected = { ...reference[mode] }
   if (!baseline && mode==='phone') Object.assign(expected, {
     sprites: 16282, glyphs: 13115,
-    hash: '17512f6ac5d7fd4cf369cd024d4b57b88b4b20f51102206a5ce13c2add813e45'
+    hash: '53bcaa3c425ce1f94b5f4d802a6b91b9af86cfcbfad870d513c14d2292e85c91'
   })
   assert.deepEqual(audited.summary, expected, mode+' reference geometry drifted')
   if (audited !== original) {
