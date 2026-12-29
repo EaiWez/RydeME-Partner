@@ -82,7 +82,7 @@ print("3E control player helpers pickup/driving",pickupReads,playerReads)
 -- Final settlement revalidates the active cab and samples wanted status again.
 check(pickupReads<=18 and playerReads<=64,"bounded player reads including two final settlement checks")
 local paid=require("rydeme/notifications/journal").messages[1]
-check(paid.title=="Ride complete" and paid.body=="+$"..money.." / Payment confirmed","actual payment wording")
+check(paid.title=="Ride complete" and paid.body=="You earned $"..money.."." and not Stats.last:find("/",1,true),"actual payment wording")
 check(Ride.doing()=="ride: leave" and credits==1 and money==52+require("rydeme/notifications/journal").read(1).tip and not seated,"paid and exit")
 frame()
 check(not Ride.on_ride() and Stats.now.best==1 and Stats.now.rides==1,"complete")

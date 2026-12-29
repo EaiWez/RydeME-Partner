@@ -2031,11 +2031,13 @@ local function step(j: Job, dt: number)
             end
             if not result then
                 Journal.finish(j.record,"Unconfirmed","Check payment records",nil,nil,Stats.rating())
-                end_job("Payment unconfirmed. Check log.", true)
+                Stats.last="Payment unconfirmed. Check your records."
+                end_job(Stats.last, true)
                 if Stats.blocked() then dismissed="Payment unconfirmed" end
                 return
             end
             if Journal.finish(j.record,"Completed",j.record.late>0 and "Late pickup" or "Trip complete",result,nil,Stats.rating())==false then
+                Stats.last="Payment unconfirmed. Check your records."
                 dismissed="Payment records unavailable"
                 return
             end
@@ -2202,7 +2204,7 @@ function M.driverCancel(j:any,expected:any?):boolean
         if c.covered then "No review" elseif j.boarded then "After boarding" else "Before boarding",nil,c.stars,Stats.rating())
     -- Pay.cancel in end_job is a no-op for the already consumed ticket.
     if shift then (shift :: Shift).stop = nil end
-    end_job("Ride cancelled  /  $0  /  " .. Stats.rating(), true)
+    end_job("Ride cancelled. No payout. Rating "..Stats.ratingText()..".", true)
     return true
 end
 

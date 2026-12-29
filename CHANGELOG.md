@@ -4,6 +4,7 @@
 
 [Verification and open checks](docs/testing/0.7-uat.md) · [Native map issue](https://github.com/diskondire/RydeME-Partner/issues/9)
 
+- Ride completion and payment messages use sentences for your earnings and deductions. Receipts show the rating in words and separate fuel charges from damage.
 - Time, rain and local pickup activity inform dispatch, Home recommendations and quoted fares. A quote stays fixed when conditions change.
 - The RydeME Demand map shows up to 12 High or Very high areas with category icons and district labels where available. The game controls circle shading.
 - Demand map and Dispatcher alerts now start on. Existing opt-outs are preserved independently. Dispatcher banners suggest nearby busy areas and can report rain-related demand. Driver updates keep the latest messages.

@@ -19,9 +19,9 @@
   "suspension_ended_title": ["Suspension ended"],
   "suspension_ended": ["Go online when ready"],
   "ride_complete_title": ["Ride complete"],
-  "payment": ["Payment confirmed"],
-  "payment_bonus": ["Includes {bonus} bonus"],
-  "payment_incentive": ["Includes {incentive} incentive"],
-  "payment_deductions": ["After {fees} in deductions"],
-  "test_fare": ["Test fare {fare} / No payout"]
+  "payment": ["Payment confirmed."],
+  "payment_bonus": ["Your bonus was {bonus}."],
+  "payment_incentive": ["Your incentive was {incentive}."],
+  "payment_deductions": ["Deductions totaled {fees}."],
+  "test_fare": ["Test fare {fare}. No payout."]
 }

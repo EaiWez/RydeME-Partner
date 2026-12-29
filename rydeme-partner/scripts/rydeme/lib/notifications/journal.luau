@@ -321,8 +321,28 @@ function J.notify(title, detail, warning, value, template, field)
     local phoneTitle=phoneTitles[title]
     if phoneTitle then
         local body=if template then render(template,detail,field) else detail
-        if template=="test_fare" and not string.find(body,"No payout",1,true) then body=detail end
-        J.message(render(phoneTitle,title),(if value then value.." / " else "")..(body or ""))
+        -- Keep the verified total separate from editable templates. Match
+        -- only the original and current stock lines, preserving custom text.
+        if template=="test_fare" and (not string.find(body,"No payout",1,true)
+            or body=="Test fare "..tostring(field).." / No payout") then body=detail end
+        if title=="Ride complete" and value then
+            local earned=if value=="$0" then "No payout" else "You earned "..value:gsub("^%+","")
+            if template=="payment" and (body=="Payment confirmed" or body=="Payment confirmed.") then
+                body=earned.."."
+            elseif template=="payment_deductions" and field and
+                (body=="After "..field.." in deductions" or body=="Deductions totaled "..field..".") then
+                body=earned.." after "..field.." in deductions."
+            elseif template=="payment_bonus" and field and
+                (body=="Includes "..field.." bonus" or body=="Your bonus was "..field..".") then
+                body=earned..", including your "..field.." bonus."
+            elseif template=="payment_incentive" and field and
+                (body=="Includes "..field.." incentive" or body=="Your incentive was "..field..".") then
+                body=earned..", including your "..field.." incentive."
+            else
+                body=earned..". "..body
+            end
+        end
+        J.message(render(phoneTitle,title),body)
     end
     if #q >= 4 then table.remove(q,1) end
     q[#q+1] = {title=title,detail=detail or "",warning=warning,value=value,untilAt=0}
@@ -642,11 +662,11 @@ function J.finish(s,status,reason,result,review,rating)
     local detail=reason
     if result then
         local fees=row.late+row.damage+row.fuel
-        detail=if row.incentive>0 then "Includes $"..row.incentive.." incentive"
-            elseif row.reward>0 then "Includes $"..row.reward.." bonus"
-            elseif fees>0 then "After $"..fees.." in deductions" else "Payment confirmed"
+        detail=if row.incentive>0 then "Your incentive was $"..row.incentive.."."
+            elseif row.reward>0 then "Your bonus was $"..row.reward.."."
+            elseif fees>0 then "Deductions totaled $"..fees.."." else "Payment confirmed."
     end
-    if result and result.simulated then detail="Test fare $"..row.total.." / No payout" end
+    if result and result.simulated then detail="Test fare $"..row.total..". No payout." end
     if result then
         local key,amount="payment",nil
         local fees=row.late+row.damage+row.fuel
@@ -654,13 +674,14 @@ function J.finish(s,status,reason,result,review,rating)
         elseif row.incentive>0 then key,amount="payment_incentive",row.incentive
         elseif row.reward>0 then key,amount="payment_bonus",row.reward
         elseif fees>0 then key,amount="payment_deductions",fees end
-        J.notify("Ride complete",detail,false,if result.simulated then nil else "+$"..row.total,
+        J.notify("Ride complete",detail,false,if result.simulated then nil elseif row.total==0 then "$0" else "+$"..row.total,
             key,if amount then "$"..amount else nil)
     else
-        J.notify(status,if status=="Pickup cancelled" then "Unsafe area" else detail,true)
+        J.notify(status,if status=="Pickup cancelled" then "Unsafe area"
+            elseif status=="Unconfirmed" then "Check your payment records." else detail,true)
     end
     if row.stars>0 then
-        J.notify("Driver rating",if result then "Passenger review" else "Cancellation rating",false,row.stars.." / 5")
+        J.notify("Driver rating",if result then "Passenger review" else "Cancellation rating",false,row.stars.." of 5")
     end
     return true
 end

@@ -31,6 +31,11 @@ local function ride(gross,late,damage,fuel,due,appliedLate,appliedDamage,applied
     check(not pay.finish(t,cab,1,s),"no second settlement")
     check(balance-before==due and calls-prior==(if due>0 then 1 else 0),"bank delta and call count")
     check(journal.finish(s,"Completed","OK",result)~=false,"archive")
+    local earned=if due>0 then "You earned $"..due else "No payout"
+    check(journal.messages[1].body==earned.." after $"..(gross-due).." in deductions.","net earnings in Driver updates")
+    local q=journal.queue
+    check(q[#q-1].value==(if due>0 then "+$"..due else "$0") and q[#q].value==result.stars.." of 5","HUD payout and rating")
+    check(not stats.last:find("/",1,true) and not stats.ratingText():find("/",1,true),"session receipt and player rating")
     local reopened=loaders["rydeme/notifications/journal"]()
     local row=reopened.read(s.row.id)
     check(row.latePercent==late and row.damagePercent==damage and row.fuelPercent==fuel,"assessed rates survive reload")

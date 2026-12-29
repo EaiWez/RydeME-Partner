@@ -467,6 +467,11 @@ function M.rating(): string
     return Rating.display(M.now.stars, M.now.reviews)
 end
 
+-- Keep the structured story mirror and diagnostic rating unchanged.
+function M.ratingText(): string
+    return (M.rating():gsub(" / 5$", " of 5"))
+end
+
 function M.storageStatus():string
     if storageFailed then return "Write failed" end
     if unified then return "Unified fixture" end
@@ -722,7 +727,7 @@ function M.cancelled(aboard: boolean)
     local stars = M.cancelStars(aboard)
     s.stars += stars
     s.reviews += 1
-    M.last = string.format("Cancelled   /   $0   /   %d of 5 stars", stars)
+    M.last = string.format("Ride cancelled. No payout. Rated %d of 5.", stars)
     U.log(string.format("driver cancelled aboard=%s review=%d average=%s", tostring(aboard), stars, M.rating()))
     save()
 end
@@ -731,7 +736,7 @@ function M.failed()
     local s = M.now
     s.stars += Rating.score(false, 0, 0, 0, 0, false, 0)
     s.reviews += 1
-    M.last = "Interrupted   /   $0   /   1 of 5 stars"
+    M.last = "Ride interrupted. No payout. Rated 1 of 5."
     U.log("ride failed after boarding, 1 star")
     save()
 end
@@ -747,7 +752,8 @@ function M.add(meters: number, money: number, area_label: number, stars: number,
     s.stars += stars
     s.reviews += 1
     U.log(string.format("review %d stars, average %s", stars, M.rating()))
-    M.last = string.format("Completed   /   $%d   /   %d of 5 stars", money, stars)
+    local summary=if P.dev() then "Test fare $"..money.."." elseif money==0 then "No payout." else "You earned $"..money.."."
+    M.last = summary.." Rated "..stars.." out of 5."
     s.rides += 1
     s.meters += meters
     s.money += money
@@ -766,7 +772,7 @@ function M.add(meters: number, money: number, area_label: number, stars: number,
     if not claim then return saved==true end
     if not saved or not owner(claim) or not checkpoint() then
         if before then for k,v in before do (s::any)[k]=v end end
-        M.last="Unconfirmed / Check payment records"
+        M.last="Payment unconfirmed. Check your records."
         return false
     end
     claim.stats=true

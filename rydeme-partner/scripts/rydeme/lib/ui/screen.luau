@@ -902,7 +902,7 @@ function Benefits.draw(a:number)
         box("At either limit",exhausted)
         return
     elseif id==2 then
-        box("Grace period",{sub,"One review and a rounded rating of at least "..minimum,"give "..Config.pickup.grace.." extra seconds at every tier.","Current rating    "..Stats.rating()})
+        box("Grace period",{sub,"One review and a rounded rating of at least "..minimum,"give "..Config.pickup.grace.." extra seconds at every tier.","Current rating    "..Stats.ratingText()})
     elseif id==3 then
         local d=Config.dispatch
         box("Rating and wait",{sub,"Demand sets the base wait.",
@@ -1008,7 +1008,7 @@ local function report(a: number)
     label(72,706,goal,23,546,WHITE,a)
     Phone.round_rect(72,735,546,53,17,if navFocus==BODY then SELECTED else PILL,a)
     Phone.line(345,761,"Perks & Rewards","semibold",24,WHITE,a,"center")
-    metric(1,874,"star","Rating / 5",if s.reviews>0 then string.format("%.2f",s.stars/s.reviews) else "--",a)
+    metric(1,874,"star","Rating out of 5",if s.reviews>0 then string.format("%.2f",s.stars/s.reviews) else "--",a)
     metric(2,874,"car","Completed",tostring(s.rides),a)
     metric(3,874,"trophy","Best streak",tostring(s.best),a)
     glyph("money",60,1008,35,GREY,a)
@@ -1090,7 +1090,7 @@ local function requestCard(info,remaining,a)
     right(856,"Body "..(if profile.body then profile.body.."%" else "--").." / Engine "..(if profile.engine then profile.engine.."%" else "--"),22,316,WHITE,a)
     label(64,907,"Driver rating",23,228,GREY,a)
     glyph("star",508,907,26,GOLD,a)
-    right(907,Stats.rating(),24,94,WHITE,a)
+    right(907,Stats.ratingText(),24,94,WHITE,a)
     local grace=Journal.grace(Stats.now.stars,Stats.now.reviews)
     label(64,958,"Dispatch & pickup grace",22,255,GREY,a,"caption")
     right(958,Stats.dispatch()..(if grace>0 then " / +"..grace.."s grace" else " / No pickup grace"),22,298,if grace>0 then GREEN else WHITE,a)
@@ -1176,20 +1176,20 @@ local function booking(a: number)
         local c=cancellation
         local v=c.balance
         local title=if c.blocked then "Cannot verify protection"
-            elseif c.covered then "Use 1 protection / No review or cancellation count"
-            else string.format("Cancellation counts / %d-star review",c.stars)
+            elseif c.covered then "Use 1 protection. No review or cancellation count."
+            else string.format("Cancellation counts. You get a %d-star review.",c.stars)
         local limit=if c.blocked then "Keep ride and try again"
-            elseif c.covered then string.format("Available %d today / %d this week",v.daily,v.weekly)
+            elseif c.covered then string.format("%d available today, %d this week.",v.daily,v.weekly)
             elseif not c.early then "Outside pickup protection"
             elseif not v then "No cancellation protection at Bronze"
-            elseif v.weekly==0 then "Weekly limit reached / Resets Monday midnight"
-            else "Daily limit reached / Resets at midnight"
+            elseif v.weekly==0 then "Weekly limit reached. Resets Monday midnight."
+            else "Daily limit reached. Resets at midnight."
         card(479,428)
         label(68,553,"Cancel this ride?",38,549,WHITE,a)
         Phone.rect(68,608,550,2,PILL,a)
         label(68,678,title,25,550,if c.covered then GREEN else RED,a)
         label(68,746,limit,24,550,WHITE,a)
-        if not c.blocked then label(68,835,"$0 earnings / Streak ends / No funds deducted",23,550,GREY,a) end
+        if not c.blocked then label(68,835,"No payout or charge. Your streak ends.",23,550,GREY,a) end
         action(947,"Keep ride",not second,false,false)
         action(1028,if c.blocked then "Protection unavailable" else "Confirm cancellation",second,true,c.blocked)
         return
@@ -1270,7 +1270,7 @@ local function booking(a: number)
     end
     Phone.rect(64,876,560,2,PILL,a)
     glyph("star",80,902,25,GOLD,a)
-    label(107,902,Stats.rating(),22,200,WHITE,a)
+    label(107,902,Stats.ratingText(),22,200,WHITE,a)
     right(902,Stats.dispatch(),22,306,GOLD,a)
     action(947,if Services.active then "Skip stop and go to pickup" else "View career",not second,false,false)
     action(1028,reason or "Cancel ride",second,true,reason~=nil)
@@ -1297,8 +1297,8 @@ end
 
 local function serviceTitle(r)
     local name=Config.rideName(r.service)
-    if r.kind=="Shared" or r.via then return name.."  /  RydePool" end
-    if r.kind=="Group" then return name.."  /  Group" end
+    if r.kind=="Shared" or r.via then return name.." (RydePool)" end
+    if r.kind=="Group" then return name.." (Group)" end
     return name
 end
 
@@ -1317,7 +1317,7 @@ local function overview(a:number,preview:boolean?)
     right(y+49,tostring(done),34,188,WHITE,a)
     right(y+97,if done==1 then "completed ride" else "completed rides",21,225,GREY,a)
     label(LEFT,y+184,"Recent rides",28,355,WHITE,a)
-    right(y+184,if preview then "Ride history" else (Journal.count-index+1).." / "..Journal.count,21,216,GREY,a)
+    right(y+184,if preview then "Ride history" else (Journal.count-index+1).." of "..Journal.count,21,216,GREY,a)
     for n=newest,math.max(1,newest-PAGE_SIZE+1),-1 do
         local r=listRows[n]
         local cy=y+289+141*(newest-n)
@@ -1330,10 +1330,10 @@ local function overview(a:number,preview:boolean?)
         glyph(if r.service=="Moto" then "bike" else "car",100,cy,34,accent,a)
         label(148,cy-21,serviceTitle(r),26,300,WHITE,a,"history")
         local distance=if r.km then Text.distance(r.km*1000,1) else "--"
-        label(148,cy+25,"Trip #"..n.."  /  "..distance,20,196,GREY,a)
+        label(148,cy+25,"Trip #"..n..", "..distance,20,196,GREY,a)
         if (r.stars or 0)>0 then
             glyph("star",365,cy+25,20,GOLD,a)
-            label(383,cy+25,r.stars.."/5",20,58,GREY,a)
+            label(383,cy+25,r.stars.." of 5",20,58,GREY,a)
         end
         local paid=r.status=="Completed"
         local amount=payment(r)
@@ -1358,7 +1358,7 @@ local function drivingInsights(a)
         Phone.rect(x+21,y+99,255,5,PILL,a)
         if n>0 and total>0 then Phone.rect(x+21,y+99,255*math.min(1,n/total),5,TYPE_GREEN,a) end
     end
-    tile(0,"star","Average rating",string.format("%.2f / 5",v.stars/math.max(1,v.reviews)),v.stars,v.reviews*5)
+    tile(0,"star","Average rating",string.format("%.2f of 5",v.stars/math.max(1,v.reviews)),v.stars,v.reviews*5)
     tile(1,"clock","On time before grace",v.onTime.." / "..v.pickups,v.onTime,v.pickups)
     tile(2,"shield","Damage free",v.clean.." / "..v.samples,v.clean,v.samples)
     tile(3,"checkCircle","Completed",v.done.." / "..v.n,v.done,v.n)
@@ -1385,7 +1385,7 @@ local function routeCard(r,top,compact,a)
     label(65,top+33,serviceTitle(r),26,314,WHITE,a,"history")
     local pax=if r.riders then (if r.riders==1 then "1 rider" else r.riders.." riders") else "-- riders"
     local distance=if r.km then Text.distance(r.km*1000,2) else "--"
-    right(top+33,pax.."  /  "..distance,21,236,GREY,a)
+    right(top+33,pax..", "..distance,21,236,GREY,a)
     local pickups=if r.via3 then 3 elseif r.via then 2 else 1
     local count=pickups+(if r.stop2 then 3 elseif r.stop1 then 2 else 1)
     local step=math.min(49,162/count)
@@ -1421,7 +1421,7 @@ local function performance(r,a)
         label(x+55,515,title,21,229,GREY,a,"metric")
         label(x+21,555,value,29,256,tone,a)
     end
-    metricCard(LEFT,"star","Passenger rating",if (r.stars or 0)>0 then r.stars.." / 5" else "--",WHITE)
+    metricCard(LEFT,"star","Passenger rating",if (r.stars or 0)>0 then r.stars.." out of 5" else "--",WHITE)
     metricCard(352,"clock","Pickup",r.arrival or "--",if r.arrival=="On time" then GREEN else WHITE)
     local function percent(n) return if n then n.."%" else "--" end
     panel(594,114,"panel",a)
@@ -1452,7 +1452,7 @@ local function performance(r,a)
     Phone.round_rect(LEFT,995,610,98,17,PLUM,a)
     label(65,1023,"Next ride",22,146,LILAC,a)
     if r.journey and r.status=="Completed" then
-        right(1023,string.format("%s / +$%d bonus / %ds traffic",r.journey,r.reward or 0,r.traffic or 0),19,402,GREY,a)
+        right(1023,string.format("%s, $%d bonus, %ds in traffic",r.journey,r.reward or 0,r.traffic or 0),19,402,GREY,a)
     end
     label(65,1063,Journal.advice(r),22,560,WHITE,a)
 end
@@ -1495,10 +1495,10 @@ local function historyPage(a: number)
     panel(689,263,"panel",a)
     label(65,720,"Fare breakdown",26,289,WHITE,a,"fare")
     local rate=if r.rate then string.format("%.2fx rate",r.rate) else "--"
-    if (r.surge or 1)>1 then rate..=string.format(" / %.2fx surge",r.surge)..(if r.bonus then " (+$"..r.bonus..")" else "") end
+    if (r.surge or 1)>1 then rate..=string.format(", %.2fx surge",r.surge)..(if r.bonus then " (+$"..r.bonus..")" else "") end
     right(720,rate,19,287,GREY,a)
     local bonus=(r.reward or 0)+(r.incentive or 0)
-    local rows=4+(if bonus>0 or r.journey and paid then 1 else 0)+(if r.distanceBonus then 1 else 0)
+    local rows=4+(if (r.fuel or 0)>0 then 1 else 0)+(if bonus>0 or r.journey and paid then 1 else 0)+(if r.distanceBonus then 1 else 0)
     local dy=159/rows
     local y=739+dy/2
     local function amount(title,value,color)
@@ -1509,8 +1509,8 @@ local function historyPage(a: number)
     amount("Quoted fare",moneyField(r.gross),WHITE)
     amount("Tip",moneyField(r.tip,"+"),GREEN)
     amount("Late pickup",moneyField(r.late,"-"),GREY)
-    amount(if (r.fuel or 0)>0 then "Damage / Fuel stop" else "Vehicle damage",
-        moneyField(r.damage,"-")..(if (r.fuel or 0)>0 then " / -$"..r.fuel else ""),GREY)
+    amount("Vehicle damage",moneyField(r.damage,"-"),GREY)
+    if (r.fuel or 0)>0 then amount("Fuel stop",moneyField(r.fuel,"-"),GREY) end
     if bonus>0 or r.journey and paid then
         amount(if (r.incentive or 0)==0 then "Journey bonus" elseif (r.reward or 0)>0 then "Journey + partner bonuses" else "Partner bonus","+$"..bonus,GREEN)
     end
@@ -1524,7 +1524,7 @@ local function historyPage(a: number)
         label(x+73,991,value,24,202,WHITE,a)
         label(x+73,1022,title,19,214,GREY,a,"result")
     end
-    result(LEFT,"star",if (r.stars or 0)>0 then r.stars.." / 5" else "--","Passenger rating")
+    result(LEFT,"star",if (r.stars or 0)>0 then r.stars.." out of 5" else "--","Passenger rating")
     result(352,"comfort",if r.comfort then r.comfort.."%" else "--","Comfort")
     Phone.menu("selected",LEFT,1057,610,47,nil,a)
     label(62,1080,"View ride performance",22,255,WHITE,a,"caption")
@@ -1819,7 +1819,7 @@ local function toolBody(a:number)
             local x=if i==1 then LEFT else 353
             Dev.box(x,358,297,178,Dev.card,a)
             label(x+21,400,if i==1 then "Completed rides" else "Driver rating",21,255,TYPE_MUTED,a)
-            label(x+21,456,if i==1 then tostring(Stats.now.rides) else Stats.rating(),41,255,WHITE,a)
+            label(x+21,456,if i==1 then tostring(Stats.now.rides) else Stats.ratingText(),41,255,WHITE,a)
             label(x+21,505,if i==1 then "Developer session" else "Simulated rating",20,255,TYPE_MUTED,a)
         end
         toolGroup(588,"Driver overrides",1,2,a)
@@ -2200,8 +2200,8 @@ local function milestones(a:number)
             right(688,if review.due then Text.money(review.due) else "Unknown",25,249,GOLD,a)
             label(65,742,"Goal bonus included",24,298,WHITE,a)
             right(742,if review.bonus then Text.money(review.bonus) else "Unknown",25,249,GOLD,a)
-            label(65,811,"Paid trips and goals paused.",24,554,WHITE,a)
-            label(65,865,"Check bank and receipt. Do not retry.",23,554,GREY,a)
+            label(65,811,"Paid trips and goals are paused.",24,554,WHITE,a)
+            label(65,865,"Check your bank and receipt. Do not retry.",23,554,GREY,a)
             return
         end
         label(LEFT,599,"Ride goals",31,340,WHITE,a)
@@ -2512,7 +2512,7 @@ local function app(a: number)
     else
         local s=Stats.now
         label(LEFT,426,"Driving insights",32,610,WHITE,a)
-        metric(1,549,"star","Rating",Stats.rating(),a)
+        metric(1,549,"star","Rating",Stats.ratingText(),a)
         metric(2,549,"route","Distance",Text.distance(s.meters),a)
         metric(3,549,"trophy","Best streak",tostring(s.best),a)
         local top=Stats.top_area()

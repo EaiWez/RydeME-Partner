@@ -157,7 +157,7 @@ local function today_words(): string
     return block(Text.get(Text.TODAY), {
         line(Text.JOBS_DONE, tostring(rides)),
         line(Text.EARNINGS, Text.money(money)),
-        "Rating " .. Stats.rating(),
+        "Rating " .. Stats.ratingText(),
     })
 end
 

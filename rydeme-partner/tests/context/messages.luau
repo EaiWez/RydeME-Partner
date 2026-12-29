@@ -117,21 +117,43 @@ for _,case in {
     {"Suspension ended","suspension_ended_title","suspension_ended","Ready"},
     {"Second pickup","second_pickup_title","second_pickup","Next {pickup}","100% Mall"},
     {"Rider waiting","rider_waiting_title","rider_waiting","Go in {seconds}","20"},
-    {"Ride complete","ride_complete_title","payment_bonus","Bonus {bonus}","$4","+$60"},
+    {"Ride complete","ride_complete_title","payment_bonus","My bonus / {bonus}","$4","+$60"},
 } do
     Pref.messages[case[2]]={"Update"}
     Pref.messages[case[3]]={case[4]}
     J.notify(case[1],case[3],false,case[6],case[3],case[5])
     J.tickBanner(false,nil)
     local expected=case[4]:gsub("{%w+}",function() return case[5] end)
-    if case[6] then expected=case[6].." / "..expected end
+    if case[6] then expected="You earned $60. "..expected end
     check(calls[#calls].title=="Update" and calls[#calls].body==expected and J.messages[1].body==expected,case[3])
 end
 check(loads==1,"one launcher registration")
+-- Original examples, current templates and built-in fallbacks agree.
+for _,case in {
+    {"payment","Payment confirmed","Payment confirmed.",nil,"You earned $59."},
+    {"payment_deductions","After {fees} in deductions","Deductions totaled {fees}.","$14","You earned $59 after $14 in deductions."},
+    {"payment_bonus","Includes {bonus} bonus","Your bonus was {bonus}.","$5","You earned $59, including your $5 bonus."},
+    {"payment_incentive","Includes {incentive} incentive","Your incentive was {incentive}.","$5","You earned $59, including your $5 incentive."},
+    {"test_fare","Test fare {fare} / No payout","Test fare {fare}. No payout.","$42","Test fare $42. No payout."},
+} do
+    local key,field=case[1],case[4]
+    for _,line in {case[2],case[3],false} do
+        Pref.messages[key]=if line then {line} else nil
+        local detail=case[3]:gsub("{%w+}",function() return field end)
+        J.notify("Ride complete",detail,false,if key=="test_fare" then nil else "+$59",key,field)
+        J.tickBanner(false,nil)
+        check(calls[#calls].body==case[5] and J.messages[1].body==case[5],"banner matches Driver updates: "..key)
+        check(not line or Pref.messages[key][1]==line,"template unchanged")
+    end
+end
 Pref.messages.test_fare={"Paid {fare}"}
-J.notify("Ride complete","Test fare $42 / No payout",false,nil,"test_fare","$42")
+J.notify("Ride complete","Test fare $42. No payout.",false,nil,"test_fare","$42")
 J.tickBanner(false,nil)
-check(calls[#calls].body=="Test fare $42 / No payout","simulation disclosure survives custom text")
+check(calls[#calls].body=="Test fare $42. No payout.","simulation disclosure survives custom text")
+local beforeUnconfirmed=#calls
+J.notify("Unconfirmed","Check your payment records.",true)
+J.tickBanner(false,nil)
+check(#calls==beforeUnconfirmed and J.queue[#J.queue].value==nil,"unconfirmed outcome cannot announce earnings")
 sample.info.kind,sample.info.pax,sample.first="Group",3,nil
 Pref.messages.group={"Hey, we're both here!"}
 J.passenger(sample)

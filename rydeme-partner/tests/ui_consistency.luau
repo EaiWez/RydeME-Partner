@@ -142,14 +142,25 @@ Journal.count,Journal.read=1,function() return receipt end
 for _,useMetric in {true,false} do
     metric=useMetric
     home() step("RB") step("RB")
-    see("Trip #1  /  "..(if metric then "9.8 km" else "6.1 mi"))
+    see("Trip #1, "..(if metric then "9.8 km" else "6.1 mi"),"5 of 5")
     step("select")
-    see("1 rider  /  "..(if metric then "9.75 km" else "6.06 mi"))
+    see("1 rider, "..(if metric then "9.75 km" else "6.06 mi"),"5 out of 5")
+    for text in words do check(not text:find("/",1,true),"receipt separator: "..text) end
     step("select")
-    see("Ride performance","1 rider  /  "..(if metric then "9.75 km" else "6.06 mi"))
+    see("Ride performance","1 rider, "..(if metric then "9.75 km" else "6.06 mi"),"5 out of 5")
+    for text in words do check(not text:find("/",1,true),"performance separator: "..text) end
     check(receipt.km==9.75,"display conversion cannot rewrite stored kilometres")
 end
 metric=true
+receipt.gross,receipt.total,receipt.damage,receipt.fuel,receipt.stars=73,59,9,5,4
+receipt.surge,receipt.bonus=1.35,19
+home() step("RB") step("RB") step("select")
+see("Vehicle damage","-$9","Fuel stop","-$5","Total paid","$59","4 out of 5")
+for text in words do check(not text:find("/",1,true),"deduction separator: "..text) end
+receipt.status="Unconfirmed"
+home() step("RB") step("RB") step("select")
+see("Payment","Unknown")
+absent("Total paid","$59")
 Journal.count,Journal.read=historyCount,read
 
 -- Global booking information describes both dispatch modes.

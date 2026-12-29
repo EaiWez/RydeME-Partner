@@ -20,8 +20,8 @@ const glyph = 'rdyeme_glyphs', label = 'rdyeme_labels'
 const optimized = {
   // Demand map and Dispatcher alerts change the scrollbar in Configuration (37).
   // v0.7.0 changes seven version captions vs e5b0549, each with six glyph draws.
-  phone: '0bcceafd88271a0a49b02341b63d9f39e01efec0ff031921be8c7c46c2a17256',
-  hud: '615d2e93bdc1f6b71bed3dfd1315b43c32f40ec3921120576e040b189d0d5dc0'
+  phone: '7df788e6d7f7ed6f0237c6afaf3cee2131ccea5bdc815a8a3ed4805e7b1e55f1',
+  hud: 'ff6e38df47967bae27d0313917d44c7cafdc844d83782f46d48d825017da1410'
 }
 const reference = {
   phone: { captures: 50, sprites: 16173, glyphs: 13101, peak: 465,
@@ -89,8 +89,12 @@ for (const mode of Object.keys(reference)) {
     ? capture(mode, ['--no-labels','--reference-geometry']) : original
   const expected = { ...reference[mode] }
   if (!baseline && mode==='phone') Object.assign(expected, {
-    sprites: 16282, glyphs: 13115,
-    hash: '53bcaa3c425ce1f94b5f4d802a6b91b9af86cfcbfad870d513c14d2292e85c91'
+    sprites: 16314, glyphs: 13147, peak: 470,
+    hash: '01075298ca7755abc4fc652ec95b12811cfc11f488b02b18b245877e5b7e5b15'
+  })
+  if (!baseline && mode==='hud') Object.assign(expected, {
+    sprites: 3950, glyphs: 3615,
+    hash: '4a55c272e7e94366969de633f41f80ff5d56acd4edead8695fa1aefc1ed7a68e'
   })
   assert.deepEqual(audited.summary, expected, mode+' reference geometry drifted')
   if (audited !== original) {
@@ -155,10 +159,10 @@ if (!baseline) {
   const tools = capture('phone', ['--developer-sprites'])
   assert.deepEqual([...tools.frames.keys()], Array.from({length:25}, (_,i)=>String(i+52)))
   assert.deepEqual([...plain.frames.keys()], [...tools.frames.keys()])
-  assert.equal(plain.summary.hash, 'da8a9dede6683e152c620b9ebf306340459fd2265d6a729ec44db021d62fb02f')
-  assert.equal(tools.summary.hash, '770aa8b76926a347342589d377d68e3382f9177735fd59a57c5d0c03d8964d1d')
+  assert.equal(plain.summary.hash, '6758c9325eea18e416888f3bcf60498be8ada5c7b472077678416dadca02c3ff')
+  assert.equal(tools.summary.hash, '2da8c642514093ed01dbf13ee9a10b74c3c46f2d70c2908c4fb1425b89852e95')
   const missing = capture('phone', ['--developer-sprites','--no-labels','--missing-menu'])
-  assert.equal(missing.summary.hash, 'cd8a975b389af4965ac58d6984fd514eda335ac63abd5b650557695da2251a8b')
+  assert.equal(missing.summary.hash, 'cdf76f0286c117777d638c01e835916a5d3e2927ea6a5ea6b550985f53c2ae7b')
   assert.ok(!missing.counts.rdyeme_menu && !missing.counts[label] && missing.summary.peak < 480)
   const text = frame => frame.rows.filter(r=>!r.texture).map(r=>r.line)
   for (const [tag, frame] of tools.frames) {

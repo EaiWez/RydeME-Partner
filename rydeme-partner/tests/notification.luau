@@ -330,8 +330,8 @@ local function message(tag,title,detail,warning,value)
     if value then expect(value) end
 end
 message("accepted","Booking accepted","Head to Port Gellhorn")
-message("earned","Ride complete","Payment confirmed",false,"+$80")
-message("rating","Driver rating","Passenger review",false,"5 / 5")
+message("earned","Ride complete","Payment confirmed.",false,"+$80")
+message("rating","Driver rating","Passenger review",false,"4 of 5")
 message("storage","History storage unavailable","New receipts are session only",true)
 message("cancelled","Ride cancelled","Pull over for a safe exit",true)
 message("missed","Booking missed","No rating penalty")

@@ -504,7 +504,7 @@ if not capture then
     fallback,phoneDraw.menu=true,bare.menu
     key(40) shows(127,"Cancel ride")
     check(focus==1031,"cancel focus without artwork")
-    select() shows(128,"Keep ride","Use 1 protection / No review or cancellation count")
+    select() shows(128,"Keep ride","Use 1 protection. No review or cancellation count.")
     check(focus==950,"safe default confirmation")
     Screen.back()
     trip.first,trip.phase=true,"find"
@@ -624,7 +624,7 @@ for id,words in {Moto="RydeBike",Saver="RydeLite",Economy="RydeGo",Comfort="Ryde
     verifyLabel(words,"bold",19,"left","offer",ink)
 end
 verifyLabel(brand("Custom"),"bold",19,"left","offer",6)
-verifyLabel("RydeLite  /  RydePool","semibold",26,"left","history",17)
+verifyLabel("RydeLite (RydePool)","semibold",26,"left","history",18)
 -- The locale atlas loads only on demand.
 local lang=next(require("rydeme/ui/cjk").languages)
 phoneDraw.language(lang)
