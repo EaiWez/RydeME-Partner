@@ -2,9 +2,9 @@
 
 # RydeME Partner
 
-**v0.6.2 · Windows · GTA VI 1.0.2.1 · VISE 1.0.0**
+**v0.7 · Windows · GTA VI 1.0.2.1 · VISE 1.2.1**
 
-[Download RydeMe v0.6.2](https://github.com/diskondire/RydeME-Partner/releases/download/v0.6.2/RydeMe.v0.6.2.zip) · [Manual installation and checksum](rydeme-partner/releases/v0.6.2/) · [Previous v0.6.1 package](rydeme-partner/releases/v0.6.1/)
+[Download RydeMe v0.7](https://github.com/diskondire/RydeME-Partner/releases/download/v0.7/RydeMe.v0.7.zip) · [Manual installation and checksum](rydeme-partner/releases/v0.7/) · [Previous v0.6.2 package](rydeme-partner/releases/v0.6.2/)
 
 RydeME Partner is an independent ride-hailing career mod for GTA VI. Choose the requests you want, pick up riders in Leonida and build your reputation as a driver.
 
@@ -15,27 +15,28 @@ RydeME Partner is an independent ride-hailing career mod for GTA VI. Choose the 
 | Play | Follow the project |
 | --- | --- |
 | [Install or roll back](#installation) · [Driver guide](rydeme-partner/README.md#driver-guide) | [Latest update](#latest-update) · [Changelog](CHANGELOG.md) |
-| [Driver app](#driver-app) · [v0.7 preview](#gameplay-showcase) | [Trello](https://trello.com/b/7eM3HZRl/gta6-rdyme-partner) · [Roadmap](rydeme-partner/ROADMAP.md) |
+| [Driver app](#driver-app) · [Demand map](#gameplay-showcase) | [Trello](https://trello.com/b/7eM3HZRl/gta6-rdyme-partner) · [Roadmap](rydeme-partner/ROADMAP.md) |
 
 ## Latest update
 
-**v0.6.2**
+**v0.7 · Dynamic demand**
 
-[Release notes](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.2) · [Verification and owner UAT](docs/testing/0.6.2-uat.md)
+[Release notes](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.7) · [Verification and limitations](docs/testing/0.7-uat.md)
 
-- **Vehicle eligibility** includes the Aleutian and Cavalcade XL for eligible XL bookings. Ordinary rides still take up to three passengers. RydeVans remains a separate Shuttle service.
-- **Career resets** verify booking preferences and ride types along with career data. The phone and HUD also show clearer boarding, safety and service availability information. See the [changelog](CHANGELOG.md).
+- **Find busy pickup areas.** Open RydeME Demand on the pause map while online. Amber icons identify High demand and orange-red icons identify Very high demand. Select an area to see its district where available, pickup category and demand level.
+- **Get a suggestion between rides.** Check Home or watch for a dispatcher banner. Rain can raise fares. If no route reaches a pickup, Home suggests where to move.
+- **Choose what you see.** Demand map and Dispatcher alerts start on. Go offline and open **Settings → Configuration** to switch either one off. Existing choices are preserved.
 
 ## Installation
 
-**Upgrading a customised copy?** Read the [upgrade and rollback guide](rydeme-partner/releases/v0.6.2/) first.
+**Upgrading a customised copy?** Read the [upgrade and rollback guide](rydeme-partner/releases/v0.7/) first.
 
 1. Close GTA VI, the launcher and any tools that monitor your settings.
 2. Back up your `scripts` folder (including hidden files), profiles and story saves.
-3. Install the full [VISE 1.0.0 runner](https://github.com/letilav0/VISE/releases/tag/v1.0.0).
-4. Download the [RydeME v0.6.2 manual ZIP](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.2). Check its SHA-256 against the published checksum, then extract it outside the game folder.
+3. Install the full [VISE 1.2.1 runner](https://github.com/letilav0/VISE/releases/tag/v1.2.1).
+4. Download the [RydeME v0.7 manual ZIP](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.7). Check its SHA-256 against the published checksum, then extract it outside the game folder.
 5. Copy the extracted `scripts` folder into your main GTA VI folder. **Merge the folders** and overwrite only matching RydeME runtime files. Keep `scripts/.data`, your settings and other mods.
-6. Launch GTA VI and look for `v0.6.2 loaded` in `vise.log`.
+6. Launch GTA VI and look for `v0.7.0 loaded` in `vise.log`.
 
 ## RydeVans
 
@@ -111,7 +112,7 @@ Choose the services you want to offer and see which ones your vehicle qualifies 
 
 ![Ride Types showing vehicle requirements for XL and premium rides](docs/promo/ride-types.jpg)
 
-The XL definitions below describe the **v0.6.2**. The published v0.6.1 ZIP retains the earlier XL eligibility checks. See the [current vehicle policy](rydeme-partner/README.md#ride-types-and-vehicle-eligibility).
+The XL definitions below apply to **v0.7**. The published v0.6.1 ZIP retains the earlier XL eligibility checks. See the [current vehicle policy](rydeme-partner/README.md#ride-types-and-vehicle-eligibility).
 
 | Ride service | Vehicle category | Passengers per booking, excluding the driver |
 | --- | --- | --- |
@@ -178,9 +179,9 @@ RydeME Partner remains under active development. Feedback and bug reports are al
 
 ## Gameplay showcase
 
-### v0.7 preview · Where are riders waiting?
+### Where are riders waiting?
 
-In the [v0.7 preview](docs/testing/0.7-uat.md), the demand map highlights busy pickup areas. The map and dispatcher alerts start on unless you previously switched them off. Amber icons show High demand and orange-red icons show Very high demand. The circles keep the game's shading. The driver app also warns you when it can't find a route to a pickup. **The current download is v0.6.2.**
+Check the demand map before heading across town. This early view shows Little Cuba and a ride offer with a surge bonus. The current version colours the icon rims and uses the game's own circle shading.
 
 ![Development preview of the demand map, ride offer and phone route in Vice City](docs/promo/demand-preview.jpg)
 

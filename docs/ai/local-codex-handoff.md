@@ -1,6 +1,6 @@
 # Local testing
 
-**30 December 2026 · v0.7** — Check [the latest native and offline results](../testing/0.7-uat.md) before using earlier instructions. The development runtime reports v0.7.0 on VISE 1.2.1. Keep v0.6.2 as the public download until the open release checks are resolved. Preserve profiles and receipts. Sessions 140 and 141 confirmed no-input expiry and a deliberate phone acceptance. A real fare settled once with two of three riders. Preserve the receipt. Session 142 confirmed the revised payment banner and receipt without a new credit. See the current test record for remaining navigation and boarding checks. Leave the separate Taxi work untouched.
+**v0.7 · 30 December 2026** — [Test results and remaining limitations](../testing/0.7-uat.md) · [Manual package](../../rydeme-partner/releases/v0.7/). The runtime reports v0.7.0. Preserve player data, prior rollback copies and independent Taxi work.
 
 Use `develop` for development and testing. For [dev.14](../testing/0.5.5-dev14.md), verify tag `v0.5.5-dev.14`, the exact successful CI commit, the runtime banner and the local overlay manifest. Check the [521-look trial](../testing/0.5.5-dev10-wardrobe.md#developer-expansion-to-521) and [installed differences](../testing/0.5.5-dev10-wardrobe.md#installed-state-and-architecture). Preserve expansion C, Test34, Pilot and the private behaviour and speech version gates. Snapshot current player data before installation. Do not restore a historical snapshot over later play.
 

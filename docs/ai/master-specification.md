@@ -6,7 +6,7 @@ The owner designated `develop` as the default for every agent on 26 December 202
 
 The starting source is tag `v0.5.5-dev.14` at [`975a1103502b9b006243120f53b14f5d8d2e96c8`](https://github.com/diskondire/RydeME-Partner/commit/975a1103502b9b006243120f53b14f5d8d2e96c8). See [checkpoint tags and rollback](MASTER-COORDINATION.md#branches-and-checkpoints) for the earlier tips. Use the current `develop` commit for new work. Prior branch names identify historical evidence. The [research register](../research/README.md) separates verified findings, proposals and owner decisions. Its publication changes no gameplay rules.
 
-## Demand and driver guidance · v0.7 development
+## Demand and driver guidance · v0.7
 
 The [current test record](../testing/0.7-uat.md) supersedes the early trial description. Separate local route availability from demand. Preserve trip limits, booking eligibility, player settings and accepted quotes. Time, rain, purpose and pickup location influence dispatch. Airport and Nightlife have a geographic supplement of up to 0.15×. Combined demand caps at 2.00×.
 

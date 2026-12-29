@@ -1,8 +1,8 @@
 # RydeME Partner
 
-## v0.7 · In testing
+## v0.7 · Dynamic demand
 
-[Verification and open checks](docs/testing/0.7-uat.md) · [Native map issue](https://github.com/diskondire/RydeME-Partner/issues/9)
+[Manual ZIP and rollback](rydeme-partner/releases/v0.7/) · [Verification and limitations](docs/testing/0.7-uat.md) · [Native map issue](https://github.com/diskondire/RydeME-Partner/issues/9)
 
 - Ride completion and payment messages use sentences for your earnings and deductions. Receipts show the rating in words and separate fuel charges from damage.
 - Time, rain and local pickup activity inform dispatch, Home recommendations and quoted fares. A quote stays fixed when conditions change.

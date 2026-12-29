@@ -1,8 +1,6 @@
 # RydeME Partner — Master Coordination
 
-**v0.7 · Development checkpoint · 30 December 2026** · [Current test record and outstanding release checks](../testing/0.7-uat.md). The in-game version reads v0.7.0. Sessions 140 and 141 confirmed rain guidance, deliberate phone acceptance, live pickup and settlement. A third rider stalled during boarding. Session 142 verified the revised payment banner and receipt. Check navigation coexistence and the stalled approach before release. The stable download remains v0.6.2. Preserve the gallery, links and player data. Keep Taxi separate. See [handoff](local-codex-handoff.md).
-
-**v0.7 / v0.71 development handoff · 30 December 2026** — The [README showcase](../../README.md#gameplay-showcase) and [promotional images](../promo/) are documentation only. Preserve the gallery and both featured YouTube links when updating the release header. Keep the demand map labelled as a preview until its release is confirmed. The icon is for GitHub only.
+**v0.7 · Stable release · 30 December 2026** · [Manual ZIP](../../rydeme-partner/releases/v0.7/) · [Verified results and limitations](../testing/0.7-uat.md). The runtime reports v0.7.0. The native demand map and alerts default on while retaining explicit opt-outs. Keep the showcase gallery and featured links. Continue development on develop. Keep Taxi isolated.
 
 **v0.6.2 · Owner-approved stable release** · [Manual ZIP](../../rydeme-partner/releases/v0.6.2/) · [Verification and UAT](../testing/0.6.2-uat.md). Quick Phone Access defaults on and respects saved opt-outs. Continue new work on develop.
 
