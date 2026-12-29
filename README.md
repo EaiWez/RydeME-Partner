@@ -28,9 +28,14 @@ RydeME Partner is an independent ride-hailing career mod for GTA VI. Choose the 
 
 ## Installation
 
-Install the full [VISE 1.0.0 runner](https://github.com/letilav0/VISE/releases/tag/v1.0.0) separately. Download the manual ZIP from the [release page](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.2), verify its SHA-256 and extract it outside the game folder. Close the game, launcher and any settings watcher. Back up `scripts` including hidden files, profiles and story saves.
+**Upgrading a customised copy?** Read the [upgrade and rollback guide](rydeme-partner/releases/v0.6.2/) first.
 
-Merge the extracted `scripts` folder into the game root. Overwrite matching Partner runtime files only. Keep `scripts/.data`, existing settings and all other mods. Check `vise.log` for `v0.6.2 loaded`. See the [upgrade and rollback instructions](rydeme-partner/releases/v0.6.2/) before upgrading a customized copy.
+1. Close GTA VI, the launcher and any tools that monitor your settings.
+2. Back up your `scripts` folder (including hidden files), profiles and story saves.
+3. Install the full [VISE 1.0.0 runner](https://github.com/letilav0/VISE/releases/tag/v1.0.0).
+4. Download the [RydeME v0.6.2 manual ZIP](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.6.2). Check its SHA-256 against the published checksum, then extract it outside the game folder.
+5. Copy the extracted `scripts` folder into your main GTA VI folder. **Merge the folders** and overwrite only matching RydeME runtime files. Keep `scripts/.data`, your settings and other mods.
+6. Launch GTA VI and look for `v0.6.2 loaded` in `vise.log`.
 
 ## RydeVans in v0.6.1
 
