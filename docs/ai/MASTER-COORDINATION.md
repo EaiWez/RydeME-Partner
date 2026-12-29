@@ -1,5 +1,7 @@
 # RydeME Partner — Master Coordination
 
+**v0.7 / v0.71 development handoff · 30 December 2026** — The [README showcase](../../README.md#gameplay-showcase) and [promotional images](../promo/) are documentation only. Preserve the gallery and both featured YouTube links when updating the release header. Keep the demand map labelled as a preview until its release is confirmed. The icon is for GitHub only.
+
 **v0.6.2 · Owner-approved stable release** · [Manual ZIP](../../rydeme-partner/releases/v0.6.2/) · [Verification and UAT](../testing/0.6.2-uat.md). Quick Phone Access defaults on and respects saved opt-outs. Continue new work on develop.
 
 **v0.6.1 · Previous package** · [Manual ZIP](../../rydeme-partner/releases/v0.6.1/) · [Verification and native follow-up](../testing/0.6.1-release.md). The owner authorized this release on main, its version tag and GitHub Release. Continue new work on develop. Keep future packages manual-only and preserve player stores.

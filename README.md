@@ -1,4 +1,4 @@
-<img src="rydeme-partner/scripts/rydeme/media/branding/rdyeme_mark.png" width="112" alt="RydeME Partner">
+<img src="docs/promo/icon.png" width="144" alt="RydeME Partner">
 
 # RydeME Partner
 
@@ -7,6 +7,12 @@
 [Download RydeMe v0.6.2](https://github.com/diskondire/RydeME-Partner/releases/download/v0.6.2/RydeMe.v0.6.2.zip) · [Manual installation and checksum](rydeme-partner/releases/v0.6.2/) · [Previous v0.6.1 package](rydeme-partner/releases/v0.6.1/)
 
 RydeME Partner is an independent ride-hailing career mod for GTA VI. Choose the requests you want, pick up riders in Leonida and build your reputation as a driver.
+
+![A two-rider RydeLite request with fare, pickup distance and destination on a night drive through Leonida](docs/promo/ride-request.jpg)
+
+**Watch on YouTube** · [RydeME Partner](https://youtu.be/6NcjltviNl0) · [Gameplay showcase](https://youtu.be/_jzvUW1z7dE) · [Earlier driver app preview](https://www.youtube.com/watch?v=iQPxPm1qmlg)
+
+[Explore the driver app](#driver-app) · [See the v0.7 preview](#gameplay-showcase)
 
 [Installation and rollback](rydeme-partner/README.md#installation) · [Driver guide](rydeme-partner/README.md#driver-guide) · [Changelog](CHANGELOG.md) · [Research register](docs/research/README.md) · [Master coordination](docs/ai/MASTER-COORDINATION.md) · [Master specification](docs/ai/master-specification.md)
 
@@ -66,13 +72,24 @@ Before you accept a ride, check why the passenger is travelling and how many sto
 
 ## Driver app
 
+| Home | Ride Types |
+| :---: | :---: |
+| ![Home with earnings, driver rating and dispatch status](docs/promo/home.jpg) | ![Ride Types showing vehicle requirements for XL and premium rides](docs/promo/ride-types.jpg) |
+| **Activity** | **Help Centre** |
+| ![Completed trips with individual fares and ratings](docs/promo/activity.jpg) | ![Help Centre topics for rides, payments and driver safety](docs/promo/help-centre.jpg) |
+
+Select an image to enlarge it. Screens and controls vary by build.
+
+<details>
+<summary>Earlier driver app screenshots (v0.4)</summary>
+
 <p align="center">
   <img src="docs/screenshots/0.4/home.png" width="30%" alt="RydeME Partner Home">
   <img src="docs/screenshots/0.4/ride-types.png" width="30%" alt="RydeME Partner Ride Types">
   <img src="docs/screenshots/0.4/activity.png" width="30%" alt="Activity and ride history">
 </p>
 
-*These screenshots show an earlier build of the app.*
+</details>
 
 ### 📱 Driver app pages
 
@@ -145,10 +162,17 @@ RydeME Partner remains under active development. Feedback and bug reports are al
 
 ## Gameplay showcase
 
-These videos show earlier builds. Some screens and controls have changed since recording.
+### v0.7 preview · Where are riders waiting?
 
-- [Earlier preview of the driver app](https://www.youtube.com/watch?v=iQPxPm1qmlg)
-- [GTA VI gameplay showcase (work in progress)](https://www.youtube.com/watch?v=_jzvUW1z7dE)
+Check the demand map before you head across town. The preview shows Little Cuba highlighted on the map and a ride offer with a surge bonus. **v0.7 is in development.** The download above is v0.6.2.
+
+![Development preview of the demand map, ride offer and phone route in Vice City](docs/promo/demand-preview.jpg)
+
+### One trip, several stops
+
+Compare the full route on your phone with the compact request on the road. This test shows three RydePool riders and six stops. For four or five passengers, use **RydeVans** with the Vapid Shuttle.
+
+![Three RydePool pickups and three drop-offs shown on the phone and driving HUD in test mode](docs/promo/multi-stop.jpg)
 
 ## Community feedback
 
