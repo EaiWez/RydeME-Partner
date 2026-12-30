@@ -12,6 +12,7 @@ const {icon} = await import(pathToFileURL(resolve(source, 'icons.mjs')))
 const art = name => 'data:image/png;base64,' + readFileSync(join(source,'assets',name+'.png')).toString('base64')
 const png = async path => 'data:image/png;base64,' + (await sharp(path).png().toBuffer()).toString('base64')
 const logo = await png(join(source,'assets','rydeme-partner-logo.webp'))
+const mark = await png('scripts/rydeme/media/branding/rdyeme_mark.png')
 const tiles = ['home','car','activity','career','settings','bell','star','clock','power','crown','fuel','receipt',
   'sun','chevron','check','checkCircle','lock','route','code','shield','trend','users','user','trophy',
   'pin','money','flag','wrench','help','info','back','close','play','pause','comfort','bike',...Object.keys(details)]
@@ -28,7 +29,6 @@ const svg = [`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3
   <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1.25 0 0 0 -.12"/>
 </filter>
 <clipPath id="letterClip"><path d="M476 555 H774 L784 522 H817 L807 555 H1216 V750 H476Z"/></clipPath>
-<clipPath id="square"><rect x="365.5" width="941" height="941" rx="120"/></clipPath>
 <image id="city" width="1024" height="1536" xlink:href="${art('city-sunset')}"/>
 <image id="drivers" width="1774" height="887" xlink:href="${art('drivers')}"/>
 <image id="benefits" width="1774" height="887" xlink:href="${art('career-benefits')}"/>
@@ -41,8 +41,8 @@ const svg = [`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3
 <clipPath id="panel"><rect x="2" y="2" width="606" height="152" rx="26"/></clipPath>
 <radialGradient id="stage"><stop stop-color="#3b3543"/><stop offset="1" stop-color="#26222e"/></radialGradient>
 </defs>
-<g transform="translate(-149 1220) scale(.416)"><use xlink:href="#wordArt" clip-path="url(#square)"/></g>
-<g transform="translate(1110.28 1480) scale(.136)" clip-path="url(#square)"><use xlink:href="#wordArt" filter="url(#headerInk)"/></g>
+<image x="3" y="1220" width="392" height="392" xlink:href="${mark}"/>
+<image x="1160" y="1480" width="128" height="128" xlink:href="${mark}"/>
 <g transform="translate(177 997) scale(.5)" clip-path="url(#letterClip)"><use xlink:href="#wordArt" filter="url(#headerInk)"/></g>
 <rect x="407" y="1456" width="605" height="168" rx="24" fill="#1a1720" stroke="#332c3b" stroke-width="2"/>
 <rect x="809" y="1280" width="605" height="168" rx="24" fill="#241b2d" stroke="#a36bcd" stroke-width="2"/>

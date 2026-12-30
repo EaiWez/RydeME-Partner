@@ -57,8 +57,11 @@ class Inventory(unittest.TestCase):
         })
         self.assertEqual(sum(k.startswith("lib/rydeme/") for k in files), 85)
         # dev.11 adds four vector icons to unused cells in the existing sheet.
-        previous["rydeme/media/icons/rdyeme_menu.png"] = "8828dc0675727418af82730ccef2ce8056c27eff5c317449d3a281ce123ef77e"
-        previous["rydeme/media/icons/rdyeme_icon.png"] = "c887a893fc915b01f27e0a76aaf0b07e3fe1bb37e15e0eeef95e55e6987fc606"
+        # The rmd brand artwork replaces the mark, launcher icon, menu logo/header and UI fallback.
+        previous["rydeme/media/branding/rdyeme_mark.png"] = "34fde20c8edc51b11c6471bbfdf003abf6cff22c3c226c173b4f06f6d142b7fa"
+        previous["rydeme/media/icons/rdyeme_menu.png"] = "738f5cecc6e43dc786357a59c247da9574d59bcfc840e45c5dbabfbbf04a7743"
+        previous["rydeme/media/icons/rdyeme_icon.png"] = "9abc221bf499921d778e6a421a6e1043f2b5a79a7d0a8bef8cdb4773fcfb41d2"
+        previous["rydeme/media/icons/rdyeme_ui.png"] = "276da450908d18fe616aa37143eeb38abdba0a58dd3ca5a9d9223c99bfcf4060"
         self.assertEqual(files["rydeme/media/icons/rdyeme_partnerlogo.png"], files["rydeme/media/icons/rdyeme_icon.png"])
         for name, digest in previous.items():
             if not name.endswith(".luau"):
