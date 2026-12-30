@@ -290,6 +290,10 @@ local function usable(cab:string,model:string):(boolean,string?)
 end
 
 local function stock(site:any,skip:string?)
+    if site.spawnOnly then
+        Hub.queue,Hub.reason,Hub.alternates={},{},{}
+        return {}
+    end
     local peds=require("rydeme/passengers/peds")
     local scan=peds.scan(site.x,site.y,site.z,56,2,"MISC::_GET_VEHICLE_FROM_INDEXED_ITEM")
     Hub.queue=if scan.err then {} else scan.handles
@@ -339,17 +343,20 @@ local function stockStep(site:any)
     end
 end
 
-local function bay()
+local function bay(site:any)
     local Peds=require("rydeme/passengers/peds")
-    for _,i in {0,1,-1,2,-2} do
+    local spot=if site.spawnOnly then require("rydeme/dispatch/context").gellhornBay else nil
+    for _,i in (if spot then {0} else {0,1,-1,2,-2}) do
         local x,y,z=-1919.844+7*i,-611.196+1.14*i,2.09
+        -- The surveyed pedestrian origin is about a metre above the pavement.
+        if spot then x,y,z=spot.x,spot.y,spot.z-1 end
         local cars=Peds.scan(x,y,z,5,2,"MISC::_GET_VEHICLE_FROM_INDEXED_ITEM")
         local people=Peds.scan(x,y,z,5,1)
         if cars.count~=0 or people.count~=0 or cars.err or people.err then continue end
         local g,normal=buffer.create(8),buffer.create(24)
         local ok,hit=U.call("MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD","v3,buf,buf->b",x,y,z+2,g,normal)
         if ok and hit and math.abs(buffer.readf32(g,0)-z)<0.35 and buffer.readf32(normal,8)>0.93 then
-            return x,y,buffer.readf32(g,0)+0.18
+            return x,y,buffer.readf32(g,0)+0.18,if spot then spot.heading else 1.732097
         end
     end
 end
@@ -563,7 +570,7 @@ end
 -- The return bay doubles as the VCIA workshop. Other service points are
 -- the same garages shown by the existing service finder.
 local function repairPoint(r:any,at:any)
-    local bay=require("rydeme/dispatch/context").taxiReturn
+    local _,bay=require("rydeme/dispatch/context").nearestTaxiHub(at)
     if not at then return bay end
     if not r.garageAt or U.clock>=r.garageAt or U.distance(at,r.garageFrom)>20 then
         local found=require("rydeme/economy/services").nearest(at).Repair
@@ -743,11 +750,11 @@ local function click(action:string,site:any,r:any,held:string?)
                     and register(choice.cab,Fleet[Hub.index],false,Hub.cover) then return end
             end
         elseif Hub.index==1 then
-            local x,y,z=bay()
+            local x,y,z,heading=bay(site)
             if x then
                 Hub.spawnCover=Hub.cover
                 Hub.spawnModel=Fleet[Hub.index].model
-                Hub.task=H.spawn_vehicle_tracked(Fleet[1].model,x,y,z,1.732097,8)
+                Hub.task=H.spawn_vehicle_tracked(Fleet[1].model,x,y,z,heading,8)
                 Hub.fitAt,Hub.epoch,Hub.abandon=nil,Profiles.epoch,false
                 if Hub.task then closeHub() message("Preparing Sojourn") return end
             end
@@ -875,7 +882,7 @@ local function returnObjective(bay:any?)
     end
     if not Hub.objective and U.clock>=(Hub.pinRetry or 0) then
         Hub.pinRetry=U.clock+2
-        local ok,id=U.call("MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",0x1857A152,bay.x,bay.y,2.05)
+        local ok,id=U.call("MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",0x1857A152,bay.x,bay.y,bay.z-0.91)
         if ok and type(id)=="number" and id~=0 then
             Hub.objective=id
             U.call("MAP::_BLIP_SET_TEXT_BY_HASH","i32,u32->",id,0x013C62B2)
@@ -896,8 +903,12 @@ local function collect(r:any)
         U.log("Taxi return / remote collection")
         return
     end
+    local context=require("rydeme/dispatch/context")
+    local office=context.nearestTaxiHub(U.position(r.cab))
+    a.workerSpot=if office.spawnOnly then context.gellhornWorker else {x=-1892.336,y=-589.555,z=3.151,heading=3.427}
+    local spot=a.workerSpot
     if H.create_ped_tracked and H.create_result and H.create_release then
-        local ok,id=pcall(H.create_ped_tracked,attendant,-1892.336,-589.555,2.151,3.427)
+        local ok,id=pcall(H.create_ped_tracked,attendant,spot.x,spot.y,spot.z-1,spot.heading)
         if ok and type(id)=="number" and id>0 then a.id=id end
     end
     U.log("Taxi return / "..(if a.id then "attendant requested" else "looking for donor"))
@@ -1003,7 +1014,8 @@ local function stepReturn(a:any,stop:boolean):boolean
     if not a.ped and free and not a.left and U.clock>=(a.retry or 0) then
         a.retry=U.clock+2
         local Peds=require("rydeme/passengers/peds")
-        local p=Peds.passer_by(-1892.336,-589.555,2.151,35,false)
+        local spot=a.workerSpot
+        local p=Peds.passer_by(spot.x,spot.y,spot.z-1,35,false)
         if p and p~=H.player_ped() and Peds.ordinary(p,false) then
             a.ped,a.worker,a.donor=p,U.model_of(p),true
             U.log("Taxi return / nearby donor selected")
@@ -1090,7 +1102,7 @@ function M.cancelReservation():string
 end
 
 local function insideBay(pos:any):boolean
-    local bay=require("rydeme/dispatch/context").taxiReturn
+    local _,bay=require("rydeme/dispatch/context").nearestTaxiHub(pos)
     return pos~=nil and math.abs(pos.z-bay.z)<=1.6 and (pos.x-bay.x)^2+(pos.y-bay.y)^2<=8^2
 end
 
@@ -1107,7 +1119,7 @@ function M.requestCollection(confirm:boolean):string
     if not body or body<RENTAL_MIN_BODY or r.invoice then return "Repair your taxi first." end
     if not confirm or U.clock>=(r.confirmUntil or 0) then
         r.confirmUntil=U.clock+8
-        return "Return here for $"..COLLECTION_FEE.."? Free at VCIA."
+        return "Return here for $"..COLLECTION_FEE.."? Free at either hub."
     end
     r.collectRequested=U.clock+3
     r.confirmUntil=nil
@@ -1183,18 +1195,19 @@ local function hubTick(dt:number,offline:boolean,busy:boolean)
     if dt<=0 or Hub.pendingLock then return end
     local H=require("vise_helpers")
     local context=require("rydeme/dispatch/context")
-    local site=context.taxiHub
-    if not site then return end
+    if not context.taxiHub then return end
     local r:any=rental
     if not r and not Hub.app and not Hub.open and not Hub.prompt and not Hub.task and (not offline or U.clock<Hub.scanAt) then return end
     Hub.scanAt=U.clock+0.3
     local ped=H.player_ped()
     local at=if ped then U.position(ped) else nil
     if not at then closeHub() return end
+    local site,returnBay=context.nearestTaxiHub(at)
+    if Hub.app and Hub.app.index~=1 then site=context.taxiHub end
     local near=math.abs(site.z-at.z)<1.5 and U.distance(at,site)<=1.8
     local cab=H.current_vehicle(ped)
     if cab then Hub.lastCab=cab end
-    local lot=context.taxiLot or site
+    local lot=if site.spawnOnly then site else context.taxiLot or site
     local inYard=math.abs(lot.z-at.z)<3 and U.distance(at,lot)<=64
     local req=Hub.app
     if req then
@@ -1289,7 +1302,7 @@ local function hubTick(dt:number,offline:boolean,busy:boolean)
             local ok,driver=U.call("VEHICLE::GET_PED_IN_VEHICLE_SEAT","h,i32->h",cab,-1)
             driving=ok and driver==ped
         end
-        if driving and r.started and not busy and U.distance(at,context.taxiReturn)<=65 then returnObjective(context.taxiReturn) else returnObjective(nil) end
+        if driving and r.started and not busy and U.distance(at,returnBay)<=65 then returnObjective(returnBay) else returnObjective(nil) end
         if driving and not r.atWheel then
             -- Reapply at the handoff, including after the driver leaves and returns.
             U.call("VEHICLE::SET_VEHICLE_NEEDS_TO_BE_HOTWIRED","h,b->",r.cab,false)
@@ -1366,7 +1379,7 @@ local function hubTick(dt:number,offline:boolean,busy:boolean)
     end
     local action=if not r then "Reserve" elseif r.bill>0 then "Pay bill" elseif repair then "Repair" else "Return"
     if Hub.action~=action then closeHub() Hub.action=action end
-    desk(action,context.taxiLot or site,r)
+    desk(action,lot,r)
 end
 
 -- Expose display data only. Vehicle handles and payment authority stay with the lease.
@@ -1375,7 +1388,7 @@ function M.hubTick(dt:number,offline:boolean,busy:boolean)
     local r=rental
     local stable=r and r.atWheel and r.started and not r.exiting and not Hub.open and not Hub.prompt and not busy
     if Hub.lit and stable then
-        U.call("GRAPHICS::DRAW_LIGHT_WITH_RANGE","v3,i32,i32,i32,f32,f32->",Hub.lit.x,Hub.lit.y,2.45,255,190,20,2.0,5.0)
+        U.call("GRAPHICS::DRAW_LIGHT_WITH_RANGE","v3,i32,i32,i32,f32,f32->",Hub.lit.x,Hub.lit.y,Hub.lit.z-0.51,255,190,20,2.0,5.0)
     end
     if stable and dt>0 and dt<0.1 and U.clock<(r.pollAt or 0) then
         r.elapsed=(r.elapsed or 0)+dt
@@ -1397,16 +1410,20 @@ end
 
 function M.rentalSummary():any
     local r=rental
-    local spec:any={fleet=Fleet,service="RydeTaxi",location="VCIA Main Taxi Hub",destination=require("rydeme/dispatch/context").taxiHub,
+    local context=require("rydeme/dispatch/context")
+    local ped=require("vise_helpers").player_ped()
+    local office=context.nearestTaxiHub(if ped then U.position(ped) else nil)
+    if Hub.app and Hub.app.index~=1 then office=context.taxiHub end
+    local spec:any={fleet=Fleet,service="RydeTaxi",location=office.label,destination=office,
         rate=if r then r.rate elseif Hub.app then Fleet[Hub.app.index].rate else Fleet[1].rate,minutes=Hub.period/60,minimum=RENTAL_MIN_BODY,repair=REPAIR_FEE}
     if Hub.app or Hub.task then
         spec.waiver=if Hub.app then Hub.app.waiver else Hub.spawnCover
         if spec.waiver then spec.rate=M.coveredRate(spec.rate) end
-        spec.location="VCIA taxi yard"
+        spec.location=if office.spawnOnly then office.label else "VCIA taxi yard"
         spec.pending=if Hub.app then Fleet[Hub.app.index].name else Fleet[1].name
         spec.preparing=Hub.task~=nil
         spec.waitForClose=Hub.app and Hub.app.waitForClose
-        spec.destination=require("rydeme/dispatch/context").taxiLot or spec.destination
+        spec.destination=if office.spawnOnly then office else context.taxiLot or spec.destination
     end
     if r and r.driver~=Profiles.id then spec.otherDriver=true end
     if not r or not r.name or r.driver~=Profiles.id then return spec end
@@ -1443,7 +1460,8 @@ function M.rentalSummary():any
         spec.destination=repairPoint(r,U.position(r.cab))
         spec.location=spec.destination.name or "VCIA repair bay"
     elseif r.started then
-        spec.destination=require("rydeme/dispatch/context").taxiReturn
+        local _,target=context.nearestTaxiHub(U.position(r.cab))
+        spec.destination=target
         spec.location="return bay"
     end
     return spec

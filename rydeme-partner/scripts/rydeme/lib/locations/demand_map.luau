@@ -189,7 +189,9 @@ function M.tick(now,enabled,driver,hubOnly)
     local desired
     if taxi then
         desired=if hubOnly then {} else require("rydeme/dispatch/curb").standPoints()
-        table.insert(desired,require("rydeme/dispatch/context").taxiHub)
+        local context=require("rydeme/dispatch/context")
+        table.insert(desired,context.taxiHub)
+        table.insert(desired,context.gellhornHub)
     else
         desired=D.displayZones(D.current())
     end

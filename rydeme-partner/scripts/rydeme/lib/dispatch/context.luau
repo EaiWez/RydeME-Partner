@@ -336,6 +336,16 @@ M.taxiReturn=table.freeze({x=-1902.644,y=-596.530,z=2.961})
 M.taxiLot=table.freeze({x=-1903.721,y=-594.272,z=2.02})
 M.taxiHub=table.freeze({slot=-1,x=-1897.556,y=-591.647,z=3.093,
     zone="Hub",colour=0xFFCC23,label="VCIA Main Taxi Hub"})
+M.gellhornHub=table.freeze({slot=-4,x=-6262.980,y=4223.140,z=23.679,
+    zone="Hub",colour=0xFFCC23,label="Gellhorn Taxi",spawnOnly=true})
+M.gellhornBay=table.freeze({x=-6261.883,y=4205.987,z=23.788,heading=2.734243,name="Gellhorn Taxi"})
+M.gellhornWorker=table.freeze({x=-6275.628,y=4210.652,z=23.852,heading=4.306523})
+function M.nearestTaxiHub(at)
+    if at and Pick.distance(at,M.gellhornHub)<Pick.distance(at,M.taxiHub) then
+        return M.gellhornHub,M.gellhornBay
+    end
+    return M.taxiHub,M.taxiReturn
+end
 -- These lane/lot bays are taxi-only. Check both purpose and label to
 -- avoid silently moving a stand if a catalogue update reorders rows.
 local extraBays={

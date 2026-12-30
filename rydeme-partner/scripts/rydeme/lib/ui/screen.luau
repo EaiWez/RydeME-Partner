@@ -2415,7 +2415,6 @@ end
 
 -- Shared rentals page. A provider supplies terms and current registration.
 M.taxiGallery=false
-M.billingChoice=1
 M.rentalIndex=1
 function M.rentals(a:number)
     local q=Tiers.rentalSummary()
@@ -2480,12 +2479,13 @@ function M.rentals(a:number)
     end
     local collect=q.canTest and q.collectionFee and not q.locate and not repair
     local extra=collect or (browse and not q.otherDriver) or q.canCall or q.roadside
+    if q.canTest and cursor==1 then cursor=2 end
     if not extra and cursor==3 then cursor=if q.canTest then 2 else 1 end
     if not collect or cursor~=3 or not q.confirmCollection then M.confirmCollection=false end
     local hint=if q.otherDriver then "Switch back to the driver who rented the taxi."
         elseif q.preparing then "Preparing your taxi in the yard."
         elseif q.waitForClose then "Close your phone to finish checking the yard."
-        elseif pending then "Go to the VCIA taxi yard on foot. Skip the desk."
+        elseif pending then "Walk to the pickup location. Skip the desk."
         elseif not active and (cover or cursor==3) then "Waiver covers 50-84% body. Below 50% costs $250."
         elseif not active then "Book offline. Rent is deducted automatically."
         elseif q.uncertain then "Payment locked. Check your bank balance."
@@ -2494,16 +2494,12 @@ function M.rentals(a:number)
         elseif q.locate then "Find your rented taxi to resume driving."
         elseif q.roadside then "Stay parked until the mechanic finishes."
         elseif q.canCall then "Park offline. Pay only after the repair."
-        elseif repair then "Park offline at a garage or the VCIA return bay."
-        elseif collect and cursor==3 then "Park offline. Return at VCIA for free."
-        elseif q.canTest and cursor==1 and M.billingChoice==3 then "Bill now immediately deducts $"..rate.."."
+        elseif repair then "Park offline at a garage or either taxi bay."
+        elseif collect and cursor==3 then "Park offline. Return at either hub for free."
         else "Go offline and park in the return bay."
     label(LEFT,if extra then 820 else 830,if U.clock<messageUntil then inline else hint,24,605,WHITE,a)
-    local two=q.canTest or q.canCancel or (not active and not q.otherDriver and not q.preparing and count>0)
-    if q.canTest then
-        local choices={"Standard timer","60 seconds","Bill now"}
-        button(if extra then 886 else 906,"UAT  < "..choices[M.billingChoice].." >",navFocus==BODY and cursor==1,false,a)
-    elseif two then button(if extra then 886 else 906,if q.canCancel then "Cancel reservation" elseif pending then "Cancel request" else "Reserve taxi",navFocus==BODY and cursor==1,false,a) end
+    local two=q.canCancel or (not active and not q.otherDriver and not q.preparing and count>0)
+    if two then button(if extra then 886 else 906,if q.canCancel then "Cancel reservation" elseif pending then "Cancel request" else "Reserve taxi",navFocus==BODY and cursor==1,false,a) end
     button(if extra then 976 else 1000,if q.reserved or q.locate then "Route to taxi" elseif pending then "Route to yard" elseif repair then "Route to repair" elseif active then "Route to return bay" else "Route to hub",navFocus==BODY and (not two or cursor==2),false,a)
     if extra and not collect then
         local title=if q.roadside then "Cancel assistance" elseif q.canCall then "Call mechanic  $"..q.repair
@@ -2514,7 +2510,7 @@ function M.rentals(a:number)
         button(1066,(if M.confirmCollection then "Confirm collection  $" else "Return here  $")..q.collectionFee,navFocus==BODY and cursor==3,M.confirmCollection==true,a)
         return
     end
-    label(LEFT,1070,if Profiles.dev() then "Developer payments are simulated." elseif q.canTest or bill then "Rent auto-deducts $"..rate..". Bill now charges immediately." else "Rental registration lasts for this session.",22,600,muted,a)
+    label(LEFT,1070,if Profiles.dev() then "Developer payments are simulated." elseif q.canTest or bill then "Rent auto-deducts $"..rate.." every 30 minutes of driving." else "Rental registration lasts for this session.",22,600,muted,a)
 end
 
 function M.routeRental()
@@ -2875,7 +2871,6 @@ function M.select(toggle: () -> (), ready:boolean?)
     if page==4 then
         if not M.taxiGallery then
             M.taxiGallery=true
-            M.billingChoice=1
             cursor=1
             U.log("Rentals / RydeTaxi gallery opened")
             return
@@ -2897,9 +2892,6 @@ function M.select(toggle: () -> (), ready:boolean?)
                 if confirm then cursor=2 end
             end
             return
-        elseif cursor==1 and q.canTest then
-            feedback(Tiers.billingTest(M.billingChoice))
-            M.billingChoice=1
         elseif cursor==1 and q.canCancel then feedback(Tiers.cancelReservation())
         elseif cursor==2 or q.otherDriver or q.vehicle or q.preparing or #q.fleet==0 then M.routeRental()
         elseif q.pending then Tiers.cancelRequest() feedback("Request cancelled")
@@ -3128,7 +3120,6 @@ local function navigate()
             M.rentalAcceptHeld=downNow
             if edge and Guard.phoneOpen() then
                 M.taxiGallery=true
-                M.billingChoice=1
                 cursor=1
                 nextPress=U.clock+0.35
                 U.log("Rentals / direct Select opened RydeTaxi")
@@ -3164,7 +3155,6 @@ local function navigate()
                 navFocus=if delta<0 then UPDATES else SETTINGS
             elseif page==4 then
                 local q=Tiers.rentalSummary()
-                if M.taxiGallery and q.canTest and cursor==1 then M.billingChoice=(M.billingChoice-1+delta)%3+1 end
                 if M.taxiGallery and not q.vehicle and not q.pending and #q.fleet>1 then M.rentalIndex=(M.rentalIndex-1+delta)%#q.fleet+1 end
             elseif page==1 and Profiles.dev() then
                 devMove(delta,0)
@@ -3193,7 +3183,8 @@ local function navigate()
         end
         if page==4 and M.taxiGallery then
             local q=Tiers.rentalSummary()
-            if not q.canTest and not q.canCancel and (q.otherDriver or q.vehicle or q.preparing or #q.fleet==0) then cursor=1 last=1 end
+            if q.canTest then first=2 cursor=math.max(2,cursor)
+            elseif not q.canCancel and (q.otherDriver or q.vehicle or q.preparing or #q.fleet==0) then cursor=1 last=1 end
             if q.canCall or q.roadside or (not q.vehicle and not q.pending and not q.otherDriver and #q.fleet>1) then last=3 end
             if q.canTest and q.collectionFee and not q.locate and not (q.due or (q.body and q.body<q.minimum)) then last=3 end
             if up or down then M.confirmCollection=false end

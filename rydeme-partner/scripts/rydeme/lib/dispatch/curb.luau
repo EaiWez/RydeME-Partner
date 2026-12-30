@@ -58,7 +58,7 @@ local function nearest(at)
 end
 
 local function atHub(at)
-    local site=Context.taxiHub
+    local site=if Context.nearestTaxiHub then Context.nearestTaxiHub(at) else Context.taxiHub
     return math.abs(at.z-site.z)<2 and U.distance(at,site)<35
 end
 

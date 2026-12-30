@@ -272,7 +272,7 @@ do
     check(#points==14,"fourteen pickup stands")
     local first=serial
     layer.tick(1,true,1)
-    check(serial==first+#points+1 and row==778,"all stands plus hub")
+    check(serial==first+#points+2 and row==778,"all stands plus hub")
     for i,p in points do
         local h=handles[first+i]
         check(layer.contains(p.slot) and h and h.x==p.x and h.y==p.y and h.z==p.z and not h.radius,"stand coordinates")
@@ -280,13 +280,15 @@ do
     end
     local hub=handles[first+#points+1]
     check(layer.contains(-1) and labels[hub.key]=="VCIA Main Taxi Hub" and images[hub.style].image==icons.Hub,"distinct shop icon")
+    local second=handles[first+#points+2]
+    check(layer.contains(-4) and labels[second.key]=="Gellhorn Taxi" and images[second.style].image==icons.Hub,"Gellhorn rental marker")
     check(not layer.contains(-2),"no collection marker")
     layer.tick(120,true,1)
-    check(serial==first+#points+1 and coexist(),"no duplicate pins or GPS changes")
+    check(serial==first+#points+2 and coexist(),"no duplicate pins or GPS changes")
     layer.tick(120.1,true,1,true)
-    check(layer.contains(-1) and not layer.contains(5585) and not layer.contains(-2) and serial==first+#points+1 and coexist(),"off duty keeps only hub")
+    check(layer.contains(-1) and not layer.contains(5585) and not layer.contains(-2) and serial==first+#points+2 and coexist(),"off duty keeps only hub")
     layer.tick(120.2,true,1,false)
-    check(layer.contains(-1) and layer.contains(5585) and serial==first+2*#points+1 and coexist(),"stand pins restored once")
+    check(layer.contains(-1) and layer.contains(5585) and serial==first+2*#points+2 and coexist(),"stand pins restored once")
     layer.tick(121,false,1)
     check(not row and not layer.contains(5585) and coexist(),"opt out cleans only stands")
     layer.tick(122,true,1)
