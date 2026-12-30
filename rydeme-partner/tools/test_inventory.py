@@ -49,6 +49,8 @@ class Inventory(unittest.TestCase):
             "rydeme/media/rentals/stanier.png",
             "rydeme/media/rentals/vivanite.png",
             "rydeme/media/icons/rydeme_hub.png",
+            "rydeme/media/icons/rydeme_office.png",
+            "rydeme/media/icons/rydeme_rentals.png",
             "rydeme/media/icons/rydeme_taxi.png",
             "rydeme/media/icons/rydeme_taxi_sms.png",
             "rydeme/media/icons/rydeme_transport.png",
@@ -92,7 +94,7 @@ class Inventory(unittest.TestCase):
 
     def test_release_isolation(self):
         files = build.runtime_data()
-        self.assertEqual(len(files), 115)
+        self.assertEqual(len(files), 117)
         for name, data in files.items():
             self.assertNotRegex(name.lower(), r"coordinate|survey|teleport|diagnostic|overlay|\.data|\.json")
             if name.endswith(".luau"):

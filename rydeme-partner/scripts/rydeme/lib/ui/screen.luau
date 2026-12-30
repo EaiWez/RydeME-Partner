@@ -328,7 +328,7 @@ local function splash(a: number)
     Phone.line(mid,1140,"v"..Config.version,"medium",21,GREY,a,"center")
 end
 
-local navIcons={"home","car","activity","route","career"}
+local navIcons={"home","car","activity","rentals","career"}
 local function tabs(a: number)
     local top=1118
     Phone.rect(0,top,690,1206-top,CARD,a)
@@ -2494,8 +2494,8 @@ function M.rentals(a:number)
         elseif q.locate then "Find your rented taxi to resume driving."
         elseif q.roadside then "Stay parked until the mechanic finishes."
         elseif q.canCall then "Park offline. Pay only after the repair."
-        elseif repair then "Park offline at a garage or either taxi bay."
-        elseif collect and cursor==3 then "Park offline. Return at either hub for free."
+        elseif repair then "Park offline at a garage or a taxi bay."
+        elseif collect and cursor==3 then "Park offline. Return at any hub for free."
         else "Go offline and park in the return bay."
     label(LEFT,if extra then 820 else 830,if U.clock<messageUntil then inline else hint,24,605,WHITE,a)
     local two=q.canCancel or (not active and not q.otherDriver and not q.preparing and count>0)

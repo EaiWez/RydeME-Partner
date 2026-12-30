@@ -157,31 +157,31 @@ do
         return oldNative(k,s,...)
     end
     Tiers.clearRental()
-    do
+    for _,office in {C.gellhornHub,C.rentalOffice} do
         local scan,spawn,api=Peds.scan,H.spawn_vehicle_tracked,vise.native.call
         local calls=0
-        park=C.gellhornHub
-        local bay=C.gellhornBay
+        park=office
+        local bay=if office==C.gellhornHub then C.gellhornBay else C.officeBay
         H.spawn_vehicle_tracked=function(m,x,y,z,h)
-            check(m==sojourn and x==bay.x and y==bay.y and math.abs(z-22.968)<0.01 and h==bay.heading,"surveyed Gellhorn Sojourn")
+            check(m==sojourn and x==bay.x and y==bay.y and math.abs(z-(bay.z-0.82))<0.01 and h==bay.heading,"surveyed Sojourn")
             calls+=1
             return nil
         end
         vise.native.call=function(k,s,...)
             if k=="MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD" then
                 local x,y,z,g,n=...
-                buffer.writef32(g,0,22.788)
+                buffer.writef32(g,0,bay.z-1)
                 buffer.writef32(n,8,1)
                 return true
             end
             return api(k,s,...)
         end
         press(0)
-        check(prompt.text=="Rent a taxi" and Tiers.rentalSummary().destination==park,"Gellhorn office")
+        check(prompt.text=="Rent a taxi" and Tiers.rentalSummary().destination==park,"nearest rental desk")
         press(-1)
-        check(rows[1].enabled and not rows[2].enabled,"Gellhorn prepares only Sojourn")
+        check(rows[1].enabled and not rows[2].enabled,"desk prepares only Sojourn")
         press(1) press(1)
-        check(calls==0 and not marker,"occupied Gellhorn bay")
+        check(calls==0 and not marker,"occupied rental bay")
         Peds.scan=function() return {handles={},count=0} end
         press(0) press(-1) press(1) press(1)
         check(calls==1 and not marker and not Tiers.rentalSummary().vehicle,"failed spawn no lease")

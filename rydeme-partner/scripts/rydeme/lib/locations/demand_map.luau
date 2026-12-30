@@ -12,6 +12,7 @@ local ROW=if taxi then "rydeme_stands" else "rydeme_demand"
 local ROW_ICON=if taxi then "rydeme/media/icons/rydeme_taxi.png" else "rydeme/media/icons/rydeme_demand.png"
 local ICONS={
     Hub="rydeme/media/icons/rydeme_hub.png",
+    Office="rydeme/media/icons/rydeme_office.png",
     Taxi="rydeme/media/icons/rydeme_taxi.png",
     Airport="rydeme/media/icons/rydeme_airport.png",
     Business="rydeme/media/icons/rydeme_business.png",
@@ -192,6 +193,7 @@ function M.tick(now,enabled,driver,hubOnly)
         local context=require("rydeme/dispatch/context")
         table.insert(desired,context.taxiHub)
         table.insert(desired,context.gellhornHub)
+        table.insert(desired,context.rentalOffice)
     else
         desired=D.displayZones(D.current())
     end

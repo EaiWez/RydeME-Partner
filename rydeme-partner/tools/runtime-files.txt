@@ -99,6 +99,8 @@ rydeme/media/icons/rydeme_nightlife.png
 rydeme/media/icons/rydeme_residential.png
 rydeme/media/icons/rydeme_shopping.png
 rydeme/media/icons/rydeme_hub.png
+rydeme/media/icons/rydeme_office.png
+rydeme/media/icons/rydeme_rentals.png
 rydeme/media/icons/rydeme_taxi.png
 rydeme/media/icons/rydeme_taxi_sms.png
 rydeme/media/icons/rydeme_transport.png

@@ -345,7 +345,8 @@ end
 
 local function bay(site:any)
     local Peds=require("rydeme/passengers/peds")
-    local spot=if site.spawnOnly then require("rydeme/dispatch/context").gellhornBay else nil
+    local context=require("rydeme/dispatch/context")
+    local spot=if site==context.rentalOffice then context.officeBay elseif site.spawnOnly then context.gellhornBay else nil
     for _,i in (if spot then {0} else {0,1,-1,2,-2}) do
         local x,y,z=-1919.844+7*i,-611.196+1.14*i,2.09
         -- The surveyed pedestrian origin is about a metre above the pavement.
@@ -905,7 +906,12 @@ local function collect(r:any)
     end
     local context=require("rydeme/dispatch/context")
     local office=context.nearestTaxiHub(U.position(r.cab))
-    a.workerSpot=if office.spawnOnly then context.gellhornWorker else {x=-1892.336,y=-589.555,z=3.151,heading=3.427}
+    if office==context.rentalOffice then
+        -- The attendant crosses roughly 32 metres to reach the office bay.
+        a.enterSeconds=40
+        a.deadline+=20
+    end
+    a.workerSpot=if office==context.rentalOffice then context.officeWorker elseif office.spawnOnly then context.gellhornWorker else {x=-1892.336,y=-589.555,z=3.151,heading=3.427}
     local spot=a.workerSpot
     if H.create_ped_tracked and H.create_result and H.create_release then
         local ok,id=pcall(H.create_ped_tracked,attendant,spot.x,spot.y,spot.z-1,spot.heading)
@@ -1006,7 +1012,7 @@ local function stepReturn(a:any,stop:boolean):boolean
         return false
     end
     if a.remote then return false end
-    if a.ped and not a.donor and free and not a.left and a.enter and U.clock>=a.enter+22 then
+    if a.ped and not a.donor and free and not a.left and a.enter and U.clock>=a.enter+(a.enterSeconds or 20)+2 then
         releaseWorker(a)
         a.enter=nil
         U.log("Taxi return / boarding stalled, trying donor")
@@ -1049,7 +1055,7 @@ local function stepReturn(a:any,stop:boolean):boolean
         U.call("VEHICLE::_SET_VEHICLE_DOORS_LOCKED_FOR_PED","h,h,b->",c,player,true)
         U.call("VEHICLE::_SET_VEHICLE_DOORS_LOCKED_FOR_PED","h,h,b->",c,p,false)
         U.call("VEHICLE::SET_VEHICLE_NEEDS_TO_BE_HOTWIRED","h,b->",c,false)
-        U.call("TASK::TASK_ENTER_VEHICLE","h,h,i32,i32,f32,i32->",p,c,20000,-1,1.5,0)
+        U.call("TASK::TASK_ENTER_VEHICLE","h,h,i32,i32,f32,i32->",p,c,(a.enterSeconds or 20)*1000,-1,1.5,0)
         a.enter=U.clock
         U.log("Taxi return / boarding requested")
     end
@@ -1119,7 +1125,7 @@ function M.requestCollection(confirm:boolean):string
     if not body or body<RENTAL_MIN_BODY or r.invoice then return "Repair your taxi first." end
     if not confirm or U.clock>=(r.confirmUntil or 0) then
         r.confirmUntil=U.clock+8
-        return "Return here for $"..COLLECTION_FEE.."? Free at either hub."
+        return "Return here for $"..COLLECTION_FEE.."? Free at any hub."
     end
     r.collectRequested=U.clock+3
     r.confirmUntil=nil

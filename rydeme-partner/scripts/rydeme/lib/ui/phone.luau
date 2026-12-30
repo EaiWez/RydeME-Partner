@@ -185,6 +185,7 @@ function M.load()
     load("rydeme/media/icons/rdyeme_ui.png", "rdyeme_ui", 1024, 1024)
     load("rydeme/media/branding/rdyeme_mark.png", "rdyeme_mark", 1254, 1254)
     pics.rdyeme_partnerlogo=pics.rdyeme_mark
+    load("rydeme/media/icons/rydeme_rentals.png","rydeme_rentals",1402,1122)
     load("rydeme/media/icons/rdyeme_menu.png", "rdyeme_menu", 1536, 1632)
     load("rydeme/media/rdyeme_labels.png", "rdyeme_labels", LABEL_W, LABEL_H)
 end
@@ -492,6 +493,16 @@ local SURFACE: {[string]: Colour} = {
 }
 local UNTINTED={255,255,255}
 function M.menu(name:string,x:number,y:number,w:number,h:number,c:Colour?,a:number): boolean
+    if name=="rentals" then
+        local icon=pics.rydeme_rentals
+        if icon then
+            -- Fit the supplied artwork using its transparent margins.
+            local height=w*1122/1402
+            sprite(icon,x,y+(h-height)/2,w,height,UNTINTED,a,0,0,1,1)
+            return true
+        end
+        name="car"
+    end
     if name=="logo" or name=="headerLogo" then
         local logo=pics.rdyeme_partnerlogo
         if not logo then return false end

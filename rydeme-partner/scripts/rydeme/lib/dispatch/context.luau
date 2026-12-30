@@ -340,11 +340,19 @@ M.gellhornHub=table.freeze({slot=-4,x=-6262.980,y=4223.140,z=23.679,
     zone="Hub",colour=0xFFCC23,label="Gellhorn Taxi",spawnOnly=true})
 M.gellhornBay=table.freeze({x=-6261.883,y=4205.987,z=23.788,heading=2.734243,name="Gellhorn Taxi"})
 M.gellhornWorker=table.freeze({x=-6275.628,y=4210.652,z=23.852,heading=4.306523})
+M.rentalOffice=table.freeze({slot=-5,x=-1702.256,y=-97.907,z=3.391,heading=1.849106,
+    zone="Office",colour=0x9700D6,label="RydeME Rental Office",spawnOnly=true})
+M.officeBay=table.freeze({x=-1694.497,y=-99.191,z=3.538,heading=0.010638,name="RydeME Rental Office"})
+M.officeWorker=table.freeze({x=-1701.507,y=-130.771,z=3.540,heading=4.357951})
 function M.nearestTaxiHub(at)
-    if at and Pick.distance(at,M.gellhornHub)<Pick.distance(at,M.taxiHub) then
-        return M.gellhornHub,M.gellhornBay
+    local hub,bay=M.taxiHub,M.taxiReturn
+    if at and Pick.distance(at,M.gellhornHub)<Pick.distance(at,hub) then
+        hub,bay=M.gellhornHub,M.gellhornBay
     end
-    return M.taxiHub,M.taxiReturn
+    if at and Pick.distance(at,M.rentalOffice)<Pick.distance(at,hub) then
+        return M.rentalOffice,M.officeBay
+    end
+    return hub,bay
 end
 -- These lane/lot bays are taxi-only. Check both purpose and label to
 -- avoid silently moving a stand if a catalogue update reorders rows.
