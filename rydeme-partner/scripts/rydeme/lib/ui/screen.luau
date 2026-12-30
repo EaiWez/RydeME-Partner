@@ -2679,13 +2679,17 @@ end
 function M.back(): boolean
     if not view.open then return false end
     if Lang.open then
+        I18n.preview(nil)
+        Lang.open=false
+        nextPress=U.clock+0.2
         if Lang.fromSettings then
-            I18n.preview(nil)
-            Lang.open,Lang.fromSettings=false,false
-            nextPress=U.clock+0.2
+            Lang.fromSettings=false
+            return true
         end
-        -- The first-open choice is required, so Back keeps the picker open.
-        return true
+        -- First open: Back leaves the app to the phone menu. The picker
+        -- returns on the next open until a language is chosen.
+        Lang.firstRun=false
+        return false
     end
     if Benefits.active then Benefits.back() nextPress=U.clock+0.2 return true end
     Guard.pending=nil

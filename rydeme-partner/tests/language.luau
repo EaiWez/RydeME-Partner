@@ -80,16 +80,22 @@ check(has(ptTitle), "previewed language is drawn in Portuguese")
 check(I18n.current() == "en" and I18n.active() == "pt-BR", "preview differs from saved")
 check(vise.storage.get("rdyeme_language_v1") == nil, "preview does not persist")
 
--- Back on the first-open picker is consumed and cannot skip the choice.
-local before = U.clock
-check(Screen.back() == true, "Back consumed by picker")
-clear()
-U.clock += 0.3
-Screen.tick()
-check(has(ptTitle) or has("Choose your language"), "picker still open after Back")
+-- Back on the first-open picker leaves the app to the phone menu without saving.
+check(Screen.back() == false, "Back lets the app close")
+check(I18n.active() == "en" and I18n.current() == "en", "Back restores the saved preview")
 check(vise.storage.get("rdyeme_language_v1") == nil, "Back does not pick a language")
+Screen.show(false, false)
+tick(0.3)
+Screen.show(true, false)
+clear()
+tick(0.3)
+check(has("Choose your language") and not has(ptTitle), "picker returns next open in the saved language")
 
--- Select stores the previewed language and continues to the driver chooser.
+-- Moving again previews Portuguese; Select stores it and continues to the driver chooser.
+key(40)
+check(has(ptTitle) or I18n.active() == "pt-BR", "preview follows the cursor again")
+clear()
+tick(0.2)
 select()
 check(vise.storage.get("rdyeme_language_v1") == "pt-BR", "selection persists")
 check(I18n.current() == "pt-BR" and I18n.active() == "pt-BR", "selection applies")
