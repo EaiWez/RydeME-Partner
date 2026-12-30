@@ -211,7 +211,15 @@ do
     check(Tiers.rentalSummary().canCancel and Tiers.rentalSummary().vehicle=="Sojourn","desk reservation visible on phone")
     lock=7 U.clock+=1 press(0)
     check(lock==1,"auto relock before boarding corrected")
+    local stableReads=kitReads
+    for _=1,9 do press(0) end
+    check(kitReads==stableReads,"unlocked parked rental does not poll kit")
     hotwire=true held=true press(0) press(0)
+    check(kitReads>stableReads,"verify kit on driver handoff")
+    stableReads=kitReads
+    for _=1,30 do U.clock+=.4 Tiers.hubTick(.1,false,true) end
+    check(kitReads==stableReads,"driving a verified rental does not poll kit")
+    press(0)
     check(not hotwire and starts==1,"ignition ready once on driver entry")
     check(not Tiers.rentalSummary().canCancel and Tiers.cancelReservation()=="Reservation no longer available","no cancel after entry")
     check(not marker and prompt and prompt.text=="Return taxi","driver within 8m sees return only, never rent")
@@ -269,6 +277,12 @@ do
     check(prompt and prompt.text=="Return taxi","return at 8m boundary")
     press(-1)
     check(rows[1]=="Return Sojourn","return confirmation")
+    kit=0
+    check(Tiers.check(cab,true).reason,"unfitted rental never falls through to ordinary dispatch")
+    press(1)
+    check(not exiting and lock==1 and not Tiers.canReserve(),"changed kit blocks return before driver exit")
+    kit=0x000EFAC4
+    press(0) press(-1)
     press(1)
     check(exiting and lock==1 and not Tiers.canReserve(),"exit before locking and releasing")
     U.clock+=11 press(0)
@@ -650,6 +664,13 @@ for _,pair in {fleet[1],fleet[2],fleet[3],{stanier,0xC9034744},{sojourn,0x000EFA
         check(not Tiers.registerHubRental(task),"damaged cab cannot be issued")
         bodyHealth=0.85
         check(Tiers.registerHubRental(task),"hub checkout at threshold")
+        local observed=kitReads
+        check(Tiers.check(cab,true,true).taxi and kitReads==observed,"same cab preview reuses last inspection")
+        Cabs.forget_world()
+        check(Tiers.check(cab,true,true).taxi and kitReads==observed+1,"world reset expires inspection")
+        model=stanier
+        check(not Tiers.check(cab,true,true).taxi and kitReads==observed+2,"reused handle with new model inspected")
+        model=sojourn
         check(not Tiers.registerHubRental(task),"no duplicate checkout")
         -- No live bank calls. Fail closed on an insufficient or ambiguous debit.
         do
@@ -675,6 +696,9 @@ for _,pair in {fleet[1],fleet[2],fleet[3],{stanier,0xC9034744},{sojourn,0x000EFA
             Profiles.id=2
             check(not Tiers.payRental() and writes==0,"cannot charge another driver")
             Profiles.id=1
+            kit="error"
+            check(not Tiers.payRental() and writes==0,"unreadable kit blocks rental debit")
+            kit=pair[2]
             check(Tiers.payRental() and not Tiers.payRental() and bank==450 and writes==1,"one confirmed debit")
             check(Tiers.valid(cab,quote,nil,true),"settled bill unlocks new jobs")
             for _=1,1799 do assert(not Tiers.rentalTime(1,true)) end

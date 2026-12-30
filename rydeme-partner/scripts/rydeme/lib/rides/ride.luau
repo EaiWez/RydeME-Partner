@@ -781,7 +781,7 @@ end
 -- A spare seat elsewhere is not proof the vehicle is empty.
 local function readyForPickup(cab:string,count:number):boolean
     if not Seat.inside or not Seat.sits or current_cab()~=cab or not exists(cab) then return false end
-    local v=Cabs.inspect(cab)
+    local v=Cabs.inspect(cab,true)
     if v.reason or v.free<count or (count>1 and Group.capacity(cab)<count) then return false end
     local indices=Cabs.indices(cab)
     for i=1,v.seats do
@@ -818,8 +818,8 @@ local function validateOffer(answer:string,balance:any):string?
     -- before accepting, spending a benefit, or breaking an existing streak.
     if sh.taxi then
         Cabs.refreshLayout(sh.cab)
-        if not validOffer(sh,p) or not driverClear() or not readyForPickup(sh.cab,p.info.pax)
-            or (p.taxiSource and not Curb.valid(sh.cab,p.pick.result)) then return "withdraw" end
+        if not driverClear() or not readyForPickup(sh.cab,p.info.pax)
+            or (p.taxiSource and not Curb.valid(sh.cab,p.pick.result)) or not validOffer(sh,p) then return "withdraw" end
         if answer=="counter" then
             local deal=p.quote.deal
             if (p.taxiSource~="Street" and p.taxiSource~="Stand") or not deal or deal.asked or (balance~=5 and balance~=10 and balance~=15) then return nil end
@@ -832,7 +832,7 @@ local function validateOffer(answer:string,balance:any):string?
         end
     elseif answer=="counter" then return "withdraw" end
     if sh.vans and (answer=="accept" or answer=="keep") then Cabs.refreshLayout(sh.cab) end
-    if (answer=="accept" or answer=="keep" or sh.streak>0) and not validOffer(sh,p) then return "withdraw" end
+    if not sh.taxi and (answer=="accept" or answer=="keep" or sh.streak>0) and not validOffer(sh,p) then return "withdraw" end
     if sh.vans and not Profiles.dev() and answer=="accept" and
         (not driverClear() or not readyForPickup(sh.cab,p.info.pax)) then return "withdraw" end
     if sh.survey and (not sh.survey.valid() or not Vans.enabled() or not driverClear()
@@ -1082,7 +1082,7 @@ local function shift_tick(dt: number)
     local unavailable=not Seat.inside or not Seat.sits or not at_wheel()
     if not unavailable and sh.offered and U.clock>=(sh.eligibilityAt or 0) then
         sh.eligibilityAt=U.clock+0.75
-        unavailable=not Tiers.valid(sh.cab,sh.offered.quote,nil,true)
+        unavailable=not Tiers.valid(sh.cab,sh.offered.quote,Tiers.check(sh.cab,true,true),true)
     end
     if dt>0 and unavailable then
         if sh.taxi then Curb.clear(sh) Radio.stop() end
@@ -1125,6 +1125,10 @@ local function shift_tick(dt: number)
         if not Seat.sits then
             return
         end
+        if sh.taxi and (not sh.vanModel or U.model_of(sh.cab)~=sh.vanModel or not Cabs.taxiFit(sh.cab,sh.vanModel)) then
+            dismissed="Taxi no longer available"
+            return
+        end
         sh.away = nil
         if sh.next_at ~= nil then
             sh.next_at = math.max(sh.next_at :: number, U.clock + next_more())
@@ -1149,8 +1153,8 @@ local function shift_tick(dt: number)
     if sh.taxi and not sh.choosing and sh.next_at then
         if U.clock>=(sh.fitAt or 0) then
             sh.fitAt=U.clock+1
-            local fit=Tiers.check(sh.cab,true)
-            if not fit.taxi or fit.rentalGate then
+            local fit=Tiers.check(sh.cab,true,true)
+            if not fit.taxi or fit.model~=sh.vanModel or fit.rentalGate then
                 Curb.clear(sh)
                 dismissed=fit.rentalGate or "Taxi no longer available"
                 return
@@ -1298,6 +1302,13 @@ local function shared_failure(j: Job,why: string)
     j.phase="choose_dest"
     Spot.release()
     Marks.clear()
+end
+
+local function tripFit(j):boolean
+    if j.ticket.name~="RydeTaxi" then return true end
+    local sh=shift
+    return sh~=nil and sh.taxi==true and sh.cab==j.cab and sh.vanModel~=nil
+        and U.model_of(j.cab)==sh.vanModel and Cabs.taxiFit(j.cab,sh.vanModel)
 end
 
 -- Re-read every seat at the boundary. A prior poll cannot authorize a
@@ -1977,6 +1988,7 @@ local function step(j: Job, dt: number)
 
     if j.phase == "choose_dest" then
         if not Pilot.confirm(j) then group_abort(j,"Passenger seat lost") return end
+        if not tripFit(j) then group_abort(j,"Taxi verification failed") return end
         if j.fare ~= nil then
             Passenger.keep_seated(j.fare :: string)
         end
@@ -2175,7 +2187,7 @@ local function step(j: Job, dt: number)
             local result,interruption = Pay.finish(j.ticket,cab,Text.area_label(dest),j.record,ready==true,
                 if shift then shift.streak+1 else 0,function()
                     return job==j and shift~=nil and not dismissed and current_cab()==cab
-                        and not j.exiting and (not j.chain or j.stopIndex==#j.chain) and finalRoster(j)
+                        and not j.exiting and (not j.chain or j.stopIndex==#j.chain) and tripFit(j) and finalRoster(j)
                 end)
             if interruption then
                 j.record.reason=interruption
@@ -2348,10 +2360,10 @@ function M.driverCancel(j:any,expected:any?):boolean
     -- Even with no benefit to spend (including Bronze), do not apply an
     -- ordinary review to a pickup the current vehicle cannot serve.
     if not c.covered and not j.boarded and not j.first and not j.boardingAt and not j.record.arrived
-        and not readyForPickup(j.cab,j.info.pax or 1) then return false end
+        and (not tripFit(j) or not readyForPickup(j.cab,j.info.pax or 1)) then return false end
     if not Pay.driverCancel(j.ticket,j.boarded==true,if c.covered then c.balance else nil,function()
         return not U.paused() and not dismissed and not M.cancelReason(j) and not j.record.closed
-            and j.ticket==c.ticket and beforePickup(j) and readyForPickup(j.cab,j.info.pax or 1) and driverClear()
+            and j.ticket==c.ticket and beforePickup(j) and tripFit(j) and readyForPickup(j.cab,j.info.pax or 1) and driverClear()
     end) then return false end
     Journal.finish(j.record,if c.covered then "Protected cancellation" else "Driver cancelled",
         if c.covered then "No review" elseif j.boarded then "After boarding" else "Before boarding",nil,c.stars,Stats.rating())
@@ -2407,7 +2419,7 @@ function M.demandHere(cab:string?,profile:any?):any
     local world=Demand.current()
     -- Read the same eligibility and preference limits as plan_ride without
     -- drawing a service, passenger group, destination or route.
-    local vehicle=profile or Tiers.check(sh.cab,true)
+    local vehicle=profile or Tiers.check(sh.cab,true,true)
     if vehicle.reason or #vehicle.enabled==0 then return nil end
     local ratingRange=Group.range(Stats.now)
     local limit,approach=Context.limits(here,ratingRange)

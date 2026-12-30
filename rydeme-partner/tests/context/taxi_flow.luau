@@ -18,6 +18,7 @@ vise.audio={
 model="0xBF0A70C52349C98F"
 local raw=vise.native.call
 local reads,blockedRider=0,nil
+local kit=0xC9034744
 local speed=0
 local roster,positions,seatOf,occupants,exits,releases,goals={},{},{},{},{},{},{}
 local empty=string.rep("\0",16)
@@ -117,7 +118,7 @@ vise.native.call=function(k,s,...)
     if k=="VISE::_GET_VEHICLE_MOD_KIT_HASH" then
         assert(s=="h->u32" and select(1,...)==cab)
         reads+=1
-        return 0xC9034744
+        return kit
     elseif k=="ENTITY::GET_ENTITY_FORWARD_VECTOR" then return 0,1,0
     elseif k=="ENTITY::GET_ENTITY_SPEED" and a==cab then return speed
     elseif k=="MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD" then
@@ -181,6 +182,11 @@ selectRow()
 close()
 check(Ride.on_shift() and Ride.standMapActive(),"signed in with taxi stands")
 check(calls[1]=="shift","Maria signs in")
+do
+    local idle=reads
+    for _=1,20 do frame(.1) end
+    check(reads==idle and not Offer.pending(),"idle taxi shift does not poll kit")
+end
 local curb=require("rydeme/dispatch/curb")
 local taxi=require("rydeme/economy/taxi")
 local scan,budget=curb.tick,taxi.offer
@@ -214,7 +220,7 @@ do
     C.curb,point,vise.native.call,speed=oldSite,oldPoint,oldNative,0
 end
 check(pref.values.taxiMode==nil,"no dispatch filter")
-local source,refuse,marker
+local source,refuse,marker,lastStreet
 local cooldownEnd
 curb.tick=function(sh,dt)
     -- Independent scenarios skip only the wait left by the prior synthetic trip.
@@ -245,13 +251,14 @@ for _,scenario in {
     {"Stand",2,5585},{"Stand",1,6185,"counter"},{"Stand",3,5609},
     {"Street",1,6265,"refuse"},{"Street",3,6289,"counter"},
     {"Street",2,6657},{"Street",1,6665},{"Street",1,6305,"depart"},
+    {"App",1,"loseKit"},
 } do
     local n=scenario[2]
     wanted=n
     blockedRider=if scenario[3]=="blocked" then "C" else nil
     source=scenario[1]
     refuse=scenario[4]=="refuse"
-    marker=nil
+    lastStreet,marker=marker,nil
     preview=nil
     local paid=credits
     local slot=scenario[3]
@@ -290,6 +297,11 @@ for _,scenario in {
         if offer and offer.started then break end
     end
     check(offer and offer.started and not Ride.trip(),"explicit response required")
+    if source=="App" and n==2 then
+        local showing=reads
+        for _=1,25 do frame() end
+        check(Offer.peek()==offer and reads==showing,"displayed offer does not poll kit")
+    end
     if source=="Street" and refuse then
         check(U.clock<cooldownEnd,"street negotiation during app cooldown")
     end
@@ -412,6 +424,7 @@ for _,scenario in {
     end
     -- A waiting street lead can begin boarding on the acceptance tick.
     check(reads>before and job,"fresh fitted kit on acceptance")
+    if source=="App" then check(reads==before+1,"single fresh kit read on App acceptance") end
     if source=="Street" then
         check((job.phase=="wait" or job.phase=="board") and job.fare==preview.ped
             and require("rydeme/passengers/cleanup").matches(job.fare,cab,job.ticket),"street lead transfers to the paid ticket")
@@ -424,9 +437,11 @@ for _,scenario in {
     check(job.ticket.rate==1 and job.ticket.gross==Pay.estimate(job.ticket.meters,info.surge)+info.supplement+(extra or 0),"standard base and one supplement")
     local function drive(to)
         local start=point
+        local prior=reads
         for i=1,80 do
             point={x=start.x+(to.x-start.x)*i/80,y=start.y+(to.y-start.y)*i/80,z=to.z}
             frame()
+            if i==40 then check(reads==prior,"no kit polling en route") end
         end
     end
     if source=="App" then drive(pickup) end
@@ -448,9 +463,20 @@ for _,scenario in {
     end
     check((job.localLead==true)==(source~="App"),"checked local lead for every curb pickup")
     check(job.record.row.riders==info.pax and credits==paid,"no early credit")
+    local boarded=reads
+    if slot=="loseKit" then kit=0 end
     drive(dest)
     for _=1,25 do if not Ride.trip() then break end frame() end
+    if slot=="loseKit" then
+        check(reads==boarded+1 and not Ride.trip() and credits==paid,"kit lost in transit blocks payment")
+        check(not Pay.finish(job.ticket,cab,0,job.record,true),"unfitted taxi cannot replay settlement")
+        check(releases[job.fare]==1,"failed kit verification releases rider")
+        kit=0xC9034744
+        marker=lastStreet
+        continue
+    end
     check(not Ride.trip() and credits==paid+1 and money>0,"one payment after arrival")
+    check(reads==boarded+1,"one fresh taxi kit verification for settlement")
     check(job.record.row.gross==info.gross and not Pay.finish(job.ticket,cab,0,job.record,true),"no replay")
     for _,ped in roster do check(exits[ped]==1 and releases[ped]==1,"one exit and release per rider") end
     print("taxi",source,"to payment",checks,"checks",info.pax,"riders")

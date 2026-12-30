@@ -70,7 +70,7 @@ local function refusal(preview:boolean?): string?
     if veh == nil or not Ride.at_wheel() then
         return Text.get(Text.DRIVER_SEAT)
     end
-    return Tiers.check(veh,preview).reason
+    return Tiers.check(veh,preview,preview).reason
 end
 
 -- Always allow inspection. Only the shift button starts work.

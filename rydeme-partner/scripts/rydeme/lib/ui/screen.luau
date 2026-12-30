@@ -235,7 +235,7 @@ local function refresh(force: boolean)
     checkedAt = U.clock + 0.75
     local ped = H.player_ped()
     local veh = if ped then H.current_vehicle(ped) else nil
-    local v: any = if veh then Cabs.inspect(veh) else { reason = "Get in the driver seat" }
+    local v: any = if veh then Cabs.inspect(veh,not force) else { reason = "Get in the driver seat" }
     if veh and ped then
         local ok, driver = U.call("VEHICLE::GET_PED_IN_VEHICLE_SEAT", "h,i32->h", veh, -1)
         if not ok or driver ~= ped then v.reason = "Get in the driver seat" end
@@ -2999,7 +2999,7 @@ function M.select(toggle: () -> (), ready:boolean?)
         return
     end
     if Offer.pending() then feedback("Respond on Home first") return end
-    refresh(cursor==8)
+    refresh(cursor>=8)
     local row = profile.rows[cursor]
     if not row then return end
     if row.name=="RydeTaxi" and (view.online or Ride.busy()) then feedback("Go offline to change RydeTaxi") return end

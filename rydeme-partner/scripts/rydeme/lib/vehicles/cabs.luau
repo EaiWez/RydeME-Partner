@@ -17,14 +17,20 @@ local taxiKits: {[string]:number} = {
     ["0xBF0A70C52349C98F"] = 0xC9034744, -- Stanier G2  vise-validate: model-hash
     ["0xAFB9906D03F76A66"] = 0x000EFAC4, -- Sojourn  vise-validate: model-hash
 }
+-- This native can cost an entire frame. Only passive display/monitoring may
+-- reuse the last observation. Authorization always calls taxiFit directly.
+local observedCab:string?=nil
+local observedModel:string?=nil
+local observedFit=false
 function M.taxiFit(veh:string, model:string):boolean
     local expected = taxiKits[model]
     if not expected and #model==18 and model:match("^0[xX]%x+$") then
         expected=taxiKits["0x"..string.upper(string.sub(model,3))]
     end
-    if not expected then return false end
+    if not expected then observedCab=nil return false end
     local ok,kit=native("VISE::_GET_VEHICLE_MOD_KIT_HASH","h->u32",veh)
-    return ok and kit==expected
+    observedCab,observedModel,observedFit=veh,model,ok and kit==expected
+    return observedFit
 end
 
 -- The Sojourn's native switch leaves its two TAXI panels dark on 1.0.2.1.
@@ -196,8 +202,9 @@ end
 
 local lastBike, lastSample = "", -100
 vise.log("[RydeBike D2] motorcycle seat fix loaded")
-function M.inspect(veh: string): any
+function M.inspect(veh: string, passive:boolean?): any
     local okm, model = native("ENTITY::GET_ENTITY_MODEL", "h->u64", veh)
+    if not okm or observedCab~=veh or observedModel~=model then observedCab=nil end
     local okc, class = native("VEHICLE::GET_VEHICLE_CLASS", "h->i32", veh)
     local okd, doors = native("VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS", "h->i32", veh)
     local okl, law = native("VEHICLE::_IS_LAW_ENFORCEMENT_VEHICLE", "h->b", veh)
@@ -219,7 +226,7 @@ function M.inspect(veh: string): any
         end
     end
     if v.reason then return v end
-    v.taxiFit=not bike and M.taxiFit(veh,model)
+    v.taxiFit=not bike and (if passive and observedCab==veh then observedFit else M.taxiFit(veh,model))
     local sample=false
     local warpResult, freeResult="skipped","skipped"
     if bike or class==8 then
@@ -369,6 +376,7 @@ function M.seated(veh: string)
 end
 
 function M.forget_world()
+    observedCab=nil
     table.clear(entering)
     cache = nil
 end

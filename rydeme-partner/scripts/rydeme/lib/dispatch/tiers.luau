@@ -183,6 +183,12 @@ function M.clearRental()
     Hub={period=1800,scanAt=0,index=1}
     rental=nil
 end
+local function fitted(r:any):boolean
+    if not U.exists(r.cab) then return false end
+    local model=U.model_of(r.cab)
+    return type(model)=="string" and (not r.rawModel or model==r.rawModel)
+        and string.lower(model)==r.model and Cabs.taxiFit(r.cab,model)
+end
 -- A repair must be verified before settling. The shop supplies the payment adapter.
 function M.repairDue(cab:string):number
     local r=rental
@@ -196,7 +202,7 @@ function M.settleRepair(cab:string,pay:(number)->boolean):boolean
     local r=rental
     if not r or r.cab~=cab or r.driver~=Profiles.id or r.settling or not r.invoice or r.uncertain then return false end
     local _,body=Condition.inspect(cab)
-    if not body or body<RENTAL_MIN_BODY then return false end
+    if not body or body<RENTAL_MIN_BODY or not fitted(r) then return false end
     r.settling=true
     local ok,paid=pcall(pay,r.invoiceAmount or REPAIR_FEE)
     r.settling=false
@@ -207,7 +213,7 @@ end
 function M.returnRental(cab:string):boolean
     local r=rental
     if not r or r.cab~=cab or r.driver~=Profiles.id then return false end
-    if r.settling or (r.bill or 0)>0 or M.repairDue(cab)>0 then return false end
+    if r.settling or (r.bill or 0)>0 or M.repairDue(cab)>0 or not fitted(r) then return false end
     rental=nil
     return true
 end
@@ -385,6 +391,7 @@ local function restoreKeys(r:any)
     local ok,empty=U.call("VEHICLE::IS_VEHICLE_SEAT_FREE","h,i32->b",r.cab,-1)
     local read,count=U.call("VEHICLE::GET_VEHICLE_NUMBER_OF_PASSENGERS","h,b,b->i32",r.cab,false,true)
     if not ok or not empty or not read or count~=0 then return false end
+    if not fitted(r) then return end
     local valid,status=U.call("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS","h->i32",r.cab)
     if valid and status==1 and r.previousLock~=1 then
         U.call("VEHICLE::SET_VEHICLE_DOORS_LOCKED","h,i32->",r.cab,r.previousLock)
@@ -400,13 +407,15 @@ local function restoreKeys(r:any)
     return true
 end
 
-local function giveKeys(r:any):boolean
+local function giveKeys(r:any,maintenance:boolean?):boolean
     local c=r.cab
     local ped=require("vise_helpers").player_ped()
-    if not ped or U.model_of(c)~=r.rawModel or not Cabs.taxiFit(c,r.rawModel) then return false end
+    if not ped or U.model_of(c)~=r.rawModel then return false end
     local ok,lock=U.call("VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS","h->i32",c)
     local read,personal=U.call("VEHICLE::_GET_VEHICLE_DOORS_LOCKED_FOR_PED","h,h->b",c,ped)
     if not ok or type(lock)~="number" or not read or type(personal)~="boolean" then return false end
+    if maintenance and lock==1 and not personal and r.ignition and r.ped==ped then return true end
+    if not Cabs.taxiFit(c,r.rawModel) then return false end
     if r.previousLock==nil then r.previousLock,r.personalLock,r.ped=lock,personal,ped end
     if lock~=1 then U.call("VEHICLE::SET_VEHICLE_DOORS_LOCKED","h,i32->",c,1) end
     if personal then U.call("VEHICLE::_SET_VEHICLE_DOORS_LOCKED_FOR_PED","h,h,b->",c,ped,false) end
@@ -564,7 +573,7 @@ end
 
 function M.payRental():boolean
     local r:any=rental
-    if not r or r.bill~=r.rate or not debit(r,r.rate) then return false end
+    if not r or r.driver~=Profiles.id or r.bill~=r.rate or not fitted(r) or not debit(r,r.rate) then return false end
     r.bill=0
     r.rentPaid=(r.rentPaid or 0)+r.rate
     receipt("RydeTaxi rental",r.rate,"Next charge in 30 minutes of driving.")
@@ -635,6 +644,7 @@ local function repairTaxi(r:any,dispatch:any?)
     local price=repairPrice(r,body)
     if not dispatch and price~=r.quote then message("Repair quote changed.") return end
     if dispatch and (dispatch~=r.road or price~=dispatch.price) then message("Repair quote changed. Request again.") return end
+    if not fitted(r) then message("Unable to verify rental.") return end
     local bank=0x545AA73A
     local before=nil
     if not Profiles.dev() then
@@ -666,6 +676,7 @@ function M.requestMechanic(price:number):string
     if not body or body>=RENTAL_MIN_BODY or price~=repairPrice(r,body) then return "Check your repair quote again." end
     local pos=U.position(r.cab)
     if not pos then return "Cannot locate your taxi." end
+    if not fitted(r) then return "Unable to verify rental." end
     r.road={at=pos,price=price,deadline=U.clock+70,index=0}
     closeHub()
     return "Mechanic requested. Stay parked here."
@@ -784,6 +795,7 @@ local function click(action:string,site:any,r:any,held:string?)
     elseif action=="Return" then
         if not r.started then
             message(M.cancelReservation())
+        elseif not fitted(r) then message("Unable to verify rental.")
         elseif not r.settling and r.bill==0 and M.repairDue(r.cab)==0 and U.speed(r.cab)<0.5 then
             local ped=H.player_ped()
             local ok,driver=U.call("VEHICLE::GET_PED_IN_VEHICLE_SEAT","h,i32->h",r.cab,-1)
@@ -1190,6 +1202,7 @@ function M.requestCollection(confirm:boolean):string
         return "Park your rental and stay in the driver's seat."
     end
     if insideBay(pos) then r.confirmUntil=nil return "Use the free return prompt in this bay." end
+    if not fitted(r) then r.confirmUntil=nil return "Unable to verify rental." end
     local _,body=Condition.inspect(r.cab)
     if not body or body<RENTAL_MIN_BODY or r.invoice then return "Repair your taxi first." end
     if not confirm or U.clock>=(r.confirmUntil or 0) then
@@ -1209,7 +1222,7 @@ local function beginCollection(r:any,ped:string,offline:boolean,busy:boolean,dri
     local ok,n=U.call("VEHICLE::GET_VEHICLE_NUMBER_OF_PASSENGERS","h,b,b->i32",r.cab,false,true)
     if not driving or not offline or busy or not ok or n~=0 or not pos or insideBay(pos)
         or U.clock>=untilAt or U.speed(r.cab)>=0.5 or not body or body<RENTAL_MIN_BODY
-        or r.invoice or r.bill>0 or r.uncertain or r.paying or r.settling then
+        or r.invoice or r.bill>0 or r.uncertain or r.paying or r.settling or not fitted(r) then
         message("Collection cancelled. Park offline with no passengers.") return
     end
     if not Profiles.dev() then
@@ -1236,7 +1249,7 @@ local function finishReturn(r:any,ped:string,cab:string?)
     if not ok or not free or not read or n~=0 or U.speed(r.cab)>0.5 then return end
     local pos=U.position(r.cab)
     local _,body=Condition.inspect(r.cab)
-    if not pos or not body or r.bill>0 or r.settling or M.repairDue(r.cab)>0 or (not r.remote and not insideBay(pos)) then
+    if not pos or not body or r.bill>0 or r.settling or M.repairDue(r.cab)>0 or (not r.remote and not insideBay(pos)) or not fitted(r) then
         r.exiting,r.remote=nil,nil
         message("Return cancelled. Check the taxi and your bill.") return
     end
@@ -1341,6 +1354,7 @@ local function hubTick(dt:number,offline:boolean,busy:boolean)
     if r then
         if not r.name then closeHub() return end
         if r.driver~=Profiles.id then
+            r.atWheel=false
             stopRoad(r,nil)
             if not r.started and U.clock>=r.untilAt then releaseLease(r) else unmark() closeHub() end
             return
@@ -1366,7 +1380,9 @@ local function hubTick(dt:number,offline:boolean,busy:boolean)
                 message("Rental ended. Your taxi is no longer available.")
                 return
             end
-            if not current or not Cabs.taxiFit(r.cab,r.rawModel) then
+            -- Keep cheap identity/liveness checks running. The kit native can
+            -- cost 30+ ms, so verify at handoffs/actions and during road work.
+            if not current or (r.road and not Cabs.taxiFit(r.cab,r.rawModel)) then
                 stopRoad(r,"Unable to verify rental.")
                 r.verifyAt=0
                 closeHub() return
@@ -1379,6 +1395,14 @@ local function hubTick(dt:number,offline:boolean,busy:boolean)
         end
         if driving and r.started and not busy and U.distance(at,returnBay)<=65 then returnObjective(returnBay) else returnObjective(nil) end
         if driving and not r.atWheel then
+            if U.clock<(r.retryFitAt or 0) then return end
+            if not fitted(r) then
+                r.retryFitAt=U.clock+1
+                stopRoad(r,"Unable to verify rental.")
+                closeHub()
+                return
+            end
+            r.retryFitAt=nil
             -- Reapply at the handoff, including after the driver leaves and returns.
             U.call("VEHICLE::SET_VEHICLE_NEEDS_TO_BE_HOTWIRED","h,b->",r.cab,false)
             local read,running=U.call("VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING","h->b",r.cab)
@@ -1400,7 +1424,7 @@ local function hubTick(dt:number,offline:boolean,busy:boolean)
         if not driving and U.clock>=(r.keysAt or 0) then
             r.keysAt=U.clock+1
             local ok,empty=U.call("VEHICLE::IS_VEHICLE_SEAT_FREE","h,i32->b",r.cab,-1)
-            if ok and empty and not giveKeys(r) and not r.started then
+            if ok and empty and not giveKeys(r,true) and not r.started then
                 releaseLease(r) message("Unable to unlock the taxi. You were not charged.") return
             end
         end
@@ -1658,7 +1682,7 @@ function M.monitor(cab: string?)
         return
     end
     if not snapshot or snapshot.cab~=cab then
-        snapshot=Cabs.inspect(cab)
+        snapshot=Cabs.inspect(cab,true)
         snapshot.cab=cab
     end
     Condition.watch(cab,band)
@@ -1666,11 +1690,14 @@ end
 
 -- Avoid writing the identical unavailable vehicle every dispatch tick.
 local lastVehicle,lastLogged="",-60
-function M.check(cab: string, quiet: boolean?): any
-    local v: any = Cabs.inspect(cab)
+function M.check(cab: string, quiet: boolean?, passive:boolean?): any
+    local v: any = Cabs.inspect(cab,passive)
     local condition,body=Condition.inspect(cab)
     v.condition=condition
     v.hubRental=rental~=nil and rental.cab==cab and rental.name~=nil
+    if v.hubRental and (not v.taxiFit or v.model~=rental.rawModel) then
+        v.reason=v.reason or "Unable to verify rental."
+    end
     if v.taxiFit then v.rentalGate=M.rentalGate(cab,v.model,body) end
     local profile = M.classify(v)
     profile.rentalGate=v.rentalGate
