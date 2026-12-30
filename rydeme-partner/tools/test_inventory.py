@@ -78,7 +78,7 @@ class Inventory(unittest.TestCase):
             "shopping": "8a26c9640135e67b3b40315790c174fe72482de07e41d8d619178a1595c29d32",
             "transport": "42175643bd7f1f479dc2a401addf29799d0efc2b3fb812bb6c91183568523f68",
             "airport": "b378b52904a765391d0375cea40578797cad194ecdb9247786d9d23caf199688",
-            "demand": "0f413fa89b199265c8bb31a360e03c7519d1b3659e59d670cc37749a120e6089",
+            "demand": "8cebe61b45bb15a4da4abdeb8b861b4ae701597fcf53bf266f5193e4430f8cd7",
             "nightlife": "8bead0df909b549b1e54d1191d45579e7653cb94f6a4f0912006141e3d7702c0",
         }.items():
             icon = files[f"rydeme/media/icons/rydeme_{kind}.png"]
