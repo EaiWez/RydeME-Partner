@@ -418,6 +418,16 @@ local function giveKeys(r:any):boolean
     if allowed then r.ignition=true end
     return allowed
 end
+-- SET_ENTITY_AS_MISSION_ENTITY returns void. Successful invocation alone
+-- cannot establish that a rental or its attendant belongs to us.
+local function missionOwned(entity:string):boolean
+    local ok,owned=U.call("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",entity)
+    return ok and owned==true
+end
+local function claimReturnEntity(entity:string):boolean
+    local ok,result=U.call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY","h,b,b->",entity,true,false)
+    return ok and result~=false and missionOwned(entity)
+end
 local function register(cab:string,row:any,spawned:boolean,waiver:boolean?):boolean
     if U.model_of(cab)~=row.model then return false end
     if not M.registerHubRental({entity=cab,status="ready",done=true,waiver=waiver}) then return false end
@@ -433,7 +443,7 @@ local function register(cab:string,row:any,spawned:boolean,waiver:boolean?):bool
     if not spawned then
         local read,mission=U.call("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",cab)
         if read and mission==false then
-            r.claimed=U.call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY","h,b,b->",cab,true,false)
+            r.claimed=claimReturnEntity(cab)
         end
     end
     r.epoch,r.generation=Profiles.epoch,Stats.generation()
@@ -920,11 +930,52 @@ local function collect(r:any)
     U.log("Taxi return / "..(if a.id then "attendant requested" else "looking for donor"))
 end
 
+local function nonPlayer(ped:string):boolean
+    local player=require("vise_helpers").player_ped()
+    local ok,isPlayer=U.call("PED::IS_PED_A_PLAYER","h->b",ped)
+    return player~=nil and ped~=player and ok and isPlayer==false
+end
 local function releaseWorker(a:any)
-    if a.ped and not a.donor and U.exists(a.ped) and U.model_of(a.ped)==attendant then
+    if a.ped and not a.donor and a.worker==attendant and U.exists(a.ped)
+        and U.model_of(a.ped)==attendant and nonPlayer(a.ped) then
         U.call("ENTITY::SET_PED_AS_NO_LONGER_NEEDED","buf->",U.handle_buffer(a.ped))
     end
     a.ped=nil
+end
+
+local emptySeat=string.rep("\0",16)
+local function consistentSeat(cab:string,index:number,expected:string):boolean
+    local read,who=U.call("VEHICLE::GET_PED_IN_VEHICLE_SEAT","h,i32->h",cab,index)
+    local checked,free=U.call("VEHICLE::IS_VEHICLE_SEAT_FREE","h,i32->b",cab,index)
+    return read and checked and who==expected and free==(expected==emptySeat)
+end
+
+-- Destructive cleanup needs positive, consistent evidence. A missing handle
+-- is not the native empty handle. Re-read after any ownership changes.
+local function returnClear(a:any,player:string,expected:string):boolean
+    local c=a.cab
+    local H=require("vise_helpers")
+    if not U.exists(c) or U.model_of(c)~=a.model or not Cabs.taxiFit(c,a.model)
+        or H.player_ped()~=player or H.current_vehicle(player)==c or player==expected then return false end
+    local counted,n=U.call("VEHICLE::GET_VEHICLE_NUMBER_OF_PASSENGERS","h,b,b->i32",c,false,true)
+    local capacity=Cabs.seats(c)
+    if not counted or n~=0 or not capacity or capacity<1 or capacity%1~=0 then return false end
+    for seat=0,capacity-1 do
+        if not consistentSeat(c,seat,emptySeat) then return false end
+    end
+    -- Some layouts put their passenger seats beyond the ordinary range.
+    for _,seat in Cabs.indices(c) do
+        if seat>=capacity and not consistentSeat(c,seat,emptySeat) then return false end
+    end
+    return consistentSeat(c,-1,expected)
+end
+
+local function failedReturnClaim(a:any):boolean
+    -- Never let stale checkout provenance authorize a later mission entity.
+    a.claimed,a.spawned=false,false
+    a.claimFailures=(a.claimFailures or 0)+1
+    a.next=U.clock+1
+    return false
 end
 
 local function stepReturn(a:any,stop:boolean):boolean
@@ -953,7 +1004,7 @@ local function stepReturn(a:any,stop:boolean):boolean
     local read,n=U.call("VEHICLE::GET_VEHICLE_NUMBER_OF_PASSENGERS","h,b,b->i32",c,false,true)
     local checked,free=U.call("VEHICLE::IS_VEHICLE_SEAT_FREE","h,i32->b",c,-1)
     local player=H.player_ped()
-    if not ok or not read or not checked or n~=0 or not player or H.current_vehicle(player)==c or driver==player then
+    if not ok or not read or not checked or n~=0 or not player or player==emptySeat or H.current_vehicle(player)==c or driver==player then
         if U.clock>=a.deadline and not a.waitLogged then
             a.waitLogged=true
             U.log("Taxi return / waiting for safe occupancy check "..tostring(n))
@@ -964,14 +1015,16 @@ local function stepReturn(a:any,stop:boolean):boolean
         a.ped,a.enter=nil,nil
     end
     if U.clock>=a.deadline then
-        if not free or (a.ped and driver==a.ped) then
-            if a.ped and driver==a.ped and U.clock>=(a.leaveAt or 0) then
+        if free~=true or driver~=emptySeat then
+            if free==false and a.ped and driver==a.ped and U.clock>=(a.leaveAt or 0) then
+                if not nonPlayer(driver) or (not a.donor and (not a.workerClaimed or not missionOwned(driver))) then return false end
                 -- Wander may ignore the exit request. Only retire our own
                 -- spawned worker at distance. Check the empty cab next tick.
                 if a.stopping and not a.donor and a.worker==attendant and a.left
                     and (a.claimed or a.spawned) and U.clock>=a.deadline+3 then
                     local here,there=U.position(player),U.position(c)
-                    if here and there and U.distance(here,there)>65 and Cabs.taxiFit(c,a.model) then
+                    if here and there and U.distance(here,there)>65 and missionOwned(c)
+                        and U.model_of(driver)==attendant and returnClear(a,player,driver) then
                         U.call("ENTITY::DELETE_ENTITY","buf->",U.handle_buffer(driver))
                         a.leaveAt=U.clock+3
                         U.log("Taxi return / retiring distant attendant")
@@ -989,8 +1042,15 @@ local function stepReturn(a:any,stop:boolean):boolean
             end
             return false
         end
+        if not returnClear(a,player,emptySeat) then return false end
+        if (a.claimFailures or 0)>=4 then
+            -- A final clean occupancy check lets us release only the attendant.
+            releaseWorker(a)
+            U.log("Taxi return / ownership unconfirmed, leaving vehicle untouched")
+            return true
+        end
         local queried,mission=U.call("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",c)
-        if not queried or not Cabs.taxiFit(c,a.model) then return false end
+        if not queried or type(mission)~="boolean" then return failedReturnClaim(a) end
         if mission and not a.spawned and not a.claimed then
             U.log("Taxi return / protected mission vehicle, skipping removal")
             releaseWorker(a)
@@ -1001,10 +1061,16 @@ local function stepReturn(a:any,stop:boolean):boolean
             if a.claimed or a.spawned then handback(c) end
             return true
         end
-        releaseWorker(a)
         if not mission then
-            a.claimed=U.call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY","h,b,b->",c,true,false)
+            a.next=U.clock+1
+            a.claimed=claimReturnEntity(c)
+            if not a.claimed then return failedReturnClaim(a) end
+            if not returnClear(a,player,emptySeat) then return false end
         end
+        releaseWorker(a)
+        if not missionOwned(c) then return failedReturnClaim(a) end
+        if not returnClear(a,player,emptySeat) then return false end
+        a.claimFailures=0
         a.deletes=(a.deletes or 0)+1
         a.next=U.clock+1
         U.call("ENTITY::DELETE_ENTITY","buf->",U.handle_buffer(c))
@@ -1045,7 +1111,7 @@ local function stepReturn(a:any,stop:boolean):boolean
         U.log("Taxi return / attendant driving")
     elseif p and free and not a.enter and not a.left then
         if not a.donor then
-            U.call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY","h,b,b->",p,true,false)
+            a.workerClaimed=claimReturnEntity(p)
             U.call("ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY","h,b->b",p,false)
             U.call("ENTITY::RESET_ENTITY_ALPHA","h->",p)
             U.call("ENTITY::SET_ENTITY_VISIBLE","h,b->",p,true)

@@ -260,6 +260,7 @@ do
     press(0) press(-1) press(1)
     local oldCreate,oldResult,oldRelease=H.create_ped_tracked,H.create_result,H.create_release
     local worker="abcdefghijklmnop"
+    local emptySeat=string.rep("\0",16)
     local Voice=require("rydeme/passengers/voice")
     local savedSay,hellos=Voice.say,0
     Voice.say=function(who,line,delay,target)
@@ -275,13 +276,17 @@ do
     H.create_result=function(id) assert(id==78) return 2,worker end
     H.create_release=function(id) assert(id==78) released=true return true end
     local savedNative=vise.native.call
+    local yardClaimed=false
     vise.native.call=function(k,s,...)
         local target,vehicle=...
         if k=="TASK::TASK_ENTER_VEHICLE" then
             assert(target==worker and vehicle==cab and lock==1 and personal)
             entered=true return
         end
-        if k=="VEHICLE::GET_PED_IN_VEHICLE_SEAT" then return if entered then worker else nil end
+        if k=="VEHICLE::GET_PED_IN_VEHICLE_SEAT" then return if vehicle==-1 and entered then worker else emptySeat end
+        if k=="VEHICLE::IS_VEHICLE_SEAT_FREE" then return vehicle~=-1 or not entered end
+        if k=="ENTITY::SET_ENTITY_AS_MISSION_ENTITY" and target==cab then yardClaimed=true return end
+        if k=="ENTITY::IS_ENTITY_A_MISSION_ENTITY" then return target==worker or yardClaimed end
         if k=="VEHICLE::_SET_VEHICLE_DOORS_LOCKED_FOR_PED" and vehicle==worker then return end
         if k=="VEHICLE::SET_VEHICLE_ENGINE_ON" and entered then return end
         if k=="TASK::TASK_VEHICLE_DRIVE_WANDER" then
@@ -403,6 +408,12 @@ do
         check(marker and Tiers.rentalSummary().vehicle==fleet[i].name,"yard issue "..fleet[i].name)
         U.clock+=121 press(0)
     end
+    local donorCabClaimed=false
+    vise.native.call=function(k,s,...)
+        if k=="ENTITY::SET_ENTITY_AS_MISSION_ENTITY" and select(1,...)==cab then donorCabClaimed=true return end
+        if k=="ENTITY::IS_ENTITY_A_MISSION_ENTITY" then return donorCabClaimed end
+        return savedNative(k,s,...)
+    end
     Tiers.requestRental(4,fleet[4].model)
     press(0) press(0)
     held=true press(0) press(-1) press(1)
@@ -412,7 +423,8 @@ do
     local donorEntered,deleted=false,false
     local attempts=0
     vise.native.call=function(k,s,...)
-        if k=="ENTITY::IS_ENTITY_A_MISSION_ENTITY" then return true end
+        if k=="ENTITY::IS_ENTITY_A_MISSION_ENTITY" then return donorCabClaimed end
+        if k=="VEHICLE::GET_PED_IN_VEHICLE_SEAT" then return emptySeat end
         if k=="TASK::TASK_ENTER_VEHICLE" then donorEntered=select(1,...)==worker return end
         if k=="ENTITY::DELETE_ENTITY" then attempts+=1 deleted=true return end
         return savedNative(k,s,...)
@@ -474,6 +486,116 @@ do
     end
     cab=previousCab
     check(not Tiers.rentalGate(cab,model,60) and not Tiers.returnRental(cab),"return clears registration")
+    -- Office collection waits 50 s. Inject failures on the same outstanding
+    -- return, then prove the healthy path still deletes exactly the empty cab.
+    local function officeReturn(persistent)
+        Tiers.clearRental()
+        park,model,kit,held=C.taxiHub,sojourn,0x000EFAC4,false
+        local empty=string.rep("\0",16)
+        local other="externaldriver01"
+        local failure,claimed,claims,deletes,wrong="",false,0,0,0
+        local atWheel,officeEntry,officeDrive,workerReleased=false,nil,false,0
+        local handbacks,exitTasks=0,0
+        local function changed(kind) return claimed and failure==kind end
+        H.current_vehicle=function() return if held or changed("player") then cab else nil end
+        H.create_ped_tracked=function(m,x,y,z)
+            check(m==valetModel and x==C.officeWorker.x and y==C.officeWorker.y and z==C.officeWorker.z-1,"office worker start")
+            return 79
+        end
+        H.create_result=function(id) assert(id==79) return 2,worker end
+        H.create_release=function(id) assert(id==79) return true end
+        U.model_of=function(c)
+            if c==worker then return valetModel end
+            return if changed("model") then stanier else model
+        end
+        vise.native.call=function(k,s,a,b,...)
+            if k=="VEHICLE::GET_PED_IN_VEHICLE_SEAT" then
+                if b~=-1 then return if b==0 and failure=="hidden passenger" then other else empty end
+                if failure=="unreadable driver" then return nil end
+                if failure=="conflict" or changed("new driver") then return other end
+                return if held then H.player_ped() elseif atWheel then worker else empty
+            elseif k=="VEHICLE::IS_VEHICLE_SEAT_FREE" then
+                if failure=="unknown seat" then return nil end
+                if b==-1 then return failure=="worker conflict" or (not held and not atWheel) end
+                return true
+            elseif k=="VEHICLE::GET_VEHICLE_NUMBER_OF_PASSENGERS" then
+                return if changed("new passenger") then 1 else 0
+            elseif k=="PED::IS_PED_A_PLAYER" and a==worker then return failure=="player worker"
+            elseif k=="ENTITY::IS_ENTITY_A_MISSION_ENTITY" then
+                if a==worker then return failure~="worker lost" end
+                if changed("unknown claim") then return nil end
+                return claimed and failure~="no-op"
+            elseif k=="ENTITY::SET_ENTITY_AS_MISSION_ENTITY" then
+                if a==cab and failure~="" then
+                    claims+=1
+                    if failure=="claim error" then error("office claim failed") end
+                    claimed=true
+                end
+                return
+            elseif k=="TASK::TASK_LEAVE_VEHICLE" and a==worker then exitTasks+=1 return
+            elseif k=="TASK::TASK_ENTER_VEHICLE" then
+                assert(a==worker and b==cab)
+                officeEntry=select(1,...)
+                atWheel=true
+                return
+            elseif k=="TASK::TASK_VEHICLE_DRIVE_WANDER" then officeDrive=true return
+            elseif k=="VEHICLE::SET_VEHICLE_ENGINE_ON" and atWheel then return
+            elseif k=="VEHICLE::_SET_VEHICLE_DOORS_LOCKED_FOR_PED" and b==worker then return
+            elseif k=="ENTITY::SET_VEHICLE_AS_NO_LONGER_NEEDED" then handbacks+=1 return
+            elseif k=="ENTITY::SET_PED_AS_NO_LONGER_NEEDED" then
+                if buffer.readstring(a,0,16)==worker then workerReleased+=1 else wrong+=1 end
+                return
+            elseif k=="ENTITY::DELETE_ENTITY" then
+                if buffer.readstring(a,0,#cab)==cab then deletes+=1 else wrong+=1 end
+                return
+            end
+            return savedNative(k,s,a,b,...)
+        end
+        Tiers.requestRental(1,model)
+        press(0) press(0) held=true press(0)
+        park=C.officeBay
+        press(0) press(-1) press(1)
+        held=false press(0) press(0) press(0)
+        check(officeEntry==40000 and officeDrive and Tiers.canReserve(),"office worker collects returned cab")
+        U.clock+=30 press(0)
+        check(deletes==0 and wrong==0 and workerReleased==0,"office extends deadline")
+        U.clock+=21
+        for _,case in {"worker conflict","player worker","worker lost"} do
+            failure=case
+            press(0)
+            check(exitTasks==0 and deletes==0 and wrong==0 and workerReleased==0,"unsafe worker task: "..case)
+        end
+        failure=""
+        press(0)
+        check(exitTasks==1 and deletes==0 and wrong==0 and workerReleased==0,"only request a seated worker's exit")
+        atWheel=false
+        H.create_ped_tracked,H.create_result,H.create_release=oldCreate,oldResult,oldRelease
+        if persistent then
+            failure=persistent
+            for _=1,12 do U.clock+=1 press(0) end
+            check(claims>0 and claims<=4 and workerReleased==1,"bounded claim and worker release: "..failure)
+            check(handbacks==0 and deletes==0 and wrong==0,"unverified vehicle left alone: "..failure)
+            return
+        end
+        for _,case in {"conflict","unreadable driver","unknown seat","hidden passenger","claim error","no-op",
+            "unknown claim","player","new passenger","new driver","model"} do
+            failure,claimed=case,false
+            local before=claims
+            U.clock+=1 press(0)
+            check(deletes==0 and wrong==0,"unsafe office return: "..case)
+            if case=="claim error" or case=="no-op" or case=="unknown claim" then
+                check(claims==before+1,"attempted claim: "..case)
+            end
+        end
+        failure,claimed="empty",false
+        U.clock+=1 press(0)
+        check(claimed and deletes==1 and wrong==0 and workerReleased==1,"verified office cleanup")
+        failure="conflict"
+        U.clock+=1 press(0)
+        check(deletes==1 and wrong==0,"new driver blocks removal retry")
+    end
+    officeReturn(nil)
+    for _,case in {"claim error","no-op","unknown claim"} do officeReturn(case) end
     modules.game_ui=priorUI
     vise.native.call,U.position,U.speed,U.exists,U.model_of=oldNative,oldPos,oldSpeed,oldExists,oldModel
     H.current_vehicle,vise.input.just_pressed,vise.input.pad_just_pressed,Peds.scan,Marks.second=oldCab,oldKey,oldPad,oldScan,oldMark
