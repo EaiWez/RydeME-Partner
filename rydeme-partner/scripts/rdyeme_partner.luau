@@ -35,6 +35,7 @@ local BACK_SECONDS, BACK_SHARE = 20, 0.7
 local noticeFault = false
 local Career=require("rydeme/career/career")
 local Profiles=require("rydeme/career/profiles")
+local Session=require("rydeme/career/session")
 local Pref=require("rydeme/storage/preferences")
 Pref.listen()
 local ready = false
@@ -232,12 +233,16 @@ local function guard_tick()
     local ped = H.player_ped()
     local model = if ped ~= nil then U.model_of(ped) else nil
     if model ~= nil then
-        if player_model ~= nil and model ~= player_model then
+        local first = player_model == nil
+        local changed = player_model ~= nil and model ~= player_model
+        if changed then
             log(string.format("player model %s -> %s", tostring(player_model), tostring(model)))
             go_offline("the protagonist changed", Ride.offline_text())
         end
         player_model = model
+        if first or changed then Session.sync() end
     end
+    Session.tick()
     return ped
 end
 

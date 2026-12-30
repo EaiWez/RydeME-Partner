@@ -67,7 +67,7 @@ local experiment = true
       else bundle+=entry
     }
     console.log(mode, files.size, 'modules compiled')
-    const tests = ['modules','lost_close','prompt_retry','wanted','landing','vans061','flow','events','cornering','combined','journey','brand','phone','fallback','navigation04','focus04','quick_phone','launch07','combined09','system','foundation','storage051','driving','messages','rolling','bike_d2','bike_mount','bike_place','bike_block','bike_fail','hotel','economy','vans_economy','trials','edges','integration','hotel_payment','rural','retry','purpose','airport','airport_ui','matrix','core','patience','cleanup','pavement','career','notification','performance','migration04','safety34','profiles','group','party','boarding','spawn','passenger_tasks','diversity','trio','chains','stops','immersion','vehicle_names','conversation']
+    const tests = ['modules','auto_profile','lost_close','prompt_retry','wanted','landing','vans061','flow','events','cornering','combined','journey','brand','phone','fallback','navigation04','focus04','quick_phone','launch07','combined09','system','foundation','storage051','driving','messages','rolling','bike_d2','bike_mount','bike_place','bike_block','bike_fail','hotel','economy','vans_economy','trials','edges','integration','hotel_payment','rural','retry','purpose','airport','airport_ui','matrix','core','patience','cleanup','pavement','career','notification','performance','migration04','safety34','profiles','group','party','boarding','spawn','passenger_tasks','diversity','trio','chains','stops','immersion','vehicle_names','conversation']
     tests.push('distance_units','ui_consistency','reset061','threats','actions056','preferences056','late056','benefits056','names056','receipts056','career056hold','allowance056','usage056','settlement','last_wanted','wardrobe','placement49','stuck49')
     const demandTests = ['demand070','demand_flow','demand_grid','demand_map']
     tests.push(...demandTests)
@@ -134,7 +134,7 @@ local experiment = true
         if(process.env.RYDE_PHASE_ONE==='1') fixture+=module('phase_one_69','dist/wardrobe/phase_one_69/phase1_01.luau')
         if(local) fixture+=module('phase1_01','dist/wardrobe/city_six/phase1_01.luau')
       }
-      if(pair || ['names056','career056hold','last_wanted','lost_close','prompt_retry','passenger_tasks','wanted','landing','vans061','flow','navigation04','focus04','quick_phone','launch07','combined09','system','safety34','profiles','integration','demand_flow','messages','rolling','hotel_payment','rural','retry','airport_ui','bike_mount','bike_place','bike_block','bike_fail'].includes(test)) {
+      if(pair || ['names056','career056hold','last_wanted','lost_close','prompt_retry','passenger_tasks','wanted','landing','vans061','flow','navigation04','focus04','quick_phone','launch07','combined09','system','auto_profile','safety34','profiles','integration','demand_flow','messages','rolling','hotel_payment','rural','retry','airport_ui','bike_mount','bike_place','bike_block','bike_fail'].includes(test)) {
         let world=read('tests/world.luau')
         if (test==='vans061') {
           fixture=read('tests/context/roads.luau')
@@ -189,7 +189,7 @@ Group.capacity=function(car) return math.min(2,capacity(car)) end
       const cpu=process.cpuUsage()
       // VISE omits the utf8 library. Shadow it before defining the module loaders.
       const hostScope=(test==='demand_map' ? 'local utf8=nil\n' : '')+(optOut?'local demandOptOut=true\n':'')+(process.env.RYDE_LANG?'local languageChoice='+JSON.stringify(process.env.RYDE_LANG)+'\n':'')
-      try { const result=await vm.loadstring(hostScope+bundle+setup+'local firstUse='+(test==='navigation04')+'\nlocal freshProfile='+(['ui_consistency','benefits056','phone','migration04','navigation04','focus04','quick_phone','launch07','combined09'].includes(test))+'\n'+read('tests/mock.luau')+'\n'+fixture+'\n'+source,test,true)()
+      try { const result=await vm.loadstring(hostScope+bundle+setup+'local firstUse='+(test==='navigation04')+'\nlocal freshProfile='+(['ui_consistency','benefits056','phone','migration04','navigation04','focus04','quick_phone','launch07','combined09','auto_profile'].includes(test))+'\n'+read('tests/mock.luau')+'\n'+fixture+'\n'+source,test,true)()
         if (trace) {
           const rows = result[0]
           const digest = createHash('sha256').update(rows).digest('hex')

@@ -18,11 +18,12 @@ local Ride = require("rydeme/rides/ride")
 local Offer = require("rydeme/dispatch/offer")
 local Config = require("rydeme/core/config")
 local I18n = require("rydeme/core/i18n")
+I18n.Session = require("rydeme/career/session")
 local M = {}
 
 local SPLASH, FADE = 2.35, 0.15
 local firstLaunch=true
-local Lang={open=false,cursor=1,fromSettings=false,firstRun=false,saveFailed=false}
+local Lang={open=false,cursor=1,fromSettings=false,firstRun=false,saveFailed=false,profile=Profiles.id}
 local function whyText(why:string?):string?
     if why==nil then return nil end
     local rating=string.match(why,"^Rating (%d+%.%d+)%+$")
@@ -274,17 +275,25 @@ function M.show(open: boolean, online: boolean)
         Lang.saveFailed=false
         Lang.cursor=I18n.index(I18n.current())
         if Lang.open then I18n.preview(nil) end
+        I18n.Session.sync()
+        Lang.profile=Profiles.id
         view.opened_at = if firstLaunch then U.clock else U.clock-SPLASH-FADE
         firstLaunch=false
         switchPage(1)
-        if Pref.values.chooseEveryOpen and not online and not Ride.busy() and not Offer.pending() and not Services.active then
-            welcome=true
-        end
-        if not welcome then firstGuide=guidePending and not Profiles.dev() and not online end
-        if welcome and not online then
-            switchPage(4)
-            cursor,submenu=3,true
-            focus,pendingDriver=Profiles.id,Profiles.id
+        if I18n.Session.auto() then
+            welcome=false
+            firstGuide=guidePending and not Profiles.dev() and not online
+            skipGuide,confirmSkip=false,false
+        else
+            if Pref.values.chooseEveryOpen and not online and not Ride.busy() and not Offer.pending() and not Services.active then
+                welcome=true
+            end
+            if not welcome then firstGuide=guidePending and not Profiles.dev() and not online end
+            if welcome and not online then
+                switchPage(4)
+                cursor,submenu=3,true
+                focus,pendingDriver=Profiles.id,Profiles.id
+            end
         end
         shown, confirm, second, rendered = nil, false, false, false
         nextPress = math.max(nextPress,view.opened_at + SPLASH)
@@ -332,7 +341,7 @@ local function splash(a: number)
     glyph("checkCircle",193,954,29,WHITE,a)
     Phone.line(366,954,"Ready for your next shift","medium",24,WHITE,a,"center")
     panel(997,86,"primary",a)
-    Phone.line(mid,1040,"Choose driver","semibold",28,WHITE,a,"center")
+    Phone.line(mid,1040,if I18n.Session.auto() then Profiles.name() else "Choose driver","semibold",28,WHITE,a,"center")
     Phone.line(mid,1140,"v"..Config.version,"medium",21,GREY,a,"center")
 end
 
@@ -366,7 +375,13 @@ end
 local settingsOrder={11,10,-1,0,8,5,1,2,3,4,6,7,-4,9,-3}
 local section: {[number]:string}={[1]="General",[5]="Notifications",[8]="Gameplay"}
 local function configurationCount()
-    return #Pref.items-11+1
+    return #Pref.items-11+1-(if I18n.Session.auto() then 1 else 0)
+end
+function Lang.configurationId(row:number): number
+    if row==configurationCount() then return -2 end
+    local id=row+11
+    if I18n.Session.auto() and id>=13 then id+=1 end
+    return id
 end
 local function settings(a: number)
     if systemOpen then
@@ -391,9 +406,10 @@ local function settings(a: number)
     local y=190
     local hint=""
     for i=first,first+9 do
-        local id=if advanced then (if i==count then -2 else i+11) else settingsOrder[i]
+        local id=if advanced then Lang.configurationId(i) else settingsOrder[i]
         local item=Pref.items[id]
-        local title=if id==-3 then "System Information" elseif id==-4 then "Language" elseif id==-1 then "Help Centre" elseif id==0 then "Configuration" elseif id==-2 then "Restore defaults" else item[2]
+        local autoMode=id==11 and I18n.Session.auto()
+        local title=if id==-3 then "System Information" elseif autoMode then "Test mode" elseif id==-4 then "Language" elseif id==-1 then "Help Centre" elseif id==0 then "Configuration" elseif id==-2 then "Restore defaults" else item[2]
         if not advanced and section[i] then
             y+=44
             -- Center the heading between row centers 44 + 66 units apart.
@@ -405,7 +421,10 @@ local function settings(a: number)
         local x=63
         if id==-1 then glyph("help",82,y,32,WHITE,a) x=115 end
         label(x,y,title,26,340,WHITE,a)
-        if item then
+        if autoMode then
+            local state=if I18n.Session.test_mode() then "On" else "Off"
+            Phone.line(623,y,state,"semibold",25,if on then GREEN else WHITE,a,"right")
+        elseif item then
             local value=Pref.values[item[1]]
             local state=if item[5] then (if item[8]=="$" then "$"..value else I18n.f("{1}{2}",value,I18n.t(item[8]))) else Pref.label(item[1])
             if on and item[5] then state="<  "..state.."  >" end
@@ -418,7 +437,7 @@ local function settings(a: number)
             Guard.markChoice("defaults",a)
         else glyph("chevron",615,y,28,WHITE,a) end
         if on then
-            hint=if id==-3 then "Versions, profiles and configuration" elseif id==-4 then "Language for RydeME Partner" elseif item then item[4] elseif id==-1 then "Answers about driving with RydeME."
+            hint=if id==-3 then "Versions, profiles and configuration" elseif autoMode then "Use the Developer test profile instead of the current driver" elseif id==-4 then "Language for RydeME Partner" elseif item then item[4] elseif id==-1 then "Answers about driving with RydeME."
                 elseif id==0 then "Phone display, dispatch, fares and penalties"
                 elseif restoring then "Select again to reset global settings. Back cancels."
                 else "Keep driver records and booking preferences"
@@ -429,9 +448,20 @@ local function settings(a: number)
 end
 
 local function changeSetting(direction:number)
-    local id=if configRow==0 then settingsOrder[settingIndex]
-        elseif configRow==configurationCount() then -2 else configRow+11
+    local id=if configRow==0 then settingsOrder[settingIndex] else Lang.configurationId(configRow)
     if id==-3 then systemOpen=true return end
+    if id==11 and I18n.Session.auto() then
+        if Ride.busy() or view.online or shown or Services.active then
+            Journal.notify("Go offline","Finish your shift before changing test mode",true)
+            return
+        end
+        local ok,why=I18n.Session.toggle_test_mode()
+        if not ok then Journal.notify("Settings unavailable",why or "Session only",true) return end
+        Guard.invalidate()
+        Lang.profile=Profiles.id
+        refresh(true)
+        return
+    end
     if id==-4 then
         Lang.open,Lang.fromSettings,Lang.saveFailed=true,true,false
         Lang.cursor=I18n.index(I18n.current())
@@ -1923,7 +1953,7 @@ function Dev.returnHome()
     if shown and shown~=Offer.peek() then bookingOpen=true end
 end
 local function leaveProfiles()
-    if mode=="slots" then submenu=false
+    if mode=="slots" or (mode=="manage" and I18n.Session.auto()) then submenu=false
     elseif mode=="reset" or mode=="delete" then profilePage("manage")
     else profilePage("slots",Profiles.id) end
 end
@@ -2010,6 +2040,7 @@ local function activate(id:number,action:string?)
     local old=Profiles.id
     local activated,why=Stats.activate(id,action)
     if not activated then notice=why or "Storage unavailable. No switch." return end
+    Lang.profile=Profiles.id
     local reset=action~=nil
     Career.switch(old,reset)
     Pref.switch(old,reset)
@@ -2027,7 +2058,7 @@ local function activate(id:number,action:string?)
         Dev.openTab(1)
         return
     end
-    profilePage("slots",id)
+    if I18n.Session.auto() then profilePage("manage",id) else profilePage("slots",id) end
     notice=I18n.f("{1} active",I18n.t(Profiles.name()))
 end
 local function chooseTool()
@@ -2750,8 +2781,14 @@ function M.select(toggle: () -> (), ready:boolean?)
             if not saved then feedback(I18n.t("Saved for this session only")) end
         elseif Lang.firstRun then
             Lang.firstRun=false
-            welcome=true
-            firstGuide=false
+            if I18n.Session.auto() then
+                welcome=false
+                firstGuide=guidePending and not Profiles.dev() and not view.online
+                skipGuide,confirmSkip=false,false
+            else
+                welcome=true
+                firstGuide=false
+            end
         end
         nextPress=U.clock+0.2
         return
@@ -2846,7 +2883,7 @@ function M.select(toggle: () -> (), ready:boolean?)
             elseif locked() then feedback("Go offline and end navigation first")
             else
                 submenu=true
-                profilePage("slots",Profiles.id)
+                if I18n.Session.auto() then profilePage("manage",Profiles.id) else profilePage("slots",Profiles.id) end
             end
         elseif cursor==8 then
             settingsOpen=true
@@ -3128,6 +3165,17 @@ function M.tick()
     if not view.open then
         Phone.detach()
         return
+    end
+    if Lang.profile~=Profiles.id then
+        local external=I18n.Session.auto() or I18n.Session.test_mode()
+        Lang.profile=Profiles.id
+        if external then
+            Guard.invalidate()
+            welcome=false
+            firstGuide=false
+            switchPage(1)
+            refresh(true)
+        end
     end
     -- Read game-menu controls before suppressing the underlying Settings UI.
     Navigation.sampleNavigation()

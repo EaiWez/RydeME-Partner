@@ -1397,4 +1397,7 @@ return {
     ["Your vehicle, its condition and your rating affect access. Enable a lower ride type to rebuild your rating."] = "Seu veículo, a condição dele e sua avaliação afetam o acesso. Ative um tipo de corrida inferior para reconstruir sua avaliação.",
     ["Your wanted level is clear."] = "Seu nível de procurado está limpo.",
     ["Pickup cancelled - Unsafe area"] = "Coleta cancelada - Área insegura",
+    ["Test mode"] = "Modo teste",
+    ["Use the Developer test profile instead of the current driver"] = "Usar o perfil de teste Desenvolvedor em vez do motorista atual",
+    ["Finish your shift before changing test mode"] = "Conclua seu turno antes de alterar o modo teste",
 }

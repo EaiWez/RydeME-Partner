@@ -14,6 +14,12 @@ The first time the RydeME Partner phone opens, it asks for your language. Choose
 
 Game-supplied place, district and vehicle names still follow the game language. English remains the source key space: `scripts/rydeme/lib/core/i18n.luau` translates static text at the phone text renderer (`ui/phone.luau`) and exposes `I18n.f(template, ...)` for dynamic lines; the catalogues live in `scripts/rydeme/lib/lang/`. Run `node tests/run.mjs --language-test` and `node tests/run.mjs --phone-sprites --lang=pt-BR` to check the picker and a translated render; `--miss-scan` lists untranslated words.
 
+## Automatic driver profile and Test mode
+
+Normal play follows the protagonist currently controlled in the game: Lucia or Jason. The first-open driver selection screen is no longer shown; opening the app starts the active protagonist's profile automatically, and switching protagonists in the game switches to that driver's profile (going offline first). In **Career > Driver profiles** the active profile can be reviewed, reset, or deleted (Jason only) without choosing between drivers.
+
+**Test mode** lives in **Settings** as the first row (`Test mode`, stored in `rdyeme_test_mode_v1`). Turning it on activates the separate Developer profile; turning it off returns to the current protagonist's profile. It requires being offline with no active booking or service navigation. The older Test mode compatibility fallback (when the game character hash native is unavailable) keeps the legacy driver chooser for offline tests.
+
 ## Passenger selection
 
 Lucia and Jason choose riders from 745 looks across 521 models. Trip purpose influences the choice, and each profile rotates recent faces separately. The game can supply a nearby passenger when a catalogue pickup fails. Developer starts with **Strict** and offers **Unrestricted** in Runtime for comparison.

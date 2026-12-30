@@ -2,6 +2,7 @@ lib/rydeme/career/allowance.luau
 lib/rydeme/career/career.luau
 lib/rydeme/career/profiles.luau
 lib/rydeme/career/rating.luau
+lib/rydeme/career/session.luau
 lib/rydeme/core/config.luau
 lib/rydeme/core/i18n.luau
 lib/rydeme/core/util.luau

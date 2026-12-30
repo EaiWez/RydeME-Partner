@@ -22,6 +22,7 @@ end
 local gen, writes, credits, money, health, mode, status = 1, 0, 0, 0, 1, "bank", nil
 local low, high, xl = "0xE72C86983FEF4C16", "0x503D4B6178ED53FF", "0x96CED66C211414ED"
 local model, class, doors, seats, bike, blocked, dead, full = low, 1, 6, 3, false, false, false, false
+local playerModel, characterHash = "human", 0
 local passengerSeat=false
 local cab, x, seated, spawned, phone, paused, warp = "cab", 0, false, false, false, false, false
 local action, opened, pending, outcome, tick, unload, reenter, failedWrites
@@ -32,7 +33,8 @@ local function native(name,sig,a,b,c,d)
     natives[name] = (natives[name] or 0)+1
     if name=="ENTITY::DOES_ENTITY_EXIST" and (a=="cab" or a=="rider" or a=="A" or a=="B" or a=="C") then return true end
     if name=="ENTITY::IS_ENTITY_A_MISSION_ENTITY" and (a=="rider" or a=="A" or a=="B" or a=="C") then return true end
-    if name=="ENTITY::GET_ENTITY_MODEL" then return if a=="cab" then model else "human"
+    if name=="ENTITY::GET_ENTITY_MODEL" then return if a=="cab" then model elseif a=="player" then playerModel else "human"
+    elseif name=="PLAYER::_GET_PLAYER_CHARACTER_HASH" then return characterHash
     elseif name=="VEHICLE::_GET_NUM_AVAILABLE_VEHICLE_SEATS" then error("legacy vehicle fixture")
     elseif name=="VEHICLE::GET_VEHICLE_CLASS" then return class
     elseif name=="VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS" then return doors

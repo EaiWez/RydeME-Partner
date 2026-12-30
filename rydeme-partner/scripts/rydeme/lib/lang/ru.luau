@@ -1397,4 +1397,7 @@ return {
     ["Your vehicle, its condition and your rating affect access. Enable a lower ride type to rebuild your rating."] = "Доступ зависит от автомобиля, его состояния и рейтинга. Включите более простой тип поездки, чтобы восстановить рейтинг.",
     ["Your wanted level is clear."] = "У вас нет розыска.",
     ["Pickup cancelled - Unsafe area"] = "Посадка отменена - Небезопасная зона",
+    ["Test mode"] = "Режим тестирования",
+    ["Use the Developer test profile instead of the current driver"] = "Использовать тестовый профиль «Разработчик» вместо текущего водителя",
+    ["Finish your shift before changing test mode"] = "Завершите смену, прежде чем менять режим тестирования",
 }
