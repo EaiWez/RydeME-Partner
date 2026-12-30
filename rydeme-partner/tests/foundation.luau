@@ -48,12 +48,14 @@ end}
 Pref.listen()
 local packet={settings={},messages={waiting={"Hi","There","Hello"}}}
 local iniCount=0
-for _,item in Pref.items do
-    if item[1]=="smallTalk" or item[1]=="quickPhone" or item[1]=="demandMap" or item[1]=="demandAlerts" then continue end
+local conversationIndex
+for index,item in Pref.items do
+    if item[1]=="smallTalk" then conversationIndex=index end
+    if item[1]=="taxiStands" or item[1]=="taxiVoice" or item[1]=="smallTalk" or item[1]=="quickPhone" or item[1]=="demandMap" or item[1]=="demandAlerts" then continue end
     packet.settings[item[1]]={old=item[3],value=item[3]}
     iniCount+=1
 end
-check(iniCount==27 and Pref.configure(#Pref.items,1) and Pref.values.smallTalk,"existing companion schema")
+check(iniCount==27 and Pref.configure(conversationIndex,1) and Pref.values.smallTalk,"existing companion schema")
 packet.settings.baseFare.value=70
 packet.settings.window.value=60
 packet.settings.cancelBefore.value=4

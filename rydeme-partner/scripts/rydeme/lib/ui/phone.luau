@@ -184,6 +184,7 @@ function M.load()
     load("rydeme/media/icons/rdyeme_timer.png", "rdyeme_timer", 1024, 1024)
     load("rydeme/media/icons/rdyeme_ui.png", "rdyeme_ui", 1024, 1024)
     load("rydeme/media/branding/rdyeme_mark.png", "rdyeme_mark", 1254, 1254)
+    pics.rdyeme_partnerlogo=pics.rdyeme_mark
     load("rydeme/media/icons/rdyeme_menu.png", "rdyeme_menu", 1536, 1632)
     load("rydeme/media/rdyeme_labels.png", "rdyeme_labels", LABEL_W, LABEL_H)
 end
@@ -369,6 +370,47 @@ function M.hudArt(x:number,y:number,w:number,h:number,u:number,v:number,uw:numbe
     sprite(pics.rdyeme_timer,x,y,w,h,c,1,u/512,v/512,(u+uw)/512,(v+vh)/512)
 end
 
+-- Match the neutral exposure used for Ride Types on the phone surface.
+local PHOTO_TINT={104,104,104}
+local rentalPhotos:any={
+    Sojourn={"rydeme/media/rentals/sojourn.png","rdyeme_sojourn",1201,847},
+    Vivanite={"rydeme/media/rentals/vivanite.png","rdyeme_vivanite",1201,847},
+    Allander={"rydeme/media/rentals/allander.png","rdyeme_allander",1201,847},
+    Granger={"rydeme/media/rentals/granger.png","rdyeme_granger",1201,847},
+    ["Stanier G2"]={"rydeme/media/rentals/stanier.png","rdyeme_stanier",1201,847},
+}
+function M.rentalPhoto(model:string,x:number,y:number,w:number,h:number,a:number):boolean
+    local spec=rentalPhotos[model]
+    if not spec then return false end
+    if not spec.loaded then
+        spec.loaded=true
+        load(spec[1],spec[2],spec[3],spec[4])
+    end
+    local pic=pics[spec[2]]
+    if not pic then return false end
+    -- Fit both portrait and landscape photos without clipping the vehicle.
+    local ratio=math.min(w/pic.w,h/pic.h)
+    local pw,ph=pic.w*ratio,pic.h*ratio
+    sprite(pic,x+(w-pw)/2,y+(h-ph)/2,pw,ph,PHOTO_TINT,a,0,0,1,1)
+    return true
+end
+
+local triedTaxiBadge=false
+function M.taxiIcon():string?
+    if not triedTaxiBadge then
+        triedTaxiBadge=true
+        load("rydeme/media/branding/rdyeme_taxi.png","rdyeme_taxi",1254,1254)
+    end
+    return if pics.rdyeme_taxi then pics.rdyeme_taxi.key else nil
+end
+function M.taxiBadge(x:number,y:number,size:number,opacity:number?)
+    if M.taxiIcon() then
+        sprite(pics.rdyeme_taxi,x,y,size,size,{255,255,255},opacity or 1,0,0,1,1)
+    else
+        M.menu("car",x,y,size,size,{255,204,35},opacity or 1)
+    end
+end
+
 function M.rect(x: number, y: number, w: number, h: number, c: Colour, a: number?)
     if w <= 0 or h <= 0 then return end
     sprite(pics.rdyeme_px, x, y, w, h, c, a or 1, 0.25, 0.25, 0.75, 0.75)
@@ -387,6 +429,13 @@ function M.round_rect(x: number, y: number, w: number, h: number, r: number, c: 
         return
     end
     M.rect(x + r, y, w - 2 * r, h, c, al)
+    -- A horizontal pill needs only two half discs around the middle strip.
+    if h==2*r then
+        local disc=pics.rdyeme_round
+        sprite(disc,x,y,r,h,c,al,0,0,0.5,1)
+        sprite(disc,x+w-r,y,r,h,c,al,0.5,0,1,1)
+        return
+    end
     M.rect(x, y + r, r, h - 2 * r, c, al)
     M.rect(x + w - r, y + r, r, h - 2 * r, c, al)
     local d = pics.rdyeme_round
@@ -443,6 +492,12 @@ local SURFACE: {[string]: Colour} = {
 }
 local UNTINTED={255,255,255}
 function M.menu(name:string,x:number,y:number,w:number,h:number,c:Colour?,a:number): boolean
+    if name=="logo" or name=="headerLogo" then
+        local logo=pics.rdyeme_partnerlogo
+        if not logo then return false end
+        sprite(logo,x,y,w,h,UNTINTED,a,0,0,1,1)
+        return true
+    end
     local p,b=pics.rdyeme_menu,MENU[name]
     if not p or not b then return false end
     sprite(p,x,y,w,h,c or SURFACE[name] or UNTINTED,a,b[1]/p.w,b[2]/p.h,(b[1]+b[3])/p.w,(b[2]+b[4])/p.h)
@@ -450,10 +505,12 @@ function M.menu(name:string,x:number,y:number,w:number,h:number,c:Colour?,a:numb
 end
 
 function M.drawing(name: string, x: number, y: number, w: number, h: number, c: Colour, a: number?)
-    -- Preserve the transparent border and original colours. The old atlas
-    -- still supplies a fallback on hosts that reject the standalone picture.
-    if name=="mark" and pics.rdyeme_mark then
-        sprite(pics.rdyeme_mark,x,y,w,h,UNTINTED,a or 1,0,0,1,1)
+    if name=="mark" then
+        if pics.rdyeme_partnerlogo then
+            sprite(pics.rdyeme_partnerlogo,x,y,w,h,UNTINTED,a or 1,0,0,1,1)
+        else
+            M.menu("car",x,y,w,h,c,a or 1)
+        end
         return
     end
     local p, b = pics.rdyeme_ui, UI[name]

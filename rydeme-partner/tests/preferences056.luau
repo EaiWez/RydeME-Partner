@@ -53,6 +53,7 @@ check(reloaded().preset(1,diamond).preferred=="Airport transfer","first preset p
 move(38) move(39) move(39)
 check(Pref.preferredPurpose(diamond)=="Nightlife" and weight(diamond,7000,3)==2 and weight(diamond,7000,1)==1.4,"other purpose replaces prior choice")
 move(40) move(40) selectRow() selectRow()
+check(not lines["Taxi dispatch"],"single dispatch policy")
 check(reloaded().preset(2,diamond).preferred=="Nightlife","second slot independent")
 move(38) selectRow()
 check(lines["Recall preset"],"occupied slot recalls by default")

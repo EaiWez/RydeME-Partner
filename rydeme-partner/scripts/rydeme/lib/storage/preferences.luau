@@ -35,8 +35,10 @@ P.items={
     {"destroyed","Destroyed vehicle",180,"Initial suspension for vehicle loss",15,600,15,"s"},
 }
 -- Phone-only toggle. Keep existing INI files and companion snapshots compatible.
+table.insert(P.items,{"taxiStands","Taxi Stands",true,"Show the hub off duty and stands between taxi jobs"})
+table.insert(P.items,{"taxiVoice","Taxi radio voice",true,"Optional Maria pack / Visual offers stay on"})
 table.insert(P.items,{"demandAlerts","Dispatcher alerts",true,"Nearby demand changes between bookings"})
-table.insert(P.items,{"demandMap","Demand map",true,"Show high demand zones while online"})
+table.insert(P.items,{"demandMap","Demand map",true,"All rides online. Blue pickup areas, amber or red for high demand"})
 table.insert(P.items,{"quickPhone","Quick Phone Access",true,"Online only. Back returns to the phone menu."})
 table.insert(P.items,{"smallTalk","Passenger conversation",false,"Occasional conversation on longer trips"})
 P.booking={
@@ -314,7 +316,7 @@ function P.feeling(n)
 end
 local rules={
     -- Rating, cancellation floor, discomfort multiplier
-    Saver={0,0,0.5}, Moto={0,10,0.75}, Economy={2,10,0.75},
+    Saver={0,0,0.5}, Moto={0,10,0.75}, RydeTaxi={2,10,0.75}, Economy={2,10,0.75},
     ["Economy XL"]={3,15,0.9}, Comfort={3.5,20,1},
     Premium={4,25,1.1}, ["Premium XL"]={4.5,25,1.25}, Executive={4.8,35,1.5},
 }
@@ -372,7 +374,7 @@ local function validate(data)
     local keys={}
     for _,item in P.items do
         local k=item[1]
-        if k~="smallTalk" and k~="quickPhone" and k~="demandMap" and k~="demandAlerts" then keys[k]=item end
+        if k~="taxiStands" and k~="taxiVoice" and k~="smallTalk" and k~="quickPhone" and k~="demandMap" and k~="demandAlerts" then keys[k]=item end
     end
     for k,pair in data.settings do
         local item=keys[k]

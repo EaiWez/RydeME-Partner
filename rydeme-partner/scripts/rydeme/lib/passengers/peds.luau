@@ -212,6 +212,27 @@ function M.matchRank(model:string, info:any, exclude:string?, other:string?):num
     return rank
 end
 
+-- A stand can borrow an actual walker, never an actor owned by another script.
+function M.standWalker(q,info,exclude,other)
+    local nobody=string.rep("\0",16)
+    for _,entry in nearest(q.x,q.y,q.z,25,nil) do
+        local ped=entry.ped
+        if entry.d>625 or Cleanup.guard(ped) or Cleanup.owner(ped) or table.find(recent,ped) then continue end
+        local here,_,_,z=H.entity_coords(ped)
+        if not here or math.abs(z-q.z)>=1.8 then continue end
+        local ok,model=pcall(vise.native.call,"ENTITY::GET_ENTITY_MODEL","h->u64",ped)
+        if not ok or type(model)~="string" or M.matchRank(model,info,exclude,other)>=99 then continue end
+        if M.ordinary(ped) and negative("PED::IS_PED_IN_COMBAT","h,h->b",ped,nobody)
+            and negative("PED::IS_PED_FLEEING","h->b",ped)
+            and negative("PED::IS_PED_RAGDOLL","h->b",ped)
+            and (negative("PED::IS_PED_USING_ANY_SCENARIO","h,b->b",ped,false)
+                or (entry.d<=225 and Passers[model]=="visitor")) then
+            return ped,model
+        end
+    end
+    return nil,nil
+end
+
 -- One bounded scan per location for classified jobs. Stop early only after
 -- finding a safe direct match. Never put a duplicate ahead of a fresh model.
 function M.passer_by(x: number, y: number, z: number, radius: number, cars: boolean?, exclude: string?, info: any?, other: string?): (string?,number)

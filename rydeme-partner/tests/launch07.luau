@@ -67,4 +67,18 @@ table.clear(lines)
 phone=true
 launch()
 check(next(lines)==nil,"no stale registration on reopen")
+api.home_apps=function() return rows end
+focus(14) launch()
+check(lines["No vehicle"],"open before death")
+dead=true frame(.3) dead=false
+table.clear(lines)
+focus(12) launch()
+check(next(lines)==nil,"death releases the borrowed phone without a close event")
+focus(14) launch()
+check(lines["No vehicle"],"app reopens on foot after respawn")
+phone=false
+for i=1,18 do frame(.1) end
+table.clear(lines)
+focus(12) launch()
+check(next(lines)==nil,"offline missed close restores native navigation")
 print("Phone launch recovery checks",checks)

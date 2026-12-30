@@ -89,6 +89,7 @@ vise.joaat=function(n)
     if n=="INPUT_GAME_MENU_DOWN" then return 5 end
     if n=="INPUT_GAME_MENU_TAB_LEFT" then return 3 end
     if n=="INPUT_GAME_MENU_TAB_RIGHT" then return 4 end
+    if n=="INPUT_CONTEXT_X" then return 5 end
     return if n=="INPUT_CONTEXT_A" then 1 else 2
 end
 vise.time={clock=function() return 1 end}

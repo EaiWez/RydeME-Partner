@@ -11,12 +11,20 @@ for i,kind in {"Airport","Nightlife","Business","Hotel","Residential","Transport
     icons[kind]="rydeme/media/icons/rydeme_"..string.lower(kind)..".png"
     offset[kind]=(i-1)*0x1000000
 end
+icons.Hub="rydeme/media/icons/rydeme_hub.png"
+offset.Hub=10*0x1000000
+icons.Taxi="rydeme/media/icons/rydeme_taxi.png"
+offset.Taxi=9*0x1000000
 local function spriteId(name)
     local zone,rgb=name:match("^rydeme_(%a+)_(%x%x%x%x%x%x)$")
     assert(icons[zone],"unexpected demand sprite")
     return tonumber(rgb,16)+offset[zone],zone
 end
 local function addRow(name,o)
+    if name=="rydeme_stands" then
+        assert(not row and o.image==icons.Taxi and o.label=="Taxi Stands")
+        row=778 return row
+    end
     assert(not row and name=="rydeme_demand" and o.image==logo and o.label=="RydeME Demand" and not o.glyph and not o.parent)
     if fault=="row" then return nil end
     row=777 return row
@@ -151,7 +159,7 @@ if installed then
     check(ui.capabilities.map_styles=="native","installed adapter accepted host")
 else
     ui={capabilities={map_styles="native",map_sprites="native",map_rows="native",text_keys="native"},
-        map={row=addRow,remove_row=function(name) return name=="rydeme_demand" and dropRow(row) end,
+        map={row=addRow,remove_row=function(name) return (name=="rydeme_demand" or name=="rydeme_stands") and dropRow(row) end,
         sprite=addSprite,remove_sprite=function(name) return dropSprite(spriteId(name)) end,
         style=addStyle,remove_style=function(name)
         return dropStyle(if name=="rydeme_demand_probe_071" then 123 else spriteId(name))
@@ -258,6 +266,33 @@ local district="São Norte"
 local resolved={}
 text.words_of=function(hash) resolved[hash]=true return district end
 local live=require("rydeme/locations/demand_map")
+do
+    local layer=live.stands
+    local points=require("rydeme/dispatch/curb").standPoints()
+    check(#points==14,"fourteen pickup stands")
+    local first=serial
+    layer.tick(1,true,1)
+    check(serial==first+#points+1 and row==778,"all stands plus hub")
+    for i,p in points do
+        local h=handles[first+i]
+        check(layer.contains(p.slot) and h and h.x==p.x and h.y==p.y and h.z==p.z and not h.radius,"stand coordinates")
+        check(labels[h.key]==p.label and p.label==(if p.slot==-3 then "VCIA Taxi Yard" else district),"stand name")
+    end
+    local hub=handles[first+#points+1]
+    check(layer.contains(-1) and labels[hub.key]=="VCIA Main Taxi Hub" and images[hub.style].image==icons.Hub,"distinct shop icon")
+    check(not layer.contains(-2),"no collection marker")
+    layer.tick(120,true,1)
+    check(serial==first+#points+1 and coexist(),"no duplicate pins or GPS changes")
+    layer.tick(120.1,true,1,true)
+    check(layer.contains(-1) and not layer.contains(5585) and not layer.contains(-2) and serial==first+#points+1 and coexist(),"off duty keeps only hub")
+    layer.tick(120.2,true,1,false)
+    check(layer.contains(-1) and layer.contains(5585) and serial==first+2*#points+1 and coexist(),"stand pins restored once")
+    layer.tick(121,false,1)
+    check(not row and not layer.contains(5585) and coexist(),"opt out cleans only stands")
+    layer.tick(122,true,1)
+    layer.stop()
+    check(not row and not next(labels) and coexist(),"stand shutdown")
+end
 local original=D.current
 local world=D.quote(4,30,0)
 D.current=function() return world end
@@ -322,7 +357,8 @@ before=calls
 live.tick(0,false,1)
 check(calls==before and empty(),"default off")
 live.tick(0,true,1)
-check(empty() and #D.mapZones(world)==0,"quiet leaves no points or row")
+check(not empty() and #D.mapZones(world)==0 and #D.displayZones(world)==4,"quiet guidance separate from waves")
+for _,p in D.displayZones(world) do check(p.colour==blue and p.level=="Pickup","quiet blue pickup guidance") end
 before=calls
 for frame=1,899 do live.tick(frame/60,true,1) end
 check(calls==before,"no frame polling")
@@ -431,9 +467,9 @@ for cycle=1,3 do
     world=D.quote(23,30,.95) live.tick(t+60,true,2) expectZones(0,11)
     check(styles[red+0x1000000],"very high nightlife uses red")
     world=noWave live.tick(t+75,true,2)
-    check(empty(),"last wave retires all labels, handles, styles, sprites and row")
+    check(not empty() and #D.mapZones(world)==0,"quiet guidance after last wave")
     world=low live.tick(t+90,true,2)
-    check(empty(),"no idle row below threshold")
+    check(not empty() and #D.mapZones(world)==0,"pickup row below threshold")
 end
 for i,s in {{8,0,"Hotel","Residential","Transport"},{11,.55,"Shopping","Leisure","Hotel"},
         {16,.55,"Business","General","Transport"},{18,0,"Business","Airport","Transport"}} do

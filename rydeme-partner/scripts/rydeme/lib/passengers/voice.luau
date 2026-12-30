@@ -65,6 +65,34 @@ local function speech_struct(context: number, to: string?): buffer
 end
 
 -- The game's own gesture switch, turned off as its scripts do.
+-- A one-shot may still be audible after the queue has drained. Only the
+-- optional radio needs this extra guard. Keep normal conversation timing intact.
+local speakers: {[string]: number} = {}
+local watching=false
+local pollAt=0
+function M.watchRadio(on:boolean)
+    if watching==on then return end
+    watching=on
+    table.clear(speakers)
+    pollAt=0
+end
+
+function M.radioSpeaking(): boolean
+    if not watching or next(speakers)==nil then return false end
+    if U.clock<pollAt then return true end
+    pollAt=U.clock+0.1
+    for ped,started in speakers do
+        local elapsed=U.clock-started
+        if elapsed>=LINE_MAX or not exists(ped) then
+            speakers[ped]=nil
+        elseif elapsed>=QUIET then
+            local ok,active=call("AUDIO::IS_ANY_SPEECH_PLAYING","h->b",ped)
+            if (ok and active==false) or (not ok and elapsed>=BLIND) then speakers[ped]=nil end
+        end
+    end
+    return next(speakers)~=nil
+end
+
 local function play(ped: string, context: number | { number }, to: string?, hand: boolean?): number?
     if not exists(ped) then
         return nil
@@ -81,6 +109,7 @@ local function play(ped: string, context: number | { number }, to: string?, hand
         local ok, said = call("AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE", "h,sbuf->b", ped, speech_struct(c, to))
         log(string.format("speech %08X: %s", c, if ok and said then "said" else "not said"))
         if ok and said then
+            if watching then speakers[ped]=U.clock end
             return c
         end
     end

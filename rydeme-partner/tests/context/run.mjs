@@ -71,7 +71,7 @@ local experiment = true
     tests.push('distance_units','ui_consistency','reset061','threats','actions056','preferences056','late056','benefits056','names056','receipts056','career056hold','allowance056','usage056','settlement','last_wanted','wardrobe','placement49','stuck49')
     const demandTests = ['demand070','demand_flow','demand_grid','demand_map']
     tests.push(...demandTests)
-    tests.push('offer_transition','unload_receipt')
+    tests.push('offer_transition','unload_receipt','taxi_radio','taxi_pay','taxi_curb','taxi_vehicle','taxi_flow')
     const original=JSON.parse(read('tests/context/p0-traces.json'))
     const dynamic=JSON.parse(read('tests/context/demand-traces.json'))
     const alerts=JSON.parse(read('tests/context/alerts-traces.json'))
@@ -87,7 +87,7 @@ local experiment = true
     }
     for(const [test,control,optOut] of cases) {
       if(process.argv.length>2 && !process.argv.slice(2).includes(test)) continue
-      const own=demandTests.includes(test) || ['chains','storage051','driving','messages','rolling','bike_d2','bike_mount','bike_place','bike_block','bike_fail','hotel','economy','vans_economy','trials','edges','integration','hotel_payment','rural','retry','purpose','airport','airport_ui','matrix'].includes(test)
+      const own=['taxi_vehicle','taxi_flow'].includes(test) || demandTests.includes(test) || ['chains','storage051','driving','messages','rolling','bike_d2','bike_mount','bike_place','bike_block','bike_fail','hotel','economy','vans_economy','trials','edges','integration','hotel_payment','rural','retry','purpose','airport','airport_ui','matrix'].includes(test)
       let fixture=own ? read('tests/context/roads.luau') : ''
       if (test==='offer_transition' || test==='unload_receipt') {
         fixture+=read('tests/world.luau')+'\nlocal replaced='+(test==='offer_transition')+'\n'
@@ -134,14 +134,14 @@ local experiment = true
         if(process.env.RYDE_PHASE_ONE==='1') fixture+=module('phase_one_69','dist/wardrobe/phase_one_69/phase1_01.luau')
         if(local) fixture+=module('phase1_01','dist/wardrobe/city_six/phase1_01.luau')
       }
-      if(pair || ['names056','career056hold','last_wanted','lost_close','prompt_retry','passenger_tasks','wanted','landing','vans061','flow','navigation04','focus04','quick_phone','launch07','combined09','system','safety34','profiles','integration','demand_flow','messages','rolling','hotel_payment','rural','retry','airport_ui','bike_mount','bike_place','bike_block','bike_fail'].includes(test)) {
+      if(pair || ['names056','career056hold','last_wanted','lost_close','prompt_retry','passenger_tasks','wanted','landing','vans061','flow','navigation04','focus04','quick_phone','launch07','combined09','system','safety34','profiles','integration','taxi_flow','demand_flow','messages','rolling','hotel_payment','rural','retry','airport_ui','bike_mount','bike_place','bike_block','bike_fail'].includes(test)) {
         let world=read('tests/world.luau')
         if (test==='vans061') {
           fixture=read('tests/context/roads.luau')
           world=world.replace(/local Pick=stub[\s\S]*?loaded\["rydeme\/locations\/pick"\]=Pick/,'')
           world=world.replace('local Ride=require','local chooseRoad=Pick.choose_tick\nlocal Ride=require')
         }
-        if (['integration','demand_flow','messages','rolling','hotel_payment','rural','retry','airport_ui','bike_mount','bike_place','bike_block','bike_fail'].includes(test)) {
+        if (['integration','taxi_flow','demand_flow','messages','rolling','hotel_payment','rural','retry','airport_ui','bike_mount','bike_place','bike_block','bike_fail'].includes(test)) {
           world=world.replace(/local Pick=stub[\s\S]*?loaded\["rydeme\/locations\/pick"\]=Pick/,'')
           world=world.replace('local Ride=require',read('tests/context/drive.luau')+'\nlocal Ride=require')
         }

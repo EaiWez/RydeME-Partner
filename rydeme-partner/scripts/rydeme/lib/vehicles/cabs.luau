@@ -7,6 +7,41 @@ local function native(name: string, sig: string, ...: any): (boolean, any)
     return pcall(vise.native.call, name, sig, ...)
 end
 
+-- Catalogue pairs from docs/research/taxi/vehicle-controls.csv. Never infer
+-- the fitted vehicle from its family, paint, sign or list of available kits.
+local taxiKits: {[string]:number} = {
+    -- Airport fleet candidates for owner UAT. Match only the specific alternate kits.
+    ["0xBCAF15C845737BDD"] = 0xD147010D, -- Karin Vivanite  vise-validate: model-hash
+    ["0xF6A2671DB763F034"] = 0x44D11AD0, -- Karin Allander  vise-validate: model-hash
+    ["0x1226EFAFEE3CCE80"] = 0x9AC32B0F, -- Declasse Granger  vise-validate: model-hash
+    ["0xBF0A70C52349C98F"] = 0xC9034744, -- Stanier G2  vise-validate: model-hash
+    ["0xAFB9906D03F76A66"] = 0x000EFAC4, -- Sojourn  vise-validate: model-hash
+}
+function M.taxiFit(veh:string, model:string):boolean
+    local expected = taxiKits[model]
+    if not expected and #model==18 and model:match("^0[xX]%x+$") then
+        expected=taxiKits["0x"..string.upper(string.sub(model,3))]
+    end
+    if not expected then return false end
+    local ok,kit=native("VISE::_GET_VEHICLE_MOD_KIT_HASH","h->u32",veh)
+    return ok and kit==expected
+end
+
+-- The Sojourn's native switch leaves its two TAXI panels dark on 1.0.2.1.
+-- These short-range lights last one frame and follow the fitted roof sign.
+local signOffsets={
+    {y=-1.21,z=1.25,range=0.20},
+    {y=0.32,z=1.21,range=0.24},
+}
+function M.drawTaxiSign(veh:string,model:string?)
+    if not model or string.upper(model)~="0XAFB9906D03F76A66" then return end
+    for _,panel in signOffsets do
+        local ok,x1,y1,z1=pcall(vise.native.call,"ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",veh,0,panel.y,panel.z)
+        if not ok or type(x1)~="number" or type(y1)~="number" or type(z1)~="number" then return end
+        native("GRAPHICS::DRAW_LIGHT_WITH_RANGE","v3,i32,i32,i32,f32,f32->",x1,y1,z1,255,178,35,panel.range,8.0)
+    end
+end
+
 -- A van's cargo bench: no way in on foot, the enter task puts the ped there with the door left open.
 -- The engine marks the pillion as warp-only even on a two-person motorcycle.
 -- Require an explicit native result. Missing data never enables an extra seat.
@@ -184,6 +219,7 @@ function M.inspect(veh: string): any
         end
     end
     if v.reason then return v end
+    v.taxiFit=not bike and M.taxiFit(veh,model)
     local sample=false
     local warpResult, freeResult="skipped","skipped"
     if bike or class==8 then

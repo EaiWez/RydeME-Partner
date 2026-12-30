@@ -59,6 +59,14 @@ function M.draw(name,s,roll,purpose)
     return if shared>0 then "Shared" else "Solo"
 end
 
+-- Decide once after purpose selection. The offer keeps its quoted party
+-- even if more seats open up while the driver considers the request.
+function M.taxiSize(kind,capacity,roll)
+    if kind=="Solo" then return 1 end
+    if kind~="Group" or not config.enabled or not Pref.values.group or capacity<2 then return nil end
+    return if capacity>=3 and roll>=0.5 then 3 else 2
+end
+
 function M.capacity(cab)
     if not config.enabled then return 0 end
     local v=Cabs.inspect(cab)

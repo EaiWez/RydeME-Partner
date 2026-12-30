@@ -365,6 +365,29 @@ function M.mapZones(q)
     return out
 end
 
+-- Quiet periods still show four ranked pickup clusters. These pins are
+-- guidance only. Dispatch, alerts, quotes and street hails use mapZones.
+function M.displayZones(q)
+    local waves=M.mapZones(q)
+    if #waves>0 or not C.dynamic or not q.hour then return waves end
+    local skip=require("rydeme/locations/pick").skipFilter()
+    local context=require("rydeme/dispatch/context")
+    local options={}
+    for _,group in groups do
+        local tag,slots=group[1],group[2]
+        local p=curb(slots[1])
+        if skip and skip(p.x,p.y) then continue end
+        p.score=context.clusterWeight(q,tag,#slots)
+        p.zone,p.tag,p.slots=categories[tag],tag,slots
+        p.level,p.colour,p.radius="Pickup",0x478BC9,C.edgeRadius
+        table.insert(options,p)
+    end
+    local ranked=consolidate(options)
+    local out={}
+    for i=1,math.min(4,#ranked) do table.insert(out,ranked[i]) end
+    return out
+end
+
 local terminals={[2399358804]="VCIA Central",[10771277]="VCIA North",[3708159973]="VCIA South"}
 local function location(row,zone)
     if not row then return zone end

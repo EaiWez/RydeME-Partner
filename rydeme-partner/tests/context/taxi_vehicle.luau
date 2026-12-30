@@ -1,0 +1,760 @@
+-- Taxi gates and local route selection using the in-memory VISE and road proxy.
+local Pref=require("rydeme/storage/preferences")
+local Profiles=require("rydeme/career/profiles")
+local Group=require("rydeme/dispatch/group")
+local Cabs=require("rydeme/vehicles/cabs")
+local Donor=require("rydeme/passengers/donor")
+local kit,kitReads,roadState,free=0,0,false,3
+local modules=loaded
+local far,loaded,height,slope=false,true,0,1
+local bodyHealth=1
+local base=vise.native.call
+vise.native.call=function(name,sig,a,b,c,d,e,...)
+    if name=="VEHICLE::GET_VEHICLE_BODY_HEALTH" then return bodyHealth end
+    if name=="VISE::_GET_VEHICLE_MOD_KIT_HASH" then
+        assert(a==cab and sig=="h->u32")
+        kitReads+=1
+        if kit=="error" then error("kit unavailable") end
+        return kit
+    elseif name=="VEHICLE::IS_VEHICLE_SEAT_FREE" then return b<free
+    elseif name=="PATH::GET_SAFE_COORD_FOR_PED" then
+        buffer.writef32(e,0,a+(if far then 50 else 0))
+        buffer.writef32(e,4,b)
+        buffer.writef32(e,8,c)
+        return true
+    elseif name=="PATH::IS_NAVMESH_LOADED_IN_AREA" then return loaded
+    elseif name=="MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD" then
+        buffer.writef32(d,0,c-(if buffer.len(e)==24 and not far then 2.5 else 1.5)+height)
+        buffer.writef32(e,8,slope)
+        return true
+    elseif name=="PATH::IS_POINT_ON_ROAD" then return roadState end
+    return base(name,sig,a,b,c,d,e,...)
+end
+local stanier,sojourn="0xBF0A70C52349C98F","0xAFB9906D03F76A66"
+do
+    local previous,lights,fail=vise.native.call,0,false
+    vise.native.call=function(name,sig,...)
+        local v,x,y,z=...
+        if name=="ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS" then
+            if fail then error("offset unavailable") end
+            assert(v==cab and x==0 and z==(if y>0 then 1.21 else 1.25))
+            return 10,20+y,30
+        elseif name=="GRAPHICS::DRAW_LIGHT_WITH_RANGE" then
+            local a,b,c,r,g,blue,range,intensity=...
+            assert(a==10 and c==30 and math.abs(b-(if lights==0 then 18.79 else 20.32))<0.001)
+            assert(r==255 and g==178 and blue==35 and range==(if b>20 then 0.24 else 0.20) and intensity==8)
+            lights+=1
+        else return previous(name,sig,...) end
+    end
+    Cabs.drawTaxiSign(cab,stanier)
+    Cabs.drawTaxiSign(cab,nil)
+    check(lights==0,"skip uncalibrated sign")
+    Cabs.drawTaxiSign(cab,string.lower(sojourn))
+    check(lights==2,"two Sojourn panels")
+    fail=true
+    Cabs.drawTaxiSign(cab,sojourn)
+    check(lights==2,"no light on failed coordinates")
+    vise.native.call=previous
+end
+-- A closer person on departures or a protected actor must not mask an arrivals rider.
+do
+    local H=require("vise_helpers")
+    local P=require("rydeme/passengers/peds")
+    local scan,pos,api=P.scan,H.entity_coords,vise.native.call
+    local q={x=0,y=0,z=2}
+    local people={"upper","mission","inCar","combat","flee","ragdoll","visitor"}
+    P.scan=function() return {handles=people} end
+    H.entity_coords=function(ped) return true,table.find(people,ped),0,if ped=="upper" then 9 else 2 end
+    vise.native.call=function(k,s,ped,...)
+        if not table.find(people,ped) then return api(k,s,ped,...) end
+        if k=="ENTITY::GET_ENTITY_MODEL" then return "0xD9A837F1D496EC8B" end
+        if k=="ENTITY::IS_ENTITY_A_PED" or k=="PED::IS_PED_HUMAN" or k=="ENTITY::IS_ENTITY_VISIBLE" then return true end
+        if k=="ENTITY::IS_ENTITY_A_MISSION_ENTITY" then return ped=="mission" end
+        if k=="PED::IS_PED_IN_ANY_VEHICLE" then return ped=="inCar" end
+        if k=="PED::IS_PED_IN_COMBAT" then return ped=="combat" end
+        if k=="PED::IS_PED_FLEEING" then return ped=="flee" end
+        if k=="PED::IS_PED_RAGDOLL" then return ped=="ragdoll" end
+        if k=="PED::IS_PED_USING_ANY_SCENARIO" then return ped=="visitor" end
+        return false
+    end
+    check(P.standWalker(q,{rideId="RydeTaxi"})=="visitor","stand recruits waiting visitor on same floor")
+    table.remove(people)
+    check(P.standWalker(q,{rideId="RydeTaxi"})==nil,"no eligible walker")
+    P.scan,H.entity_coords,vise.native.call=scan,pos,api
+end
+
+-- Exercise the actual hub loop without spawning, touching the player's bank or claiming ambient actors.
+do
+    local U=require("rydeme/core/util")
+    local H=require("vise_helpers")
+    local Peds=require("rydeme/passengers/peds")
+    local C=require("rydeme/dispatch/context")
+    local Marks=require("rydeme/locations/marks")
+    local oldNative,oldPos,oldSpeed,oldExists,oldModel=vise.native.call,U.position,U.speed,U.exists,U.model_of
+    local oldCab,oldKey,oldPad,oldScan,oldMark=H.current_vehicle,vise.input.just_pressed,vise.input.pad_just_pressed,Peds.scan,Marks.second
+    local now,oldBody,oldKit,oldModelId,reads=U.clock,bodyHealth,kit,model,kitReads
+    local held=false
+    local marker=nil
+    local priorUI=modules.game_ui
+    modules.game_ui={}
+    local ui=modules.game_ui
+    local prompt,rows,selectRow=nil,nil,nil
+    local lock,personal,fail=7,true,true
+    local hotwire,starts=true,0
+    local exiting,park=false,C.taxiHub
+    ui.group=function(q)
+        prompt=q.options[1]
+        return {remove=function() prompt=nil end}
+    end
+    ui.menu=function(q,opts) rows=q selectRow=opts.on_select return true end
+    ui.close_menu=function() rows=nil end
+    ui.is_menu_open=function() return rows~=nil end
+    local function press(n)
+        if n==-1 then prompt.on_select() prompt=nil
+        elseif n>0 then rows=nil selectRow(n) end
+        U.clock+=.4
+        Tiers.hubTick(.1,true,false)
+    end
+    model,kit,bodyHealth=sojourn,0x000EFAC4,1
+    vise.input.pad_just_pressed=function() return false end
+    H.current_vehicle=function() return if held then cab else nil end
+    U.position=function() return park end
+    U.speed=function() return 0 end
+    U.exists=function() return true end
+    U.model_of=function() return model end
+    Peds.scan=function() return {handles={cab},count=1} end
+    Marks.second=function(pt) marker=pt end
+    vise.native.call=function(k,s,...)
+        if k=="ENTITY::GET_ENTITY_MODEL" and select(1,...)==cab then return model end
+        if k=="TASK::TASK_LEAVE_VEHICLE" then assert(select(2,...)==cab) exiting=true return end
+        if k=="VEHICLE::SET_VEHICLE_NEEDS_TO_BE_HOTWIRED" then
+            local c,value=...
+            assert(c==cab and s=="h,b->")
+            hotwire=value return
+        end
+        if k=="VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING" then return starts>0 end
+        if k=="VEHICLE::SET_VEHICLE_ENGINE_ON" then
+            local c,value=...
+            assert(c==cab and held and value and not hotwire)
+            starts+=1 return
+        end
+        if k=="VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS" then return lock end
+        if k=="VEHICLE::_GET_VEHICLE_DOORS_LOCKED_FOR_PED" then return personal end
+        if k=="VEHICLE::SET_VEHICLE_DOORS_LOCKED" then
+            local c,value=...
+            assert(c==cab)
+            if not fail then lock=value end
+            return
+        end
+        if k=="VEHICLE::_SET_VEHICLE_DOORS_LOCKED_FOR_PED" then personal=select(3,...) return end
+        if k=="VEHICLE::IS_VEHICLE_SEAT_FREE" and select(2,...)==-1 then return not held end
+        if k=="ENTITY::SET_ENTITY_AS_MISSION_ENTITY" then return end
+        if k=="ENTITY::IS_ENTITY_A_MISSION_ENTITY" then return false end
+        if k=="VEHICLE::GET_VEHICLE_NUMBER_OF_PASSENGERS" then return 0 end
+        if k=="VEHICLE::IS_VEHICLE_DRIVEABLE" or k=="VEHICLE::IS_VEHICLE_SEAT_FREE" then return true end
+        if k=="VEHICLE::GET_PED_IN_VEHICLE_SEAT" then return if held then H.player_ped() else nil end
+        if k=="VISE::_ADD_CASH" then error("unexpected charge") end
+        return oldNative(k,s,...)
+    end
+    Tiers.clearRental()
+    press(0)
+    check(prompt.text=="Rent a taxi","information counter interaction")
+    local terms=Tiers.rentalSummary()
+    check(terms.rate==50 and terms.minutes==30 and terms.minimum==85 and terms.repair==250,"phone terms match desk")
+    Tiers.requestRental(1,terms.fleet[1].model)
+    press(0)
+    check(not prompt and not rows and Tiers.rentalSummary().pending=="Sojourn","phone request hides desk")
+    Tiers.cancelRequest()
+    press(0)
+    check(prompt.text=="Rent a taxi","desk resumes after app cancellation")
+    press(-1) press(0)
+    check(rows[1].text:find("Sojourn") and not rows[2].enabled,"native list and unavailable fleet")
+    press(1)
+    check(Tiers.requestRental(1,terms.fleet[1].model)=="Rental already in progress" and not Tiers.rentalSummary().pending,"desk blocks app while confirming")
+    check(#rows==3 and rows[1]=="Rent Sojourn  $50 / 30 min" and rows[2]=="With waiver  $65 / 30 min" and rows[3]=="Back" and not marker and lock==7,"no issue or key before confirmation")
+    press(1)
+    check(not marker and lock==7 and personal and hotwire,"failed unlock rolls back")
+    fail=false
+    press(0) press(-1) press(0) press(1) press(1)
+    check(marker==C.taxiHub and lock==1 and not personal and not hotwire and starts==0,"only verified unlocked cab is marked")
+    check(Tiers.rentalSummary().canCancel and Tiers.rentalSummary().vehicle=="Sojourn","desk reservation visible on phone")
+    lock=7 U.clock+=1 press(0)
+    check(lock==1,"auto relock before boarding corrected")
+    hotwire=true held=true press(0) press(0)
+    check(not hotwire and starts==1,"ignition ready once on driver entry")
+    check(not Tiers.rentalSummary().canCancel and Tiers.cancelReservation()=="Reservation no longer available","no cancel after entry")
+    check(not marker and prompt and prompt.text=="Return taxi","driver within 8m sees return only, never rent")
+    park={x=C.taxiReturn.x+8.01,y=C.taxiReturn.y,z=C.taxiReturn.z}
+    press(0)
+    check(not prompt,"no return outside bay")
+    do
+        local api,fix,stats=vise.native.call,H.repair_vehicle,require("rydeme/storage/stats")
+        local current,bank,writes,repairs,blocked=stats.current,600,0,0,true
+        stats.current=function() return true end
+        vise.native.call=function(k,s,b,d,...)
+            if k=="VISE::_ADD_CASH" then
+                if d~=0 and not blocked then bank+=d writes+=1 end
+                return bank
+            end
+            return api(k,s,b,d,...)
+        end
+        H.repair_vehicle=function(c) assert(c==cab) bodyHealth=1 repairs+=1 return true end
+        bodyHealth=0.72 press(0)
+        check(not prompt and not Tiers.requestCollection(false):find("Return here"),"no roadside repair or damaged collection")
+        park=C.taxiReturn press(0)
+        check(prompt and prompt.text:find("Repair"),"VCIA workshop")
+        press(-1) press(1)
+        check(repairs==1 and writes==0 and Tiers.repairDue(cab)==250,"failed payment retains invoice")
+        blocked=false
+        press(0) press(-1) press(1) press(0)
+        check(writes==1 and bank==350 and repairs==1 and Tiers.repairDue(cab)==0,"one debit and one repair on retry")
+        check(Tiers.requestCollection(false):find("free"),"no fee in return bay")
+        park=require("rydeme/economy/services").nearest(park).Repair.point
+        bodyHealth=0.6 press(0)
+        check(prompt and prompt.text:find("Repair"),"Pay n Spray workshop")
+        H.repair_vehicle=function() bodyHealth=1 bank-=250 writes+=1 return true end
+        press(-1) press(1) press(0)
+        check(writes==2 and bank==100 and Tiers.repairDue(cab)==0,"no duplicate shop charge")
+        vise.native.call,H.repair_vehicle,stats.current=api,fix,current
+    end
+    park={x=C.taxiReturn.x+8,y=C.taxiReturn.y,z=C.taxiReturn.z}
+    press(0)
+    check(prompt and prompt.text=="Return taxi","return at 8m boundary")
+    press(-1)
+    check(rows[1]=="Return Sojourn","return confirmation")
+    press(1)
+    check(exiting and lock==1 and not Tiers.canReserve(),"exit before locking and releasing")
+    U.clock+=11 press(0)
+    check(lock==1 and not Tiers.canReserve(),"blocked exit retains lease")
+    press(0) press(-1) press(1)
+    local oldCreate,oldResult,oldRelease=H.create_ped_tracked,H.create_result,H.create_release
+    local worker="abcdefghijklmnop"
+    local Voice=require("rydeme/passengers/voice")
+    local savedSay,hellos=Voice.say,0
+    Voice.say=function(who,line,delay,target)
+        assert(who==worker and target==H.player_ped() and line==Voice.FARE_GREET)
+        hellos+=1
+    end
+    local valetModel,entered,driving,departed,released=nil,false,false,false,false
+    H.create_ped_tracked=function(m,x,y,z)
+        assert(x==-1892.336 and y==-589.555 and z==2.151)
+        check(m=="0x6C7F0ABD02029174","Maria 02 collects VCIA returns")
+        valetModel=m return 78
+    end
+    H.create_result=function(id) assert(id==78) return 2,worker end
+    H.create_release=function(id) assert(id==78) released=true return true end
+    local savedNative=vise.native.call
+    vise.native.call=function(k,s,...)
+        local target,vehicle=...
+        if k=="TASK::TASK_ENTER_VEHICLE" then
+            assert(target==worker and vehicle==cab and lock==1 and personal)
+            entered=true return
+        end
+        if k=="VEHICLE::GET_PED_IN_VEHICLE_SEAT" then return if entered then worker else nil end
+        if k=="VEHICLE::_SET_VEHICLE_DOORS_LOCKED_FOR_PED" and vehicle==worker then return end
+        if k=="VEHICLE::SET_VEHICLE_ENGINE_ON" and entered then return end
+        if k=="TASK::TASK_VEHICLE_DRIVE_WANDER" then
+            assert(target==worker and vehicle==cab and entered)
+            driving=true return
+        end
+        if k=="PED::SET_PED_KEEP_TASK" then return end
+        if k=="ENTITY::SET_PED_AS_NO_LONGER_NEEDED" then departed=true return end
+        return savedNative(k,s,...)
+    end
+    U.model_of=function(c) return if c==worker then valetModel else model end
+    held=false press(0)
+    check(lock==2 and personal and hotwire and Tiers.canReserve(),"return locks after exit")
+    press(0) press(0)
+    check(hellos==1,"attendant greets player once")
+    Voice.say=savedSay
+    check(entered and released and driving and not departed and personal,"tracked attendant takes locked return")
+    local savedPark=park
+    park={x=park.x+65,y=park.y,z=park.z}
+    press(0)
+    check(not departed,"keep collection until 30 seconds")
+    U.clock+=30 press(0)
+    check(not departed,"never delete with driver seated")
+    entered=false
+    press(0)
+    check(departed,"release worker after exit")
+    park=savedPark
+    vise.native.call=savedNative
+    H.create_ped_tracked,H.create_result,H.create_release=oldCreate,oldResult,oldRelease
+    local fleet=Tiers.rentalSummary().fleet
+    Tiers.requestRental(5,fleet[1].model)
+    check(Tiers.canReserve(),"reject wrong model for selected index")
+    Tiers.requestRental(5,fleet[5].model)
+    Tiers.requestRental(1,fleet[1].model)
+    check(Tiers.rentalSummary().pending=="Stanier G2" and not Tiers.canReserve(),"only one request")
+    press(0) press(0)
+    check(not Tiers.canReserve() and not marker,"wait for parked stock to stream")
+    U.clock+=11 press(0) press(0)
+    check(Tiers.canReserve() and not marker,"no Sojourn substitute")
+    local yardCab="0x9900"
+    Peds.scan=function() return {handles={yardCab},count=1} end
+    local previousCab=cab
+    cab=yardCab
+    model,kit=stanier,0xC9034744
+    Tiers.requestRental(5,fleet[5].model)
+    press(0) press(0)
+    check(marker and Tiers.rentalSummary().vehicle=="Stanier G2" and not Tiers.canReserve(),"exact model issued at yard without counter")
+    local originalDriver=Profiles.id
+    Profiles.id=originalDriver+1
+    check(Tiers.rentalSummary().otherDriver and not Tiers.canReserve(),"profile switch cannot duplicate rental")
+    Profiles.id=originalDriver
+    Tiers.requestRental(1,fleet[1].model)
+    check(not Tiers.rentalSummary().pending,"reserved cab blocks second request")
+    check(Tiers.rentalSummary().canCancel and Tiers.cancelReservation()=="Reservation cancelled. You were not charged.","app cancellation")
+    check(lock==1 and not personal and not hotwire and not marker and Tiers.canReserve(),"cancel leaves cab unlocked and clears marker")
+    Tiers.requestRental(5,fleet[5].model)
+    press(0) press(0)
+    U.clock+=121 press(0)
+    check(Tiers.canReserve() and not marker,"expired reservation released")
+    do
+        local stats=require("rydeme/storage/stats")
+        local current,api,fix=stats.current,vise.native.call,H.repair_vehicle
+        local bank,writes=1000,0
+        stats.current=function() return true end
+        vise.native.call=function(k,s,b,d,...)
+            if k=="VISE::_ADD_CASH" then
+                if d~=0 then writes+=1 bank+=d end
+                return bank
+            end
+            return api(k,s,b,d,...)
+        end
+        H.repair_vehicle=function() bodyHealth=1 return true end
+        Tiers.requestRental(5,model,true)
+        check(Tiers.rentalSummary().rate==52,"covered Stanier price before handoff")
+        press(0) press(0) held=true press(0)
+        check(Tiers.rentalSummary().waiver and Tiers.rentalSummary().rate==52,"waiver locked on lease")
+        Tiers.billingTest(3)
+        check(bank==948 and writes==1,"single combined rent and premium")
+        park=C.taxiReturn
+        H.repair_vehicle=function() return true end
+        bodyHealth=.50 press(0)
+        check(prompt and prompt.text=="Repair taxi  $0","50 percent covered")
+        press(-1) press(1)
+        check(Tiers.rentalRefusal()=="Confirming repair." and writes==1,"wait for physics confirmation")
+        bodyHealth=1 press(0)
+        H.repair_vehicle=function() bodyHealth=1 return true end
+        check(bodyHealth==1 and bank==948 and writes==1,"covered repair no write")
+        bodyHealth=.49 press(0)
+        check(prompt and prompt.text=="Repair taxi  $250","below 50 not covered")
+        press(-1) press(1)
+        check(bank==698 and writes==2,"below threshold charged once")
+        park={x=park.x+45,y=park.y,z=park.z}
+        bodyHealth=.70 press(0)
+        check(Tiers.requestMechanic(0):find("requested") and Tiers.rentalRefusal(),"mechanic blocks shifts")
+        Tiers.hubTick(.1,false,false)
+        check(not Tiers.rentalSummary().roadside and writes==2,"cancel if signed in")
+        Tiers.requestMechanic(0)
+        Tiers.requestMechanic(0)
+        check(not Tiers.rentalSummary().roadside and writes==2,"cancel at no charge")
+        bodyHealth=1 held=false park=savedPark
+        Tiers.clearRental()
+        stats.current,vise.native.call,H.repair_vehicle=current,api,fix
+    end
+    local prices={50,65,60,55,40}
+    for i,row in fleet do check(row.rate==prices[i],"price "..row.name) end
+    for i,k in {[2]=0x9AC32B0F,[3]=0xD147010D,[4]=0x44D11AD0} do
+        model,kit=fleet[i].model,k
+        Tiers.requestRental(i,model)
+        if i==2 then
+            local stream=Peds.scan
+            Peds.scan=function() return {handles={},count=0} end
+            press(0) U.clock+=2 press(0)
+            check(Tiers.rentalSummary().pending=="Granger","wait for delayed Granger")
+            Peds.scan=stream
+            U.clock+=2
+        end
+        press(0) press(0)
+        check(Tiers.rentalSummary().rate==prices[i],"locked price "..fleet[i].name)
+        check(marker and Tiers.rentalSummary().vehicle==fleet[i].name,"yard issue "..fleet[i].name)
+        U.clock+=121 press(0)
+    end
+    Tiers.requestRental(4,fleet[4].model)
+    press(0) press(0)
+    held=true press(0) press(-1) press(1)
+    local pass,ordinary=Peds.passer_by,Peds.ordinary
+    Peds.passer_by=function() return worker end
+    Peds.ordinary=function(p) return p==worker end
+    local donorEntered,deleted=false,false
+    local attempts=0
+    vise.native.call=function(k,s,...)
+        if k=="ENTITY::IS_ENTITY_A_MISSION_ENTITY" then return true end
+        if k=="TASK::TASK_ENTER_VEHICLE" then donorEntered=select(1,...)==worker return end
+        if k=="ENTITY::DELETE_ENTITY" then attempts+=1 deleted=true return end
+        return savedNative(k,s,...)
+    end
+    H.create_ped_tracked=function() return 0 end
+    H.create_result=function() return 3 end
+    H.create_release=function() return true end
+    held=false press(0) press(0)
+    check(donorEntered and not deleted,"donor fallback on failed creation")
+    U.clock+=28 press(0)
+    check(not deleted,"no early removal")
+    U.clock+=2 press(0)
+    check(deleted and attempts==1,"empty return removal requested after 30s")
+    U.clock+=1 press(0)
+    check(attempts==2,"retry when vehicle still exists")
+    U.exists=function(c) return c~=cab end
+    U.clock+=1 press(0)
+    check(attempts==2,"stop when removal verified")
+    Peds.passer_by,Peds.ordinary=pass,ordinary
+    H.create_ped_tracked,H.create_result,H.create_release=oldCreate,oldResult,oldRelease
+    do
+        local stats=require("rydeme/storage/stats")
+        local current,bank,writes=stats.current,99,0
+        stats.current=function() return true end
+        vise.native.call=function(k,s,b,d,...)
+            if k=="VISE::_ADD_CASH" then
+                if d~=0 then bank+=d writes+=1 end
+                return bank
+            end
+            return savedNative(k,s,b,d,...)
+        end
+        U.exists=function() return true end
+        cab="0x9922"
+        Peds.scan=function() return {handles={cab},count=1} end
+        park=C.taxiHub
+        model,kit=fleet[2].model,0x9AC32B0F
+        Tiers.requestRental(2,model)
+        press(0) press(0) held=true press(0)
+        park={x=park.x+55,y=park.y,z=park.z}
+        exiting=false
+        check(Tiers.requestCollection(false):find("$100",1,true) and writes==0,"price shown before collection")
+        Tiers.requestCollection(true) press(0)
+        check(not exiting and writes==0,"insufficient funds")
+        bank=500
+        Tiers.requestCollection(false) Tiers.requestCollection(true)
+        Tiers.hubTick(.1,false,true)
+        check(not exiting and writes==0,"no collection on shift")
+        Tiers.requestCollection(false) Tiers.requestCollection(true) press(0)
+        U.clock+=11 press(0)
+        check(writes==0 and Tiers.rentalSummary().vehicle=="Granger","no fee after failed exit")
+        Tiers.billingTest(3)
+        check(bank==435 and writes==1,"Granger actual debit")
+        Tiers.requestCollection(false) Tiers.requestCollection(true) press(0)
+        check(exiting and writes==1,"wait until empty before charging")
+        held=false press(0) press(0)
+        Tiers.requestCollection(true) press(0)
+        check(Tiers.canReserve() and lock==2 and writes==2 and bank==335,"remote collection paid once")
+        stats.current=current
+    end
+    cab=previousCab
+    check(not Tiers.rentalGate(cab,model,60) and not Tiers.returnRental(cab),"return clears registration")
+    modules.game_ui=priorUI
+    vise.native.call,U.position,U.speed,U.exists,U.model_of=oldNative,oldPos,oldSpeed,oldExists,oldModel
+    H.current_vehicle,vise.input.just_pressed,vise.input.pad_just_pressed,Peds.scan,Marks.second=oldCab,oldKey,oldPad,oldScan,oldMark
+    U.clock,bodyHealth,kit,model,kitReads=now,oldBody,oldKit,oldModelId,reads
+    Tiers.clearRental()
+end
+local function profile() return Tiers.check(cab,true) end
+check(not profile().taxi and kitReads==0,"ordinary vehicle skips kit native")
+local fleet={{"0xBCAF15C845737BDD",0xD147010D},{"0xF6A2671DB763F034",0x44D11AD0},{"0x1226EFAFEE3CCE80",0x9AC32B0F}}
+for _,pair in fleet do
+    for _,other in fleet do
+        kit=other[2]
+        check(Cabs.taxiFit(cab,pair[1])==(pair==other),"airport kit pairing")
+    end
+end
+for _,pair in {fleet[1],fleet[2],fleet[3],{stanier,0xC9034744},{sojourn,0x000EFAC4}} do
+    model,kit=pair[1],pair[2]
+    local p=profile()
+    check(p.rows[9].name=="RydeTaxi" and not p.rows[9].on and not p.taxi,"default off")
+    check(Tiers.toggle(p.rows[9]) and kv.pro_disabled.RydeTaxi==false,"explicit opt in")
+    p=profile()
+    local quote=Tiers.choose(p)
+    check(#p.enabled==1 and p.taxi and quote.name=="RydeTaxi" and quote.rate==1,"dedicated standard")
+    check(kv.pro_disabled.Saver and not kv.pro_disabled.Economy,"preserve standard choices")
+    check(loaders["rydeme/dispatch/tiers"]().check(cab,true).taxi,"retained after reload")
+    Profiles.id=2
+    check(not profile().taxi and kv.rdyeme_second_services.RydeTaxi==nil,"profile isolation")
+    Profiles.id=1
+    model=string.lower(model)
+    check(profile().taxi,"lowercase model hash")
+    model=pair[1]
+    if model==sojourn then
+        local task={entity=cab,done=true,status="ready"}
+        bodyHealth=0.84
+        check(Tiers.valid(cab,quote,nil,true),"personal cab exempt")
+        check(not Tiers.registerHubRental(task),"damaged cab cannot be issued")
+        bodyHealth=0.85
+        check(Tiers.registerHubRental(task),"hub checkout at threshold")
+        check(not Tiers.registerHubRental(task),"no duplicate checkout")
+        -- No live bank calls. Fail closed on an insufficient or ambiguous debit.
+        do
+            local original,bank,writes=vise.native.call,49,0
+            local stats=require("rydeme/storage/stats")
+            local current=stats.current
+            stats.current=function() return true end
+            vise.native.call=function(name,sig,...)
+                if name=="VISE::_ADD_CASH" then
+                    local path,delta=...
+                    assert(path==0x545AA73A)
+                    if delta~=0 then writes+=1 bank+=delta end
+                    return bank
+                end
+                return original(name,sig,...)
+            end
+            for _=1,1799 do assert(not Tiers.rentalTime(1,true)) end
+            check(not Tiers.rentalTime(1,false) and not Tiers.rentalTime(5,true),"out of car and pause excluded")
+            check(Tiers.rentalTime(1,true) and not Tiers.rentalTime(1,true),"bill once at 30 minutes")
+            check(not Tiers.returnRental(cab) and not Tiers.valid(cab,quote,nil,true),"bill blocks return and new fares")
+            check(not Tiers.payRental() and writes==0,"insufficient balance")
+            bank=500
+            Profiles.id=2
+            check(not Tiers.payRental() and writes==0,"cannot charge another driver")
+            Profiles.id=1
+            check(Tiers.payRental() and not Tiers.payRental() and bank==450 and writes==1,"one confirmed debit")
+            check(Tiers.valid(cab,quote,nil,true),"settled bill unlocks new jobs")
+            for _=1,1799 do assert(not Tiers.rentalTime(1,true)) end
+            check(Tiers.rentalTime(1,true) and not Tiers.payRental() and bank==400 and writes==2,"second interval")
+            Tiers.billingTest(2)
+            for _=1,59 do assert(not Tiers.rentalTime(1,true)) end
+            check(not Tiers.rentalTime(1,false) and Tiers.rentalTime(1,true) and writes==3,"60 second test auto debit")
+            check(not Tiers.payRental() and bank==350 and writes==3,"test bill paid once")
+            Tiers.billingTest(3)
+            check(bank==300 and writes==4,"instant auto debit")
+            local msg=require("rydeme/notifications/journal").messages[1]
+            check(msg.title=="RydeTaxi rental" and msg.body:find("$50 deducted",1,true),"driver receipt for verified charge")
+            check(not Tiers.payRental() and bank==300 and writes==4,"instant confirmation")
+            Tiers.billingTest(2) Tiers.billingTest(1)
+            for _=1,60 do assert(not Tiers.rentalTime(1,true)) end
+            vise.native.call,stats.current=original,current
+        end
+
+        check(Tiers.valid(cab,quote,nil,true),"85 percent valid")
+        bodyHealth=0.849
+        check(Tiers.rentalRefusal() and Tiers.rentalRefusal():find("85%% required"),"damaged rental blocks sign-in")
+        check(not Tiers.valid(cab,quote,nil,true) and not Tiers.choose(profile()),"withdraw damaged rental")
+        check(not Tiers.rentalGate("different",model,70),"same model different cab exempt")
+        Profiles.id=2
+        check(not Tiers.returnRental(cab) and Tiers.rentalGate(cab,model,100),"other driver")
+        Profiles.id=1
+        bodyHealth=nil
+        check(not Tiers.valid(cab,quote,nil,true),"missing rental body reading")
+        check(Tiers.repairDue(cab)==250 and not Tiers.returnRental(cab),"unpaid repair cannot be bypassed")
+        bodyHealth=1
+        check(Tiers.repairDue(cab)==0 and not Tiers.settleRepair(cab,function() error("external repair") end),"no double invoice after outside repair")
+        check(Tiers.valid(cab,quote,nil,true) and Tiers.returnRental(cab),"repair and return")
+        check(Tiers.registerHubRental(task),"second lease")
+        Tiers.clearRental()
+        check(not Tiers.rentalGate(cab,model,70),"world reset")
+    end
+    for _,bad in {0,0xFA671EFE,0x15F4283D,0x1456E9C9,0xEFA1BC7E,0x4F76927A,0xE94C8542,0xAF55A8FB,"error","0xC9034744",
+        if model==stanier then 0x000EFAC4 else 0xC9034744} do
+        kit=bad
+        check(not Tiers.valid(cab,quote,nil,true),"changed or unreadable kit")
+    end
+    kit=pair[2]
+    Stats.now.rides,Stats.now.reviews,Stats.now.stars=12,12,12
+    check(not Tiers.valid(cab,quote,nil,true),"standard rating floor")
+    Stats.now.rides,Stats.now.reviews,Stats.now.stars=0,0,0
+    warp=true
+    check(not Tiers.valid(cab,quote,nil,true),"warp-only seats rejected")
+    warp=false
+    for i=0,3 do
+        free=i
+        check(Tiers.valid(cab,quote,nil,true)==(i>0),"seat gate")
+        check(Group.capacity(cab)==(if i<2 then 0 else i),"capacity")
+    end
+    blocked=true
+    check(not Tiers.valid(cab,quote,nil,true),"law enforcement")
+    blocked=false
+    class=18
+    check(not Tiers.valid(cab,quote,nil,true),"emergency class")
+    class=1
+    check(Tiers.toggle(profile().rows[9]) and not profile().taxi,"opt out")
+    check(not Tiers.valid(cab,quote,nil,true),"withdraw after opt out")
+end
+Profiles.id=3
+local saved=kv.pro_disabled
+check(not profile().taxi and Tiers.toggle(profile().rows[9]) and profile().taxi,"Developer opt in")
+check(kv.pro_disabled==saved and not loaders["rydeme/dispatch/tiers"]().check(cab,true).taxi,"Developer selection is session only")
+Profiles.id=1
+check(Tiers.toggle(profile().rows[9]),"select before reset")
+check(Tiers.switch(1,true) and kv.pro_disabled.RydeTaxi==nil and not profile().taxi,"reset clears opt in")
+Pref.values.group=true
+for purpose=1,9 do
+    check(Group.draw("RydeTaxi",Stats.now,0,purpose)=="Solo","Solo draw")
+    check(Group.draw("RydeTaxi",Stats.now,0.99,purpose)=="Group","Group draw")
+end
+check(Group.taxiSize("Solo",1,0)==1 and not Group.taxiSize("Shared",3,0),"no pool")
+check(Group.taxiSize("Group",2,0.99)==2 and not Group.taxiSize("Group",1,0),"seat count")
+check(Group.taxiSize("Group",3,0.1)==2 and Group.taxiSize("Group",3,0.9)==3,"independent party size")
+Pref.values.group=false
+check(not Group.taxiSize("Group",3,0.5),"Group opt out")
+Pref.values.group=true
+local quote={name="RydeTaxi",model=stanier,rate=1}
+local app=C.new(dense,12,true,"Group",500,3500,1800)
+app.quote,app.stopSeats,app.maxRide=quote,3,7000
+app.dropRange={1,3}
+app.sample,app.history=require("rydeme/dispatch/demand").current(),{}
+local planned=run(app)
+check(not planned.reason and planned.pick.length>=200 and not planned.chain,"ordinary app pickup and one destination")
+check(planned.dest.result and planned.dest.length>=500 and planned.dest.length<=7000,"checked app destination")
+local index=require("rydeme/locations/index")
+local previous=-math.huge
+for i=1,#index.data,8 do
+    assert(index.data[i+1]>=previous,"curb cell order")
+    previous=index.data[i+1]
+end
+local at=C.taxiStand(5585)
+check(not C.curb(at,nil,0) and not C.curb(at,nil,5586),"invalid stand slots")
+check(not C.curb({x=at.x,y=at.y,z=at.z+4},nil,5585),"wrong level")
+roadState=true
+check(not C.curb(at,nil,5585),"crossing")
+roadState=nil
+check(not C.curb(at,nil,5585),"road check unavailable")
+roadState=false
+far=true
+check(C.curb(at,nil,5585)~=nil,"surveyed stand fallback")
+loaded=false
+check(not C.curb(at,nil,5585),"streaming required")
+loaded,height=true,2
+check(not C.curb(at,nil,5585),"wrong floor")
+height,slope=0,0.3
+check(not C.curb(at,nil,5585),"steep surface")
+slope,roadState=1,true
+check(not C.curb(at,nil,5585),"unsafe road")
+far,roadState=false,false
+local approach={x=-550,y=0,z=2}
+local heading={x=0,y=1}
+far=true
+local city=C.curb(approach,heading)
+check(city and city.slot==8009,"downtown recorded sidewalk")
+loaded=false
+check(not C.curb(approach,heading),"unloaded street")
+loaded,roadState=true,true
+check(not C.curb(approach,heading),"street roadway")
+roadState=false
+check(not C.curb({x=-543,y=0,z=2},heading),"street opposite side")
+far=false
+height=-0.97
+local snapped=C.curb(approach,heading)
+check(snapped and math.abs(snapped.wait.z-snapped.z+0.97)<0.4,"street lead snapped to collision floor")
+height=-3
+check(not C.curb(approach,heading),"no cross-level street snap")
+height,slope=0,0.1
+check(not C.curb(approach,heading),"no steep street snap")
+slope=1
+local place=C.curb(at,nil,5585)
+check(place and place.slot==5585 and place.tag==1,"fixed stand")
+check(not place.home,"central stand allows spawner fallback")
+local home=table.clone(place)
+home.home=true
+check(not C.taxi(at,quote,home,"Solo",1),"home needs donor")
+Donor.get=function() return "actor" end
+check(not C.taxi(at,quote,place,"Group",4) and not C.taxi(at,quote,place,"Shared",2),"reject unsupported loads")
+math.randomseed(918)
+for n=1,3 do
+    local p=C.taxi(at,quote,place,if n==1 then "Solo" else "Group",n)
+    check(p and p.partySize==n and p.sample and p.bookingRevision==Pref.bookingRevision,"ready for planner")
+    check(p.pick.length==0 and p.curbDistance==0,"zero local pickup supplement")
+    p.stopSeats=3
+    p.dropRange={1,3}
+    local ready=run(p)
+    check(ready.pick.result==place and ready.dest and ready.dest.length and not ready.reason and not ready.chain,"pinned destination")
+    check(ready.dest.length>=500 and ready.dest.length<=ready.maxRide,"checked length")
+    check(C.donorOK(ready,false),"stand without donor")
+    ready.pick.result=home
+    check(not C.donorOK(ready,false) and C.donorOK(ready,true),"donor loss")
+    ready.pick.result=place
+end
+local street
+for slot=1,#index.data,8 do
+    local r=C.resolve(slot)
+    local here={x=r[2]/10-3,y=r[3]/10-65,z=r[4]/10}
+    street=C.curb(here,{x=0,y=1})
+    if street then
+        check(street.wait.x>here.x and street.y-here.y>=25 and street.y-here.y<=100,"street direction")
+        break
+    end
+end
+check(street~=nil,"catalogue street candidate")
+do
+    local nativeBefore=vise.native.call
+    local north=C.taxiStand(5609)
+    local attempts={}
+    local trip
+    vise.native.call=function(name,sig,x,y,z,out,...)
+        if name=="PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING" then
+            local upper=math.abs(x-north.x)<1 and math.abs(y-north.y)<1
+            buffer.writef32(out,0,if upper then -2157.4 else -2152.9)
+            buffer.writef32(out,4,if upper then -622.8 else -645.7)
+            buffer.writef32(out,8,if upper then 9 else 2)
+            return true
+        elseif name=="PATH::_SIMULATED_ROUTE_CREATE" then
+            table.insert(attempts,{trip.seconds,z})
+            if #attempts<=2 then return -1 end
+        end
+        return nativeBefore(name,sig,x,y,z,out,...)
+    end
+    trip=C.taxi(north,quote,C.curb(north,nil,5609),"Solo",1)
+    run(trip)
+    vise.native.call=nativeBefore
+    check(attempts[1][2]==2 and trip.pick.result.slot==5609,"lower road, original curb")
+    check(attempts[3][1]-attempts[1][1]>=0.74 and trip.dest.length and not trip.reason,"paced allocation recovery")
+end
+do
+    local restore=Pick.isolate()
+    local saved=vise.time
+    local clock=100
+    vise.time={clock=function() return clock end}
+    fault="missing"
+    for i=1,3 do
+        check(run(C.taxi(at,quote,place,"Solo",1)).reason,"no unchecked fare")
+    end
+    fault=nil
+    local before=issued
+    check(run(C.taxi(at,quote,place,"Solo",1)).reason and issued==before,"planner backs off")
+    clock+=12
+    local points=require("rydeme/dispatch/curb").standPoints()
+    check(#points==14,"all stands")
+    for _,site in points do
+        local origin=C.curb(site,nil,site.slot)
+        local trip=run(C.taxi(site,quote,origin,"Solo",1))
+        check(trip.probes>0 and trip.dest and trip.dest.length and not trip.reason,"route after outage "..site.slot)
+    end
+    vise.time=saved
+    restore()
+end
+fault="missing"
+local bad=run(C.taxi(at,quote,place,"Solo",1))
+check(bad.reason and bad.pick.result==place and bad.attempt==1,"failure never changes origin")
+do
+    local restore=Pick.isolate()
+    local saved=vise.time
+    vise.time={clock=function() return 100 end}
+    local north=C.taxiStand(5609)
+    local function stand(site,source)
+        local t=C.taxi(site,quote,C.curb(site,nil,site.slot or 5609),"Solo",1)
+        t.taxiSource=source
+        return run(t)
+    end
+    fault="missing"
+    local first=stand(north,"Stand")
+    check(first.dest.length==2300 and first.dest.result.slot==5969 and first.probes==2,"North recorded road")
+    local second=stand(north,"Stand")
+    check(second.dest.length==2000 and second.dest.result.slot==7937,"rotate backup")
+    check(stand(north,"Street").reason,"street cannot borrow stand roads")
+    check(stand(north,"Stand").dest.length==2300,"North during planner cooldown")
+    check(stand({x=at.x,y=at.y,z=at.z,slot=5585},"Stand").reason,"no borrowing another stand")
+    local api=vise.native.call
+    vise.native.call=function(k,s,x,y,z,out,...)
+        if k=="PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING" then
+            buffer.writef32(out,0,x)
+            buffer.writef32(out,4,y)
+            buffer.writef32(out,8,z)
+            return true
+        end
+        return api(k,s,x,y,z,out,...)
+    end
+    local hail=stand(north,"Street")
+    check(hail.distanceEstimated and hail.dest.length and not hail.dest.result.home,"hail survives allocation outage")
+    vise.native.call=api
+    restore()
+    vise.time=saved
+end
+print("taxi vehicle and routing",checks,"checks")

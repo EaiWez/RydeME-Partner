@@ -872,6 +872,36 @@ do
     clean()
     pilot=saved
 end
+-- VCIA: only rider one fails the appearance readback at pair boarding.
+do
+    local saved=pilot
+    pilot=loaders["rydeme/passengers/pilot"]()
+    local a,b=job(),job()
+    b.ticket=a.ticket
+    local p,q=acquire(a),acquire(b)
+    a.first=q
+    check(pilot.reserve(p,cab,1) and pilot.reserve(q,cab,2),"VCIA reservations")
+    seatOf[p],seatOf[q],occupants[1],occupants[2]=1,2,p,q
+    local W=require("rydeme/passengers/wardrobe")
+    local snapshot=W.snapshot
+    W.snapshot=function(r)
+        if r.ped==p then mode="mismatch"..(world[p].checks+1) end
+        local ok,value=pcall(snapshot,r)
+        mode=nil
+        if not ok then error(value) end
+        return value
+    end
+    check(pilot.confirm(a) and cleanup.owner(p).outfitUnchecked and not cleanup.owner(q).outfitUnchecked,"two seated despite one variant mismatch")
+    W.snapshot=snapshot
+    advance(6)
+    check(pilot.watch(a) and pilot.confirm(a,true),"VCIA pair reaches settlement")
+    occupants[1]="unrelated"
+    check(not pilot.confirm(a,true),"cosmetic exception cannot excuse lost seat")
+    occupants[1]=p
+    for _,ped in {p,q} do vacate(ped) pilot.dismiss(ped) end
+    clean()
+    pilot=saved
+end
 -- Pool, seat 2, while the next rider loads. Simulate one contradictory
 -- sitting flag, persistent failure and a genuinely occupied reservation.
 do
@@ -1443,7 +1473,7 @@ if citySix then
     check(pilot.watch(one) and samples==count+2,"world jump revalidates outfit")
     check(pilot.watch(one) and samples==count+2,"jump consumed once")
     mode="mismatch7"
-    check(not pilot.confirm(one,true) and samples==count+3,"settlement always takes fresh sample")
+    check(pilot.confirm(one,true) and samples==count+3,"settlement always takes fresh sample")
     mode=nil
     two.info.purpose="Business"
     two.excludeModel=one.excludeModel
@@ -1466,7 +1496,7 @@ if citySix then
     end
     mode="mismatch8"
     advance(5)
-    check(not pilot.watch(one),"detailed late mismatch detected")
+    check(pilot.watch(one) and pilot.confirm(one,true),"detailed mismatch retains seated rider")
     mode=nil
     vacate(p) pilot.dismiss(p)
     profiles.value=value
@@ -1493,7 +1523,10 @@ else
     occupants[2]=q
     mode="mismatch5"
     advance(6)
-    check(not pilot.watch(one),"ride recheck mismatch")
+    check(pilot.watch(one) and pilot.confirm(one,true),"pair survives cosmetic mismatch")
+    occupants[2]="unrelated"
+    check(not pilot.confirm(one,true),"seat theft still blocks payment after mismatch")
+    occupants[2]=q
     check(not start(job()),"mismatch routes next pickup to existing provider")
     mode=nil
     velocity=9

@@ -26,6 +26,9 @@ class Inventory(unittest.TestCase):
         previous = receipt("0.5.4")
         self.assertEqual(set(files), (set(previous) - {"lib/rydeme/locations/survey.luau"}) | {
             "lib/rydeme/career/allowance.luau",
+            "lib/rydeme/dispatch/curb.luau",
+            "lib/rydeme/dispatch/taxi_radio.luau",
+            "lib/rydeme/economy/taxi.luau",
             "lib/rydeme/locations/demand_map.luau",
             "lib/rydeme/vans/control.luau",
             "lib/rydeme/passengers/pilot.luau",
@@ -39,6 +42,13 @@ class Inventory(unittest.TestCase):
             "rydeme/media/icons/rydeme_leisure.png",
             "rydeme/media/icons/rydeme_residential.png",
             "rydeme/media/icons/rydeme_shopping.png",
+            "rydeme/media/branding/rdyeme_taxi.png",
+            "rydeme/media/rentals/allander.png",
+            "rydeme/media/rentals/granger.png",
+            "rydeme/media/rentals/sojourn.png",
+            "rydeme/media/rentals/stanier.png",
+            "rydeme/media/icons/rydeme_hub.png",
+            "rydeme/media/icons/rydeme_taxi.png",
             "rydeme/media/icons/rydeme_transport.png",
             "rydeme/media/icons/rydeme_demand.png",
             "rydeme/media/icons/rydeme_nightlife.png",
@@ -46,7 +56,7 @@ class Inventory(unittest.TestCase):
             *("lib/rydeme/pilot/"+key+".luau" for key in
               ("context","selector","phase3_01","phase4_02","phase_one_69","phase_two","phase_five")),
         })
-        self.assertEqual(sum(k.startswith("lib/rydeme/") for k in files), 76)
+        self.assertEqual(sum(k.startswith("lib/rydeme/") for k in files), 79)
         # dev.11 adds four vector icons to unused cells in the existing sheet.
         previous["rydeme/media/icons/rdyeme_menu.png"] = "8828dc0675727418af82730ccef2ce8056c27eff5c317449d3a281ce123ef77e"
         previous["rydeme/media/icons/rdyeme_icon.png"] = "c887a893fc915b01f27e0a76aaf0b07e3fe1bb37e15e0eeef95e55e6987fc606"
@@ -64,6 +74,7 @@ class Inventory(unittest.TestCase):
             "leisure": "84ab34a8d1963e7451b0532f4686e42a2e74024055500be2ddb817eb9c196fff",
             "residential": "6aaa68fe0e35523697a8d3676d01998791b3831a03d452ecd7b1998af1aca91f",
             "shopping": "8a26c9640135e67b3b40315790c174fe72482de07e41d8d619178a1595c29d32",
+            "taxi": "22e4d666cbf31ef99a6a78e3909c3c006dd7d904e43da2def51b718a4d7c4d30",
             "transport": "42175643bd7f1f479dc2a401addf29799d0efc2b3fb812bb6c91183568523f68",
             "airport": "b378b52904a765391d0375cea40578797cad194ecdb9247786d9d23caf199688",
             "demand": "0f413fa89b199265c8bb31a360e03c7519d1b3659e59d670cc37749a120e6089",
@@ -75,7 +86,7 @@ class Inventory(unittest.TestCase):
 
     def test_release_isolation(self):
         files = build.runtime_data()
-        self.assertEqual(len(files), 103)
+        self.assertEqual(len(files), 113)
         for name, data in files.items():
             self.assertNotRegex(name.lower(), r"coordinate|survey|teleport|diagnostic|overlay|\.data|\.json")
             if name.endswith(".luau"):

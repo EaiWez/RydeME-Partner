@@ -66,7 +66,7 @@ def stable056():
 def runtime_data():
     """Read only reviewed runtime files. No installer, archive or game access."""
     names = (ROOT/"tools/runtime-files.txt").read_text(encoding="utf8").splitlines()
-    if len(names) != 103 or len({k.casefold() for k in names}) != len(names):
+    if len(names) != 115 or len({k.casefold() for k in names}) != len(names):
         raise ValueError("Duplicate or incomplete runtime inventory")
     folder = ROOT/"scripts"
     # User-editable template embedded separately by the installer.
@@ -75,7 +75,8 @@ def runtime_data():
         if not re.fullmatch(
             r"rdyeme_(?:partner|drivers)\.luau|lib/rydeme/(?!pilot/)[a-z]+/[a-z0-9_]+\.luau"
             r"|rydeme/media/(?:icons/|branding/)?rdyeme_[a-z]+\.png"
-            r"|rydeme/media/icons/rydeme_(?:airport|business|demand|general|hotel|leisure|nightlife|residential|shopping|transport)\.png"
+            r"|rydeme/media/rentals/(?:allander|granger|sojourn|stanier|vivanite)\.png"
+            r"|rydeme/media/icons/rydeme_(?:airport|business|demand|general|hotel|hub|leisure|nightlife|residential|shopping|taxi|taxi_sms|transport)\.png"
             r"|lib/rydeme/pilot/(?:context|selector|phase3_01|phase4_02|phase_one_69|phase_two|phase_five)\.luau"
             r"|licenses/rdyeme_(?:Inter|NotoSansCJK|Catalogue)-LICENSE\.txt", name
         ):
@@ -101,7 +102,7 @@ def runtime_data():
             if re.search(rb'coordinate_(test|travel|booking|locations)|rydeme\.survey\.|survey_\d|vans/diagnostics|locations/survey|\bF2\b|START_PLAYER_TELEPORT', v):
                 raise ValueError(f"Development-only content: {k}")
             refs.update(re.findall(r'"([^"]*?\.png)"',v.decode()))
-    if refs != pictures or len(pictures)!=22:
+    if refs != pictures or len(pictures)!=31:
         raise ValueError(f"Missing or unused picture paths: {refs ^ pictures}")
     version = re.search(rb'(?m)^    version = "([^"]+)",', data["lib/rydeme/core/config.luau"])
     lock = json.loads((ROOT/"package-lock.json").read_bytes())

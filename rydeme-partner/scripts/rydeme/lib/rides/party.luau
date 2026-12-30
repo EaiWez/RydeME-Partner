@@ -345,7 +345,7 @@ end
 
 local function companion(j,ordinal)
     return {pickup=j.pickup,cab=j.cab,ticket=j.ticket,info=j.info,ordinal=ordinal,
-        placementV2=j.info.rideId=="RydeVans",
+        placementV2=j.info.rideId=="RydeVans" or j.info.taxiSource=="Stand" or j.info.taxiSource=="Street",
         phase="pickup",timer=0,tries=0,waited=0,requests=0,
         spawn_decided=true,nextAt=U.clock+0.05,stage=1}
 end
@@ -366,10 +366,17 @@ end
 -- Reserve the full manifest before any actor is requested. As each
 -- handle arrives Pilot.reserve binds it to its share of this seat list.
 function Party.plan(j,at)
+    -- A curb rider is already waiting nearby. Use the same checked lead
+    -- position without creating a group or taking over solo seat selection.
+    if j.info.pax==1 and (j.info.taxiSource=="Street" or j.info.taxiSource=="Stand") then
+        if j.localLead then return if j.placementFailure then "blocked" else "done" end
+        j.curbLead=j.curbLead or companion(j,1)
+        return Spawn.lead(j,j.curbLead,at)
+    end
     local p=j.party or beginParty(j)
     if not p.placementV2 then return "done" end
     if not p.holds then
-        if j.info.survey and j.info.pax<=3 then
+        if (j.info.survey or j.info.taxiSource) and j.info.pax<=3 then
             p.holds=Cabs.free_seats(j.cab,{2,1,0},true)
             while #p.holds>j.info.pax do table.remove(p.holds) end
         else
@@ -543,12 +550,15 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
     end
     local third=p.members[3]
     local large=(j.info.pax or 0)>3
-    if large and (p.failed or p.issue) then return "blocked" end
+    -- Taxi quotes commit to the whole party. Never transfer a partial
+    -- roster to the ride or substitute a different passenger seat.
+    local fullParty=large or j.info.taxiSource~=nil
+    if fullParty and (p.failed or p.issue) then return "blocked" end
     for i=2,#p.members do
         local r=p.members[i]
         if r.fare then
             if r.fare==j.fare or r.fare==r.sibling or not U.exists(r.fare) then return "lost" end
-            if large then
+            if fullParty then
                 for k=1,i-1 do if r.fare==p.members[k].fare then return "lost" end end
             end
             walking(r,dt)
@@ -675,7 +685,7 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
             return nil
         end
         local seats=seatsFor(j,p)
-        if not seats[1] or (large and (#p.members~=j.info.pax or #seats<j.info.pax)) then return "blocked" end
+        if not seats[1] or (fullParty and (#p.members~=j.info.pax or #seats<j.info.pax)) then return "blocked" end
         if third and not seats[3] then
             Party.release(third.fare,j.cab)
             third.fare=nil
@@ -711,7 +721,7 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
     local lost,count=false,0
     for _,r in p.members do
         local seat=Group.confirmed(j.cab,r.fare)
-        if large and seat~=nil and seat~=r.seat then return "lost" end
+        if fullParty and seat~=nil and seat~=r.seat then return "lost" end
         if r.confirmed~=nil and seat==nil then lost=true end
         r.current=seat
     end
@@ -787,7 +797,7 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
         end
         if delayed and not p.notified then
             p.notified=true
-            Journal.notify("Boarding delayed","Stay stopped")
+            Journal.jobNotice(j.record,"Boarding delayed","Stay stopped")
         end
     end
     if p.holds then progress(j,p) return nil end
@@ -819,11 +829,11 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
         end
         U.log(string.format("group #%d boarding recovery / repeated no route, %.1fs stopped, %d seated",
             j.ticket.id,elapsed,count))
-        return if large then "blocked" else "ready"
+        return if fullParty then "blocked" else "ready"
     end
     if parked and elapsed>=C.recover then
         U.log(string.format("group #%d boarding timeout / %.1fs stopped, %d seated",j.ticket.id,elapsed,count))
-        if count>0 and not large then return "ready" end
+        if count>0 and not fullParty then return "ready" end
         return "blocked"
     end
     return nil

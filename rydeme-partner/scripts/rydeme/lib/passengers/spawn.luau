@@ -664,6 +664,8 @@ function Spawn.tick(j,p,dt,make,find,at,parked)
     p.createAt=U.clock+2
     if not make(p) then
         reject(j,p,"creation refused")
+    elseif p.fare then
+        Spawn.close(p)
     elseif p.phase=="find" then
         p.checkPlacement=function(q) return verifyPoint(j,p,q) end
     end

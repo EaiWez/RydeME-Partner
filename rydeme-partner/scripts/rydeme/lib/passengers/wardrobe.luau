@@ -356,6 +356,20 @@ local function advance(r)
         if not valid(a) or not loaded(a) then return end
         r.appearance=a
         stage(r,if r.ped then "restyle" else "create",4)
+    elseif r.streetCreate and (r.stage=="create" or r.stage=="tracked") then
+        -- Street keeps the host token until the exact hidden actor is
+        -- validated. Never set queued here: discard must never scan for it.
+        if r.stage=="create" then
+            assert(loaded(r.request) and loaded(r.appearance),"lost request")
+            r.submitted=t
+            stage(r,"tracked",6)
+        end
+        p=r.streetCreate(look.model)
+        if not p then return end
+        r.ped,r.streetCreate=p,nil
+        r.creationSeconds=now()-r.submitted
+        assert(W.owned(r,r.player) and onFoot(p),"lost tracked arrival")
+        applyAppearance(r,p)
     elseif r.stage=="create" then
         local q=r.point
         r.before=scan(r,8,32)

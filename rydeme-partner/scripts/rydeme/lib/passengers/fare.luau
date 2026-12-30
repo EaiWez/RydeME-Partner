@@ -155,6 +155,8 @@ end
 
 local function let_go(ped: string)
     if not can_finish(ped) then return end
+    local guard=Cleanup.guard(ped)
+    if guard and guard.ambient then Mind.itself(ped) end
     Cleanup.handoff(ped, false)
     Mind.loose(ped)
     forget_state(ped)
@@ -163,9 +165,11 @@ end
 
 local function gone_in(e: Leaving)
     if not can_finish(e.ped) then return end
-    forget_state(e.ped)
     Nav.drop(e.ask)
     Inside.drop(e.inside)
+    local guard=Cleanup.guard(e.ped)
+    if guard and guard.ambient then let_go(e.ped) return end
+    forget_state(e.ped)
     local ok = call("ENTITY::DELETE_ENTITY", "buf->", handle_buffer(e.ped))
     if ok then Cleanup.handoff(e.ped, true) else let_go(e.ped) end
 end

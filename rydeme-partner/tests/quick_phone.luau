@@ -1,4 +1,23 @@
 local api=vise.gameui.phone
+-- The host may attach its phone API after the script starts.
+do
+    local saved=vise.gameui.phone
+    local app=loaders["rydeme/ui/app"]()
+    local count=0
+    vise.gameui.phone=nil
+    app.tick()
+    vise.gameui.phone={}
+    app.tick()
+    vise.gameui.phone.app_add=function(key)
+        check(key=="RdyeMe","preserve launcher key on delayed setup")
+        count+=1
+        return 7
+    end
+    app.tick()
+    app.tick()
+    check(count==1,"late phone API registers exactly one tile")
+    vise.gameui.phone=saved
+end
 local pref=require("rydeme/storage/preferences")
 local token,claims,pops=0,0,0
 local filling,slot,generation=false,0,0
@@ -19,15 +38,17 @@ vise.native.call=function(name,...)
     if name=="UIEVENTS::EVENTS_UI_POP_MESSAGE" then pops+=1 end
     return native(name,...)
 end
+local quickIndex
+for i,item in pref.items do if item[1]=="quickPhone" then quickIndex=i end end
 check(pref.values.quickPhone==true,"default on without saved choice")
-check(pref.configure(#pref.items-1,1) and not loaders["rydeme/storage/preferences"]().values.quickPhone,"saved off overrides default")
+check(pref.configure(quickIndex,1) and not loaders["rydeme/storage/preferences"]().values.quickPhone,"saved off overrides default")
 open()
 selectRow()
 close()
 frame()
 phone=true frame()
 check(claims==0,"disabled while online")
-check(pref.configure(#pref.items-1,1) and pref.values.quickPhone,"enable shortcut")
+check(pref.configure(quickIndex,1) and pref.values.quickPhone,"enable shortcut")
 frame()
 check(claims==0,"no takeover mid-session")
 close() frame()
@@ -81,6 +102,16 @@ do
     down[3]=true
     screen("You're Online")
     vise.native.call,vise.input.pad_connected=call,connected
+end
+for _,input in {13,"A"} do
+    tabs(3)
+    check(lines["RydeME (WIP)"],"quick rentals service selector")
+    table.clear(lines)
+    move(input)
+    check(lines.Sojourn and lines["Reserve taxi"],"open gallery without Home action "..tostring(input))
+    event(0xE15DE0A1)
+    check(not require("rydeme/dispatch/tiers").rentalSummary().pending,"no duplicate selection")
+    tabs(-3)
 end
 local before=pops
 back() frame()

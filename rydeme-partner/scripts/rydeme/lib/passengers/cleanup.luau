@@ -82,6 +82,17 @@ function C.matches(ped,cab,ticket)
         and (not ordinary[ped] or identity(r)=="owned")
 end
 
+-- A street invitation holds no paying ticket. Rebind its existing guard
+-- once, before boarding, without an unowned interval or a second claim.
+function C.adoptStreet(ped,cab,reservation,ticket)
+    local r=ordinary[ped] or C.owner(ped)
+    if not r or r.seat~=nil or r.slide~=nil or r.ticket~=reservation
+        or not reservation.street or ticket.cab~=cab or ticket.name~="RydeTaxi"
+        or not C.matches(ped,cab,reservation) or C.location(ped,cab)~="outside" then return false end
+    r.ticket=ticket
+    return true
+end
+
 -- A thrown read or disagreement between vehicle and seat is never an exit.
 function C.location(ped,cab,required)
     local r=ordinary[ped]

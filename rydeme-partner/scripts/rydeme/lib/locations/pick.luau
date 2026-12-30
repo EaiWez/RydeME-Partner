@@ -62,7 +62,7 @@ local function add_start(out: { Point }, q: Point?)
         return
     end
     for _, o in out do
-        if distance(o, q) < START_APART then
+        if distance(o, q) < START_APART and math.abs(o.z-q.z)<2 then
             return
         end
     end
@@ -90,6 +90,17 @@ local function start_nodes(from: Point): { Point }
     local out: { Point } = {}
     add_start(out, closest_node(from))
     ring_starts(out, from, START_RINGS[1])
+    -- At stacked terminals the closest XY node can be on departures above arrivals.
+    -- Prefer a nearby road on this deck without moving the pickup or its wait point.
+    if out[1] and math.abs(out[1].z-from.z)>=2 then
+        for i,q in out do
+            if math.abs(q.z-from.z)<2 and distance(q,from)<=45 then
+                table.remove(out,i)
+                table.insert(out,1,q)
+                break
+            end
+        end
+    end
     if #out == 0 then
         table.insert(out, from)
     end
@@ -356,6 +367,14 @@ local live: { [number]: boolean } = {}
 local sim_works = false
 local sim_misses = 0
 local SIM_GIVE_UP = 6
+local retryAt = 0
+local function routeMiss()
+    sim_misses += 1
+    if not sim_works and sim_misses == SIM_GIVE_UP then
+        retryAt = vise.time.clock() + 5
+        log("Route planner missed six initial requests. Retrying after 5 seconds.")
+    end
+end
 
 local function sim_delete(id: number)
     if live[id] then
@@ -444,6 +463,8 @@ export type Options = {
 }
 
 export type Choice = {
+    allocationDelay: number?,
+    allocationFailures: number?,
     checkedStops: {{result: Place, length: number}}?,
     survey: boolean?,
     retryNode: Point?,
@@ -647,6 +668,10 @@ end
 
 function M.choose_tick(c: Choice, dt: number)
     if c.done then return end
+    if c.allocationDelay then
+        c.allocationDelay=math.max(0,c.allocationDelay-dt)
+        if c.allocationDelay==0 and #c.probes==0 then c.allocationDelay=nil end
+    end
     if c.next_i > #c.list and #c.probes == 0 then
         local hi_of = c.o.hi_of
         if c.round >= c.o.rounds or (c.o.best_first and c.best ~= nil
@@ -672,16 +697,21 @@ function M.choose_tick(c: Choice, dt: number)
         end
         return
     end
-    if not sim_works and sim_misses >= SIM_GIVE_UP then
-        if c.attempts then
+    -- Drain outstanding probes. A temporary native outage must not disable the shift.
+    if not sim_works and sim_misses >= SIM_GIVE_UP and #c.probes == 0 then
+        if vise.time.clock() >= retryAt then
+            sim_misses = 0
+        elseif c.attempts then
+            c.plannerPaused=true
             finish(c,nil,nil,"Contextual planner unavailable")
             return
+        else
+            local p = c.list[c.next_i] or fallback(c)
+            finish(c, p, nil, "route planner cooling down")
+            return
         end
-        local p = c.list[c.next_i] or fallback(c)
-        finish(c, p, nil, "route planner off this session")
-        return
     end
-    while #c.probes < BATCH and c.next_i <= #c.list do
+    while not c.allocationDelay and #c.probes < BATCH and c.next_i <= #c.list do
         local p = c.list[c.next_i]
         c.next_i += 1
         if dead[key(p)] then
@@ -708,6 +738,15 @@ function M.choose_tick(c: Choice, dt: number)
         local pid: number? = if ok and type(id) == "number" and id ~= -1 then id else nil
         if pid ~= nil then
             live[pid] = true
+            c.allocationFailures=nil
+        elseif ok and id==-1 then
+            -- GTA has refused a handle. Drain pending routes and spread the
+            -- remaining attempts over time, within the original search budget.
+            c.allocationFailures=(c.allocationFailures or 0)+1
+            c.allocationDelay=math.min(1,0.25*c.allocationFailures)
+            if c.allocationFailures==1 then
+                log(string.format("%s route creation returned -1, pending=%d",c.what,#c.probes))
+            end
         end
         table.insert(c.probes, { p = p, node = node, id = pid, t = 0, state = if pid ~= nil then "wait" else "none", len = 0,
             eta = -1, end_gap = -1 })
@@ -737,7 +776,7 @@ function M.choose_tick(c: Choice, dt: number)
                 end
             elseif pr.t > ROUTE_TIMEOUT then
                 pr.state = "none"
-                sim_misses += 1
+                routeMiss()
             end
         end
     end
@@ -747,7 +786,7 @@ function M.choose_tick(c: Choice, dt: number)
             sim_delete(pr.id :: number)
         end
         if pr.state == "none" and pr.id == nil then
-            sim_misses += 1
+            routeMiss()
         end
         if pr.state == "ok" and pr.len > 0 and not c.start_ok then
             c.start_ok = true
@@ -799,10 +838,10 @@ end
 
 -- A read-only survey cannot mark stops dead or disable the planner for a later shift.
 function M.isolate()
-    local saved,works,misses = dead,sim_works,sim_misses
+    local saved,works,misses,retry = dead,sim_works,sim_misses,retryAt
     dead,sim_works,sim_misses = {},false,0
     return function()
-        dead,sim_works,sim_misses = saved,works,misses
+        dead,sim_works,sim_misses,retryAt = saved,works,misses,retry
     end
 end
 

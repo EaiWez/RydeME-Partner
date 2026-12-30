@@ -17,7 +17,7 @@ local Config = require("rydeme/core/config")
 local SECONDS = Config.window
 
 type Point = { x: number, y: number, z: number }
-type Choice = { onDisplay: (() -> ())?, promptCheck: number?, shortcuts: boolean?, ready: boolean?, info: any?, phoneAnswer: string?, balance: any?, card: any, last: number?, started: boolean, words: string, pickup: Point, dest: Point, up: boolean, t: number, waits: string? }
+type Choice = { fareStep: number?, fareNote: string?, onDisplay: (() -> ())?, promptCheck: number?, shortcuts: boolean?, ready: boolean?, info: any?, phoneAnswer: string?, balance: any?, card: any, last: number?, started: boolean, words: string, pickup: Point, dest: Point, up: boolean, t: number, waits: string? }
 local now: Choice? = nil
 
 function M.start(words: string, pickup: Point, dest: Point, details: any?, onDisplay: (() -> ())?)
@@ -32,6 +32,8 @@ end
 local function take_down(c: Choice)
     Prompt.clear()
     c.shortcuts = nil
+    c.fareStep=nil
+    if c.card and c.fareNote then c.card.info.note=c.fareNote end
     if not Services.active then Marks.clear() end
     Marks.second(nil)
     c.up = false
@@ -88,6 +90,7 @@ end
 function M.respond(c: any, answer: string, balance: any?)
     if c ~= now or not c or not c.started or c.phoneAnswer or c.t >= SECONDS then return end
     if answer == "accept" or answer == "decline" then c.phoneAnswer = answer
+    elseif answer=="counter" and c.info and c.info.clue and (balance==5 or balance==10 or balance==15) then c.phoneAnswer,c.balance=answer,balance
     elseif answer == "keep" and balance then c.phoneAnswer,c.balance = answer,balance end
 end
 
@@ -115,6 +118,7 @@ function M.tick(dt: number, sits: boolean, cab: string, validate: ((string, any)
     local fromPhone = reply ~= nil
     c.phoneAnswer,c.balance = nil,nil
     -- Keep refuelling independent of visibility and the shared deadline.
+    local street = c.info and c.info.taxiSource=="Street" and c.info.rideId=="RydeTaxi" and c.info.clue~=nil
     local canPrompt = c.ready and not phone and not Pump.at(cab)
     if not canPrompt and c.shortcuts ~= nil then
         Prompt.clear()
@@ -130,6 +134,15 @@ function M.tick(dt: number, sits: boolean, cab: string, validate: ((string, any)
     end
     if not reply and canPrompt and c.shortcuts and c.up then
         reply = Prompt.answer()
+        if street and Prompt.hasFare() then
+            if reply=="cycle" then
+                local step=((c.fareStep or 0)+1)%4
+                if Prompt.setFare(c.info.gross,step) then c.fareStep=step end
+                reply=nil
+            elseif reply=="accept" and (c.fareStep or 0)>0 then
+                reply,balance="counter",5*(c.fareStep or 0)
+            end
+        end
     end
     if reply and c.ready then
         -- A rejected protection request leaves the original timer and card intact.
@@ -147,12 +160,17 @@ function M.tick(dt: number, sits: boolean, cab: string, validate: ((string, any)
         return nil
     end
     if canPrompt and c.shortcuts == nil then
-        c.shortcuts = Prompt.offer()
+        c.fareStep=nil
+        c.shortcuts = Prompt.offer(street and c.card~=nil)
         c.promptCheck = U.clock + 1
         log("booking shortcuts=" .. tostring(c.shortcuts))
     end
     local left = SECONDS - c.t
     if c.card then
+        if street then
+            c.fareNote=c.fareNote or c.card.info.note
+            c.card.info.note=if Prompt.hasFare() then string.gsub(c.fareNote or "Home to negotiate","^Home to negotiate","Street hail") else c.fareNote
+        end
         if Notice.draw(c.card, left, SECONDS) then
             if not c.up then
                 Line.off("note")

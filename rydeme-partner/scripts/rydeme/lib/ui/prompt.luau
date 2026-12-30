@@ -11,6 +11,10 @@ local ACCEPT_LABEL, DECLINE_LABEL = 0x44C423F6, 0x1DC4BA7F
 local ACCEPT_ACTION, DECLINE_ACTION = vise.joaat("INPUT_CONTEXT_A"), vise.joaat("INPUT_CONTEXT_B")
 
 
+-- Borrow the app's three label slots only while its phone page is closed.
+local FARE_LABELS = {0xBF03BCA5,0x26806143,0x4E692A09}
+local fare_id: number? = nil
+local borrowed = 0
 local accept_id: number? = nil
 local decline_id: number? = nil
 local was_down: { [string]: boolean } = {}
@@ -62,6 +66,10 @@ function M.pages(active: boolean, left: number, right: number)
 end
 
 function M.clear()
+    if fare_id then remove(fare_id,nil) end
+    fare_id=nil
+    for i=1,borrowed do call("VISE::_CLEAR_TEXT_LABEL","u32->b",FARE_LABELS[i]) end
+    borrowed=0
     remove(accept_id, decline_id)
     accept_id, decline_id = nil, nil
     was_down = {}
@@ -69,13 +77,45 @@ function M.clear()
 end
 
 function M.forget()
+    fare_id,borrowed=nil,0
     previous, following, retryAt = nil, nil, 0
     accept_id, decline_id = nil, nil
     was_down, armed = {}, {}
 end
 
-function M.offer(): boolean
+function M.releaseFare()
+    if borrowed>0 then M.clear() end
+end
+
+function M.hasFare(): boolean return fare_id~=nil end
+
+function M.setFare(gross:number,step:number):boolean
+    if not fare_id or not accept_id or gross<=0 then return false end
+    local extra=step*5
+    local label=if step==0 then "Select meter (+0%)" else string.format("Select $%d fixed (+%.1f%%)",gross+extra,100*extra/gross)
+    local ok,set=call("VISE::_SET_TEXT_LABEL","u32,str->b",FARE_LABELS[2],label)
+    if not ok or set~=true then return false end
+    local applied=call("HUD::UI_PROMPT_SET_TEXT","i32,i32->",accept_id,FARE_LABELS[2])
+    return applied
+end
+
+function M.offer(street: boolean?): boolean
     M.clear()
+    if street and not previous and not following then
+        for i,words in {"Change fare","Select meter (+0%)","Decline"} do
+            local ok,set=call("VISE::_SET_TEXT_LABEL","u32,str->b",FARE_LABELS[i],words)
+            if not ok or set~=true then break end
+            borrowed=i
+        end
+        if borrowed==3 then
+            fare_id=make(vise.joaat("INPUT_CONTEXT_X"),FARE_LABELS[1])
+            accept_id=make(ACCEPT_ACTION,FARE_LABELS[2])
+            decline_id=make(DECLINE_ACTION,FARE_LABELS[3])
+            if fare_id and accept_id and decline_id then return true end
+        end
+        -- Preserve ordinary Accept/Decline and the phone if registration fails.
+        M.clear()
+    end
     accept_id = make(ACCEPT_ACTION, ACCEPT_LABEL)
     decline_id = make(DECLINE_ACTION, DECLINE_LABEL)
     if accept_id == nil or decline_id == nil then
@@ -93,6 +133,11 @@ local function pressed(id: number?, key: string): boolean
     local ok, down = call("HUD::_UI_PROMPT_IS_PRESSED", "i32->b", id)
     if not ok or type(down) ~= "boolean" then return false end
     local now = down
+    if key=="fare" then
+        local pad=vise.input :: any
+        now=now or pad.just_pressed(82) or (pad.pad_just_pressed and pad.pad_just_pressed("X"))==true
+            or select(2,call("PAD::IS_CONTROL_PRESSED","i32,u32->b",0,vise.joaat("INPUT_CONTEXT_X")))==true
+    end
     if not armed[key] then
         armed[key] = not now
         was_down[key] = now
@@ -151,7 +196,7 @@ function M.navigationHeld(key:string):boolean
 end
 
 function M.valid(): boolean
-    for _, id in { accept_id, decline_id } do
+    for _, id in { accept_id, decline_id, fare_id } do
         local ok, valid = call("HUD::_UI_PROMPT_IS_VALID", "i32->b", id)
         if ok and valid == false then return false end
     end
@@ -160,7 +205,9 @@ end
 
 function M.answer(): string?
     local yes = pressed(accept_id, "accept")
+    local change = pressed(fare_id,"fare")
     if pressed(decline_id, "decline") then return "decline" end
+    if change then return "cycle" end
     return if yes then "accept" else nil
 end
 

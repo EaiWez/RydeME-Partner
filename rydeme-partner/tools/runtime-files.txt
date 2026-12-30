@@ -5,15 +5,18 @@ lib/rydeme/career/rating.luau
 lib/rydeme/core/config.luau
 lib/rydeme/core/util.luau
 lib/rydeme/dispatch/context.luau
+lib/rydeme/dispatch/curb.luau
 lib/rydeme/dispatch/demand.luau
 lib/rydeme/dispatch/group.luau
 lib/rydeme/dispatch/offer.luau
+lib/rydeme/dispatch/taxi_radio.luau
 lib/rydeme/dispatch/tiers.luau
 lib/rydeme/driving/condition.luau
 lib/rydeme/driving/journey.luau
 lib/rydeme/economy/pay.luau
 lib/rydeme/economy/pump.luau
 lib/rydeme/economy/services.luau
+lib/rydeme/economy/taxi.luau
 lib/rydeme/locations/demand_map.luau
 lib/rydeme/locations/doors.luau
 lib/rydeme/locations/drops.luau
@@ -80,6 +83,7 @@ licenses/rdyeme_NotoSansCJK-LICENSE.txt
 rdyeme_drivers.luau
 rdyeme_partner.luau
 rydeme/media/branding/rdyeme_mark.png
+rydeme/media/branding/rdyeme_taxi.png
 rydeme/media/icons/rdyeme_icon.png
 rydeme/media/icons/rdyeme_menu.png
 rydeme/media/icons/rdyeme_partnerlogo.png
@@ -94,6 +98,9 @@ rydeme/media/icons/rydeme_leisure.png
 rydeme/media/icons/rydeme_nightlife.png
 rydeme/media/icons/rydeme_residential.png
 rydeme/media/icons/rydeme_shopping.png
+rydeme/media/icons/rydeme_hub.png
+rydeme/media/icons/rydeme_taxi.png
+rydeme/media/icons/rydeme_taxi_sms.png
 rydeme/media/icons/rydeme_transport.png
 rydeme/media/rdyeme_cjk.png
 rydeme/media/rdyeme_glyphs.png
@@ -101,3 +108,8 @@ rydeme/media/rdyeme_labels.png
 rydeme/media/rdyeme_masks.png
 rydeme/media/rdyeme_px.png
 rydeme/media/rdyeme_round.png
+rydeme/media/rentals/allander.png
+rydeme/media/rentals/granger.png
+rydeme/media/rentals/sojourn.png
+rydeme/media/rentals/stanier.png
+rydeme/media/rentals/vivanite.png

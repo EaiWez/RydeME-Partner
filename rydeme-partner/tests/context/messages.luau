@@ -301,7 +301,69 @@ do
     end
     Pref.values.demandAlerts=false
 end
+do
+    local priorNative,priorPicture=vise.native.call,vise.gameui.picture_load
+    local taxiKey="0x123456789012ABCD"
+    vise.gameui.picture_load=function(path,name)
+        if name=="rydeme_taxi_sms" and path=="rydeme/media/icons/rydeme_taxi_sms.png" then return taxiKey end
+        return priorPicture(path,name)
+    end
+    local senderName,picture
+    vise.native.call=function(k,s,id,sender,title,body,cue,icon,...)
+        if k=="VISE::_PHONE_NOTIFY" then
+            senderName=buffer.readstring(sender,0,buffer.len(sender)-1)
+            picture=icon
+            return 1
+        end
+        return priorNative(k,s,id,sender,title,body,cue,icon,...)
+    end
+    J.taxiActive=true
+    J.message("Passenger","Waiting")
+    J.taxiActive=false
+    J.tickBanner(false,nil)
+    check(senderName=="RydeTaxi" and picture==taxiKey,"pending taxi SMS retains taxi badge")
+    J.message("Passenger","Waiting") J.tickBanner(false,nil)
+    check(senderName=="RydeME Partner" and picture==registered,"ordinary service restores original badge")
+    J.message("RydeTaxi repair","Paid") J.tickBanner(false,nil)
+    check(senderName=="RydeTaxi" and picture==taxiKey,"offline repair receipt badge")
+    vise.native.call,vise.gameui.picture_load=priorNative,priorPicture
+end
+do
+    local api,attempts=vise.native.call,0
+    local time=require("rydeme/core/util")
+    vise.native.call=function(k,...)
+        if k=="VISE::_PHONE_NOTIFY" then
+            attempts+=1
+            if attempts~=2 then error("vise.native.call failed: unavailable") end
+            return 77
+        end
+        return api(k,...)
+    end
+    J.message("RydeTaxi repair","Covered")
+    J.tickBanner(false,nil)
+    local row=J.messages[1]
+    time.clock+=.4 J.tickBanner(false,nil)
+    check(attempts==1,"notification retry waits")
+    time.clock+=.2 J.tickBanner(false,nil)
+    time.clock+=2 J.tickBanner(false,nil)
+    check(attempts==2 and J.messages[1]==row,"single receipt after recovery")
+    local rider={phase="wait"}
+    J.message("Passenger","Waiting",rider)
+    J.tickBanner(false,rider)
+    rider.phase="done"
+    time.clock+=1 J.tickBanner(false,rider)
+    check(attempts==3,"stale passenger suppresses retry")
+    J.message("RydeTaxi repair","Covered")
+    for i=1,6 do time.clock+=2 J.tickBanner(false,nil) end
+    check(attempts==7 and J.queue[#J.queue].taxi,"bounded fallback")
+    table.clear(J.queue)
+    vise.native.call=api
+end
 broken=true
+J.message("RydeTaxi repair","$0 deducted. Covered by your collision waiver.")
+J.tickBanner(false,nil)
+check(J.queue[#J.queue].taxi and J.queue[#J.queue].detail:find("Waiver"),"taxi receipt fallback")
+table.clear(J.queue)
 for i=1,4 do J.message("Passenger","Message "..i) J.tickBanner(false,nil) end
 check(#J.messages==3 and J.messages[1].body=="Message 4" and J.messages[3].body=="Message 2","fallback and cap")
 check(not natives["VISE::_ADD_TEXT_MESSAGE"] and credits==0,"no save SMS or extra credit")

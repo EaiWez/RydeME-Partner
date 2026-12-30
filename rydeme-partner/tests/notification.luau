@@ -198,6 +198,16 @@ local function snapshot(tag,fn)
 end
 local example={heading="RydeXL",amount="$80",pickup="Port Gellhorn",destination="Ambrosia",
     near="0.8 km",far="4.1 km",pax=1,surge=1.5,bonus=27,footer="Solo  /  1 pickup"}
+do
+    local dispatch=table.clone(example)
+    dispatch.rideId,dispatch.taxiSource="RydeTaxi","App"
+    dispatch.pickup,dispatch.destination="Banner Hotel & Spa","VCIA Central Terminal"
+    dispatch.amount,dispatch.surge,dispatch.bonus="$46",1.2,5
+    local prepared=N.prepare(dispatch)
+    check(prepared.info.heading=="RydeTaxi Dispatch" and prepared.info.note=="Metered fare + up to $6 wait","taxi dispatch copy")
+    dispatch.taxiSource="Stand"
+    check(N.prepare(dispatch).info.heading=="RydeTaxi","stand stays separate")
+end
 snapshot("solo",function() assert(N.draw(N.prepare(example),27,30)) end)
 expect("$80") expect("Surge 1.50x  +$27") expect("ETA --")
 example.heading,example.amount,example.pax,example.footer="RydePlus XL","$112",2,"Group  /  1 pickup"

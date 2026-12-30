@@ -25,15 +25,32 @@ local function cstr(text)
     buffer.writestring(b,0,text)
     return b
 end
-local function banner(title,body)
+J.taxiActive=false
+-- The HUD can draw the 1254px badge, but the native phone rejects it.
+-- Cache the 256px taxi icon within this script's picture registration.
+local taxiPicture=nil
+local function taxiSender()
+    if taxiPicture then return taxiPicture end
+    local ui=vise.gameui
+    if not ui or not ui.picture_load then return 0 end
+    local ok,key=pcall(ui.picture_load,"rydeme/media/icons/rydeme_taxi_sms.png","rydeme_taxi_sms")
+    if ok and ((type(key)=="string" and key:match("^0[xX]%x+$")) or (type(key)=="number" and key>0)) then
+        taxiPicture=key
+        return key
+    end
+    return 0
+end
+local function banner(title,body,taxi)
     if supported==nil then
         local ok,hash=pcall(vise.native.resolve,nativeName)
         supported=ok and type(hash)=="string" and hash~=""
         if not supported then U.log("Native messages unavailable, using Driver updates") end
     end
     if not supported then return false end
+    local picture=if taxi then taxiSender() else icon
     local result=vise.native.call(nativeName,"u32,buf,buf,buf,u32,u64,u32->u32",
-        vise.joaat("rydeme_partner"),cstr("RydeME Partner"),cstr(title),cstr(body),0,icon,4000)
+        vise.joaat(if taxi then "rdyeme_taxi" else "rydeme_partner"),cstr(if taxi then "RydeTaxi" else "RydeME Partner"),
+        cstr(title),cstr(body),0,picture,4000)
     return if type(result)=="number" and result>0 then result else nil
 end
 
@@ -45,12 +62,13 @@ function J.clearMessages()
     table.clear(J.messages)
 end
 local render
-local function record(title,body,uiOnly,rider)
+local function record(title,body,uiOnly,rider,taxi)
     if type(body)~="string" or body=="" then return end
     local q=J.messages
     if #q==3 then table.remove(q) end
     table.insert(q,1,{title=title,body=body})
-    if not uiOnly then pending={title=title,body=body,rider=rider,at=U.clock} end
+    if not uiOnly then pending={title=title,body=body,rider=rider,at=U.clock,
+        taxi=taxi or J.taxiActive or title:find("^RydeTaxi")~=nil} end
     U.log("Driver updates / "..(if P.dev() then "Test / " else "")..title.." / "..body)
 end
 local pickupTitle="No reachable pickups nearby"
@@ -62,7 +80,7 @@ function J.pickupWarning(vans,repeatOnly,stillSearching)
     if repeatOnly then
         if not Pref.values.demandAlerts or pending or #J.queue>0 then return false end
         -- The reminder reuses the first Driver update, without a duplicate row.
-        pending={title=title,body=body,at=U.clock,repeatOnly=true}
+        pending={title=title,body=body,at=U.clock,taxi=J.taxiActive,repeatOnly=true}
     else
         for i,row in J.messages do
             if row.title==pickupTitle then table.remove(J.messages,i) break end
@@ -142,6 +160,7 @@ function J.dispatcher(history,tip,world,stillIdle)
     pending.stillIdle=stillIdle
     history.alertZone,history.alertSlot,history.alertLevel,history.alertWet=zone,slot,sample.level,wet
     history.nextAlert=U.clock+demand.adviceCooldown
+    return true
 end
 function J.tickBanner(appOpen,job)
     local b=pending
@@ -175,11 +194,32 @@ function J.tickBanner(appOpen,job)
         b.closed=b.closed or U.clock
         if U.clock-b.closed<0.5 then return end
     end
+    if b.retryAt and U.clock<b.retryAt then return end
     pending=nil
     -- Keep the full advice on Home and in Driver updates. The native heading is narrower.
     local heading=if b.title==pickupTitle then "No reachable pickups" else b.title
-    local ok,id=pcall(banner,heading,b.body)
-    if not ok then supported=false end
+    local ok,id=pcall(banner,heading,b.body,b.taxi or J.taxiActive)
+    if not ok then
+        supported=nil
+        -- An unavailable transport rejected the call before queueing. Never
+        -- replay a successful submission or an ambiguous native error.
+        local unavailable=tostring(id):find("call failed: unavailable",1,true)
+        local retries=b.retries or 0
+        if unavailable and retries<3 and U.clock-b.at<12 then
+            b.retries=retries+1
+            b.retryAt=U.clock+0.5*2^retries
+            pending=b
+            U.log("Phone transport unavailable / retry "..b.retries.." / "..heading)
+            return
+        end
+        U.log("Phone notification rejected / "..tostring(id))
+    end
+    if (not ok or not id) and b.title:find("^RydeTaxi ") then
+        -- Keep one inbox receipt even if the native phone is unavailable.
+        local detail=b.body:match("^%$%d+ deducted%.") or b.body
+        if b.body:find("collision waiver",1,true) then detail="Waiver covered the repair ($0)" end
+        J.notify(b.title,detail,false,nil,nil,nil,true)
+    end
     U.log(string.format("Banner %s / %s / delay=%.1fs",if ok and id then "queued id="..tostring(id)
         else "unavailable",b.title,U.clock-b.at))
 end
@@ -268,6 +308,7 @@ local function restore()
 end
 restore()
 function J.switch(old,reset)
+    J.taxiActive=false
     table.clear(bags)
     if reset then sessions[old]=nil
     else sessions[old]={count=J.count,memory=memory,writable=writable,head=head,prefix=prefix} end
@@ -284,7 +325,13 @@ local phoneTitles={
     ["Suspension ended"]="suspension_ended_title", ["Second pickup"]="second_pickup_title",
     ["Rider waiting"]="rider_waiting_title",
 }
-function J.notify(title, detail, warning, value, template, field)
+-- Capture the job on the HUD event itself. The ride may have ended by display time.
+function J.jobNotice(record,title,detail,warning,value,template,field)
+    local taxi=record and record.row and record.row.service=="RydeTaxi"
+    J.notify(title,detail,warning,value,template,field,taxi)
+end
+function J.notify(title, detail, warning, value, template, field,taxi)
+    taxi=taxi or J.taxiActive
     -- Never rewrite financial amounts, warnings or directions.
     if Pref.values.humour and not warning then
         if title=="Booking missed" and detail=="No rating penalty" then
@@ -311,7 +358,7 @@ function J.notify(title, detail, warning, value, template, field)
         end
     end
     local last = q[#q]
-    if last and last.title == title and last.detail == detail and last.value == value then return end
+    if last and last.title == title and last.detail == detail and last.value == value and last.taxi==(taxi==true) then return end
     if warning and title~="History storage unavailable" then
         for i=#q,1,-1 do
             local t=q[i].title
@@ -342,10 +389,10 @@ function J.notify(title, detail, warning, value, template, field)
                 body=earned..". "..body
             end
         end
-        J.message(render(phoneTitle,title),body)
+        record(render(phoneTitle,title),body,false,nil,taxi)
     end
     if #q >= 4 then table.remove(q,1) end
-    q[#q+1] = {title=title,detail=detail or "",warning=warning,value=value,untilAt=0}
+    q[#q+1] = {title=title,detail=detail or "",warning=warning,value=value,taxi=taxi==true,untilAt=0}
     U.log("notice " .. title .. " / " .. (detail or "") .. (if value then " / "..value else ""))
 end
 function J.current()
@@ -500,7 +547,7 @@ function J.begin(ticket, info, meters,stars,reviews)
     state.ticket=ticket
     row.grace=state.graceTime
     persist(row,true)
-    J.notify("Booking accepted","Head to "..info.pickup)
+    J.jobNotice(state,"Booking accepted","Head to "..info.pickup)
     return state
 end
 function J.nextPickup(s,meters,third)
@@ -516,8 +563,8 @@ function J.nextPickup(s,meters,third)
     if third then
         local detail="2 riders aboard, head to "..s.row.via3
         J.message("Third pickup",detail)
-        J.notify("Third pickup",detail)
-    else J.notify("Second pickup","1 rider aboard, head to "..s.row.via,false,nil,"second_pickup",s.row.via) end
+        J.jobNotice(s,"Third pickup",detail)
+    else J.jobNotice(s,"Second pickup","1 rider aboard, head to "..s.row.via,false,nil,"second_pickup",s.row.via) end
 end
 function J.time(t)
     local n=math.ceil(math.abs(t))
@@ -563,7 +610,7 @@ function J.approach(s, arrived)
         if not arrived then pickupPrompt(s,true) end
     elseif not arrived and late>0 and late<=s.graceTime and not s.grace then
         s.grace=true
-        J.notify("Grace period","Reach pickup to avoid a deduction",true)
+        J.jobNotice(s,"Grace period","Reach pickup to avoid a deduction",true)
     elseif not arrived and late>=-30 and late<=0 and not s.warned then
         s.warned=true
         pickupPrompt(s,false)
@@ -575,9 +622,9 @@ function J.approach(s, arrived)
         -- Shared has a separate clock and one boarding tracker per stop.
         -- A late charge is a financial warning, not a routine arrival.
         if fee>0 then
-            J.notify("At pickup","Late pickup, -"..fee.."% fare",true)
+            J.jobNotice(s,"At pickup","Late pickup, -"..fee.."% fare",true)
         elseif s.row.kind~="Shared" then
-            J.notify("At pickup",if s.row.kind=="Group" then "Wait for boarding" else "Wait for the passenger")
+            J.jobNotice(s,"At pickup",if s.row.kind=="Group" then "Wait for boarding" else "Wait for the passenger")
         end
     end
     return false
@@ -632,6 +679,12 @@ function J.finish(s,status,reason,result,review,rating)
     end
     row.stars=review or 0
     if result then
+        -- Keep the original quote indexed until the payment claim has been
+        -- reserved. Only the completed receipt includes verified waiting.
+        if row.service=="RydeTaxi" and result.gross then
+            row.quoted,row.gross=row.gross,result.gross
+            row.waiting,row.counter=result.waiting,result.counter
+        end
         row.reward=result.reward or 0
         row.incentive=result.incentive or 0
         if row.stop1 then row.completedStops=if row.stop2 then 3 else 2 end
@@ -655,7 +708,7 @@ function J.finish(s,status,reason,result,review,rating)
             row.status="Unconfirmed"
             row.reason="Check payment and history"
             memory[row.id]=row
-            J.notify(row.status,row.reason,true)
+            J.jobNotice(s,row.status,row.reason,true)
             return false
         end
     end
@@ -674,14 +727,14 @@ function J.finish(s,status,reason,result,review,rating)
         elseif row.incentive>0 then key,amount="payment_incentive",row.incentive
         elseif row.reward>0 then key,amount="payment_bonus",row.reward
         elseif fees>0 then key,amount="payment_deductions",fees end
-        J.notify("Ride complete",detail,false,if result.simulated then nil elseif row.total==0 then "$0" else "+$"..row.total,
+        J.jobNotice(s,"Ride complete",detail,false,if result.simulated then nil elseif row.total==0 then "$0" else "+$"..row.total,
             key,if amount then "$"..amount else nil)
     else
-        J.notify(status,if status=="Pickup cancelled" then "Unsafe area"
+        J.jobNotice(s,status,if status=="Pickup cancelled" then "Unsafe area"
             elseif status=="Unconfirmed" then "Check your payment records." else detail,true)
     end
     if row.stars>0 then
-        J.notify("Driver rating",if result then "Passenger review" else "Cancellation rating",false,row.stars.." of 5")
+        J.jobNotice(s,"Driver rating",if result then "Passenger review" else "Cancellation rating",false,row.stars.." of 5")
     end
     return true
 end

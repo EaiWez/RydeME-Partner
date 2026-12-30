@@ -1,6 +1,6 @@
 --!strict
 -- Passenger acquisition, seat tasks and release. The ride owns the job and its deadlines.
--- As in dev.1, VISE queues creation and the subsequent model scan is heuristic.
+-- Street requests use exact tracked handles. Ordinary creation retains its model scan.
 local Group = require("rydeme/dispatch/group")
 local Pilot = require("rydeme/passengers/pilot")
 local H = require("vise_helpers")
@@ -11,6 +11,7 @@ local Board = require("rydeme/passengers/boarding")
 local Fare = require("rydeme/passengers/fare")
 local Cleanup = require("rydeme/passengers/cleanup")
 local Walk = require("rydeme/passengers/walk")
+local Doors = require("rydeme/locations/doors")
 local Nav = require("rydeme/locations/nav")
 local Donor = require("rydeme/passengers/donor")
 local Journal = require("rydeme/notifications/journal")
@@ -20,6 +21,7 @@ local Exit = require("rydeme/passengers/exit")
 local U = require("rydeme/core/util")
 local Behaviour = require("rydeme/passengers/behaviour")
 local Conversation = require("rydeme/passengers/speech")
+local Spawn = require("rydeme/passengers/spawn")
 local M = {}
 type Job = Behaviour.Job
 type Point = { x: number, y: number, z: number }
@@ -104,17 +106,20 @@ end
 local function take_fare(j: Job, ped: string, how: string)
     Peds.served(ped,j.model)
     j.fare = ped
-    call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "h,b,b->", ped, true, true)
+    if how~="stand walker" then
+        call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "h,b,b->", ped, true, true)
+    end
     call("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", "h,b->", ped, true)
     -- A panicking passenger leaves a moving car.
-    call("PED::SET_PED_CONFIG_FLAG", "h,i32,b->", ped, PCF_DISABLE_PANIC_IN_VEHICLE, true)
-    call("PED::SET_PED_CONFIG_FLAG", "h,i32,b->", ped, PCF_DONT_CLOSE_VEHICLE_DOOR, false)
-    -- As the game's scripts turn gestures on for someone who speaks to the player.
-    call("PED::SET_PED_CAN_PLAY_GESTURE_ANIMS", "h,b,i32->", ped, true, 2)
+    if how~="stand walker" then
+        call("PED::SET_PED_CONFIG_FLAG", "h,i32,b->", ped, PCF_DISABLE_PANIC_IN_VEHICLE, true)
+        call("PED::SET_PED_CONFIG_FLAG", "h,i32,b->", ped, PCF_DONT_CLOSE_VEHICLE_DOOR, false)
+        call("PED::SET_PED_CAN_PLAY_GESTURE_ANIMS", "h,b,i32->", ped, true, 2)
+    end
     Behaviour.choose(j)
     befriend(ped)
     -- A spawned ped without a task hangs a little above the ground until it gets one.
-    call("ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY", "h,b->b", ped, false)
+    if how~="stand walker" then call("ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY", "h,b->b", ped, false) end
     local spot = j.spot
     local how_wait = Behaviour.start(j, ped, how)
     if j.info and j.info.rideId=="RydeVans" then
@@ -168,32 +173,326 @@ local function prepare_spawn(j: Job): Point
     return j.spawn_at or spot
 end
 
+-- The invitation owns exactly one request. A late result is disposal-only.
+-- Never hand a queued request to the ordinary model/proximity search.
+local street:any=nil
+local streetSerial=0
+local HAIL_DONOR_RANGE=100
+local emptyHandle=string.rep("\0",16)
+local function uncertain(t:any,why:string)
+    if not t.uncertain then
+        log("Street hail suspended / "..why)
+        -- The other providers use model/proximity scans. They must not
+        -- accidentally bind an unidentified late arrival to a future job.
+        if t.model then Pilot.quarantine(t.model) end
+        t.uncertain=true
+    end
+    t.cancelled=true
+end
+
+local function streetPoll(t:any)
+    if not t.request or t.uncertain then return end
+    if not t.terminal then
+        local ok,state,ped=pcall(H.create_result,t.request)
+        if not ok or state==1 then return end
+        if state==2 then
+            if type(ped)~="string" or #ped~=16 or ped==emptyHandle then
+                uncertain(t,"invalid tracked handle")
+            else
+                t.ped=ped
+            end
+        elseif state==3 then
+            t.cancelled=true
+        else
+            uncertain(t,"unknown tracked result "..tostring(state))
+            return
+        end
+        t.terminal=true
+    end
+    local ok,released=pcall(H.create_release,t.request)
+    if ok and released==true then t.request=nil end
+end
+
+local function streetClaim(t:any):boolean
+    local ped=t.ped
+    if not ped then return false end
+    if not t.claimed then
+        if not exists(ped) or not candidate(t,ped,t.spot) then
+            uncertain(t,"arrival identity not confirmed")
+            return false
+        end
+        Cleanup.claim(ped,t.cab,t.model,t.ticket)
+        t.guard=Cleanup.guard(ped)
+        t.claimed=true
+    end
+    return Cleanup.matches(ped,t.cab,t.ticket) and Cleanup.location(ped,t.cab)=="outside"
+end
+
+-- Safe even when the app is closed or the cab has gone offline. An invalid
+-- result or uncertain identity blocks new invitations for this world.
+function M.streetDrain(unloading:boolean?)
+    local t=street
+    if not t then return end
+    if unloading and not t.cancelled then
+        t.cancelled=true
+        Spawn.close(t.lead)
+    end
+    if not t.cancelled then return end
+    if t.window and t.ped then Walk.forget(t.ped) t.window=nil end
+    if not unloading and U.clock<(t.retryAt or 0) then return end
+    t.retryAt=U.clock+(if U.clock-t.started>10 then 1 else 0.1)
+    streetPoll(t)
+    local ped=t.ped
+    if ped and not t.uncertain then
+        local read,alive=call("ENTITY::DOES_ENTITY_EXIST","h->b",ped)
+        if read and alive==false then
+            if t.claimed and Cleanup.guard(ped)==t.guard then Cleanup.handoff(ped,true) end
+            t.ped=nil
+        elseif not t.deleting and streetClaim(t) then
+            if t.visible then
+                Fare.release(ped,t.cab,nil,nil,nil,nil,true)
+                t.ped=nil
+            else
+                -- Hidden tracked arrivals never joined the fare controller.
+                -- Only the exact, still owned, unoccupied actor may be removed.
+                local hidden,shown=call("ENTITY::IS_ENTITY_VISIBLE","h->b",ped)
+                if hidden and shown==false then
+                    t.deleting=true
+                    call("ENTITY::DELETE_ENTITY","buf->",handle_buffer(ped))
+                    local checked,present=call("ENTITY::DOES_ENTITY_EXIST","h->b",ped)
+                    if checked and present==false then Cleanup.handoff(ped,true) t.ped=nil end
+                end
+            end
+        elseif t.guard and t.guard.lost and Cleanup.guard(ped)==t.guard and t.guard.ticket==t.ticket then
+            -- Mission ownership or identity changed. Drop only our record.
+            Cleanup.handoff(ped,false)
+            t.ped=nil
+            log("Street hail ownership lost / actor left untouched")
+        end
+    end
+    if not t.request and not t.ped and not t.uncertain then street=nil
+    elseif unloading then log("Street hail cleanup unresolved on unload") end
+end
+
+function M.streetCancel(t:any)
+    if not t or t~=street or t.cancelled then return end
+    t.cancelled=true
+    Spawn.close(t.lead)
+    M.streetDrain(false)
+end
+
+-- Save replacement invalidates all old-world handles and path requests.
+function M.streetForget()
+    if street and street.request then log("Street hail pending at world replacement") end
+    street=nil
+end
+
+function M.streetStart(cab:string,origin:any):any
+    if street or not cab or not origin or not origin.wait or Cleanup.full()
+        or type(H.create_ped_tracked)~="function" or type(H.create_result)~="function"
+        or type(H.create_release)~="function" then return nil end
+    local driver=H.player_ped()
+    if not driver or H.current_vehicle(driver)~=cab then return nil end
+    streetSerial+=1
+    local ticket={id=-streetSerial,street=true}
+    local lead={ticket=ticket,ordinal=1,stage=1,placementV2=true,nextAt=U.clock,requests=0}
+    street={cab=cab,player=driver,pickup=origin,spot=origin.wait,spotReached=true,ticket=ticket,
+        info={rideId="RydeTaxi",purpose="Standard",kind="Solo",taxiSource="Street"},
+        lead=lead,started=U.clock}
+    return street
+end
+
+function M.streetValid(t:any):boolean
+    if not t or t~=street or t.cancelled or not t.visible or not t.ped or not t.claimed
+        or H.player_ped()~=t.player or H.current_vehicle(t.player)~=t.cab
+        or not Cleanup.matches(t.ped,t.cab,t.ticket)
+        or Cleanup.location(t.ped,t.cab)~="outside" then return false end
+    local fp=position(t.ped)
+    if not fp or math.abs(fp.z-t.spot.z)>1.5 then return false end
+    if t.window then
+        if distance(fp,t.spot)>t.window.range then return false end
+    elseif distance(fp,t.spot)>3 then return false end
+    local ok,dead=call("PED::IS_PED_DEAD_OR_DYING","h,b->b",t.ped,true)
+    local read,visible=call("ENTITY::IS_ENTITY_VISIBLE","h->b",t.ped)
+    return ok and dead==false and read and visible==true
+end
+
+-- Walk only the reserved, still-owned rider to the nearer front window.
+-- Let the driver negotiate from the curb if the route is blocked.
+function M.streetWindow(t:any,at:Point):boolean
+    if not M.streetValid(t) then return false end
+    local fp=position(t.ped)
+    if not fp then return false end
+    local w=t.window
+    if not w then
+        local left=Doors.offset(t.cab,-1.55,0.55,0)
+        local right=Doors.offset(t.cab,1.55,0.55,0)
+        if not left or not right then return true end
+        local goal=if distance(fp,left)<distance(fp,right) then left else right
+        local gap=distance(fp,goal)
+        if gap<0.9 or gap>12 or distance(goal,at)>3 then return true end
+        goal.z=t.spot.z
+        if not Walk.start(t.ped,goal,0.55,false,1.5,1.35) then return true end
+        t.window={last=U.clock,untilAt=U.clock+math.min(6,1.5+gap/1.3),range=distance(t.spot,goal)+3}
+        return false
+    end
+    local state=Walk.tick(t.ped,math.max(0,U.clock-w.last),0.35)
+    w.last=U.clock
+    if state=="walking" and U.clock<w.untilAt then return false end
+    Walk.forget(t.ped)
+    t.spot=position(t.ped) or fp
+    t.window=nil
+    call("TASK::TASK_TURN_PED_TO_FACE_ENTITY","h,h,i32,f32,f32,f32->",t.ped,t.cab,60000,-1.0,-1.0,-1.0)
+    return true
+end
+
+local function approach(t:any,q:Point):number
+    local dx,dy=t.at.x-q.x,t.at.y-q.y
+    return if dx*dx+dy*dy>=0.01 then math.deg(math.atan2(-dx,dy))%360 else street_heading(t,q)
+end
+
+local function submitStreet(t:any,model:string):boolean
+    local q=t.spot
+    t.model,t.submitted=model,U.clock
+    local ok,id=pcall(H.create_ped_tracked,model,q.x,q.y,q.z,approach(t,q))
+    if not ok or type(id)~="number" or not (id>0 and id<=0xFFFFFFFF and id%1==0) then
+        uncertain(t,"submission not confirmed")
+        return false
+    end
+    t.request=id
+    return true
+end
+
+function M.streetTick(t:any,at:Point?):(string,string?)
+    if not t or t~=street or t.cancelled then return "blocked",nil end
+    if t.visible then
+        if M.streetValid(t) then return "ready",t.ped end
+        M.streetCancel(t)
+        return "blocked",nil
+    end
+    if not at or distance(at,t.pickup)>150 or math.abs(at.z-t.pickup.z)>=2 or U.clock-t.started>6
+        or H.player_ped()~=t.player or H.current_vehicle(t.player)~=t.cab then
+        M.streetCancel(t)
+        return "blocked",nil
+    end
+    t.at=at
+    if not t.submitted then
+        local state=Spawn.lead(t,t.lead,at)
+        if state=="busy" then return "busy",nil end
+        if state~="done" then M.streetCancel(t) return "blocked",nil end
+        Spawn.close(t.lead)
+        local q=t.spot
+        if t.checkPlacement(q) then M.streetCancel(t) return "blocked",nil end
+        -- Donors supply appearance only. The tracked spawn is always ours.
+        local source=Peds.passer_by(q.x,q.y,q.z,HAIL_DONOR_RANGE,nil,nil,t.info)
+        if not source then
+            local held=Donor.get()
+            local near=if held then position(held) else nil
+            if near and distance(near,q)<=HAIL_DONOR_RANGE then source=held end
+        end
+        local model=if source and exists(source) then model_of(source) else nil
+        if not model or Pilot.blocked(model) or Cleanup.guard(source) or Cleanup.owner(source) then
+            log("Street hail / No eligible donor within 100 m")
+            M.streetCancel(t)
+            return "blocked",nil
+        end
+        t.source=source
+        if not submitStreet(t,model) then return "blocked",nil end
+        return "busy",nil
+    end
+    streetPoll(t)
+    if t.cancelled then M.streetDrain(false) return "blocked",nil end
+    if t.request or not t.ped then return "busy",nil end
+    local ped=t.ped
+    local ok,human=call("PED::IS_PED_HUMAN","h->b",ped)
+    local read,dead=call("PED::IS_PED_DEAD_OR_DYING","h,b->b",ped,true)
+    if not ok or human~=true or not read or dead~=false or not candidate(t,ped,t.spot)
+        or not dress(t,ped,t.spot,t.spot) or not streetClaim(t) then
+        M.streetCancel(t)
+        return "blocked",nil
+    end
+    call("ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY","h,b->b",ped,false)
+    call("ENTITY::RESET_ENTITY_ALPHA","h->",ped)
+    if not call("ENTITY::SET_ENTITY_VISIBLE","h,b->",ped,true) then M.streetCancel(t) return "blocked",nil end
+    t.visible=true
+    if not M.streetValid(t) then M.streetCancel(t) return "blocked",nil end
+    return "ready",ped
+end
+
+function M.streetAdopt(t:any,j:any):boolean
+    if not j or j.fare or not j.info or j.info.taxiSource~="Street" or not j.ticket
+        or not M.streetValid(t) or j.cab~=t.cab or j.pickup~=t.pickup
+        or not Cleanup.adoptStreet(t.ped,j.cab,t.ticket,j.ticket) then return false end
+    street=nil
+    j.spot,j.spotReached,j.spotWalk=t.spot,t.spotReached,t.spotWalk
+    j.localLead,j.spawn_decided,j.spawnPrepared,j.door_done=true,true,true,true
+    j.model,j.variant,j.groupQueuedAt=t.model,"street",t.submitted
+    j.noticed,j.hailed=true,true
+    take_fare(j,t.ped,"street")
+    t.ped=nil
+    return true
+end
+
 function M.make_fare(j: Job): boolean
+    -- Street's first passenger must be the one who hailed the cab. Only
+    -- companions may enter the normal creation pipeline on that booking.
+    if j.info and j.info.taxiSource=="Street" and not j.ordinal then return false end
+    if street and street.submitted and j.spot and distance(street.spot,j.spot)<12 then return false end
     if Cleanup.full() then log("Passenger exits pending / acquisition deferred") return false end
     local donor=j.appearanceDonor
     if j.appearanceFailed then return false end
-    if not donor and Pilot.begin(j, prepare_spawn, street_heading,j.info~=nil and j.info.kind~=nil) then return true end
+    -- Try each seat independently, before the donor-copy and wardrobe fallbacks.
+    local streetParty=j.info~=nil and j.info.taxiSource=="Street"
+    local stand=not donor and j.info~=nil and j.info.taxiSource=="Stand"
+    local localSource,localRank=nil,nil
+    if stand then
+        local q=j.spot :: Point
+        local walker,model=Peds.standWalker(q,j.info,j.excludeModel,j.otherModel)
+        if walker and model and not Donor.holds(walker) and Peds.ordinary(walker)
+            and call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY","h,b,b->",walker,true,false) then
+            local ok,owned=call("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",walker)
+            if ok and owned==true and model_of(walker)==model then
+                Cleanup.claim(walker,j.cab,model,j.ticket)
+                local guard=Cleanup.guard(walker)
+                if guard and guard.ticket==j.ticket then
+                    guard.ambient=true
+                    j.model=model
+                    take_fare(j,walker,"stand walker")
+                    return true
+                end
+            end
+        end
+        log("Taxi stand / No eligible walker, using passenger fallback")
+        localSource,localRank=Peds.passer_by(q.x,q.y,q.z,30,nil,j.excludeModel,j.info,j.otherModel)
+        local m=if localSource then model_of(localSource) else nil
+        if not m or Pilot.blocked(m) or Cleanup.guard(localSource) or Cleanup.owner(localSource)
+            or j.tries>=SPAWN_TRIES then localSource=nil end
+    end
+    if not streetParty and not localSource and not donor and Pilot.begin(j, prepare_spawn, street_heading,j.info~=nil and j.info.kind~=nil) then return true end
     -- Only allow a direct or related local match after verified recovery fails.
-    if not donor and Pilot.strict() then
+    if not streetParty and not localSource and (stand or (not donor and Pilot.strict())) then
         log("Strict passenger unavailable / "..tostring(j.info.purpose))
         return false
     end
     local began=vise.time.clock()
     local spot = j.spot :: Point
-    local source,rank = Peds.passer_by(spot.x, spot.y, spot.z, SOURCE_RANGE,nil,j.excludeModel,j.info,j.otherModel)
-    if not source or (rank and rank>1) then
-        local ped = H.player_ped()
-        local here = if ped ~= nil then position(ped) else nil
-        if here ~= nil and distance(here,spot)>5 then
-            local nearby,otherRank = Peds.passer_by(here.x, here.y, here.z, SOURCE_RANGE,nil,j.excludeModel,j.info,j.otherModel)
-            if nearby and (not source or otherRank<rank) then source,rank=nearby,otherRank end
+    local source,rank = localSource,localRank
+    if not stand then
+        source,rank = Peds.passer_by(spot.x, spot.y, spot.z, SOURCE_RANGE,nil,j.excludeModel,j.info,j.otherModel)
+        if not source or (rank and rank>1) then
+            local ped = H.player_ped()
+            local here = if ped ~= nil then position(ped) else nil
+            if here ~= nil and distance(here,spot)>5 then
+                local nearby,otherRank = Peds.passer_by(here.x, here.y, here.z, SOURCE_RANGE,nil,j.excludeModel,j.info,j.otherModel)
+                if nearby and (not source or otherRank<rank) then source,rank=nearby,otherRank end
+            end
         end
-    end
-    if not source or (rank and rank>1) then
-        local held,heldRank=Donor.get(j.excludeModel,j.otherModel,j.info)
-        if held and (not source or heldRank<rank) then
-            source,rank=held,heldRank
-            log("outfit from the donor held on the way")
+        if not source or (rank and rank>1) then
+            local held,heldRank=Donor.get(j.excludeModel,j.otherModel,j.info)
+            if held and (not source or heldRank<rank) then
+                source,rank=held,heldRank
+                log("outfit from the donor held on the way")
+            end
         end
     end
     if donor then

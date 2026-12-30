@@ -16,6 +16,9 @@ local RAW,WHITE,LIGHT,MUTED = {255,255,255},{247,244,255},{224,217,234},{195,182
 local TRACK,LINE = {61,53,77},{100,85,124}
 local PURPLE,GREEN,AMBER,RED = 1,2,3,4
 local colors = {{185,151,255},{116,232,185},{255,196,109},{255,128,142}}
+local YELLOW,GOLD_TRACK={255,204,35},{77,67,38}
+-- Reuse the original rounded surfaces and the amber stripe from the HUD atlas.
+local TAXI_TINT={255,255,145}
 local icons = {check=0,clock=1,pin=2,users=3,warn=4,shield=5,money=6,star=7,fuel=8,seat=9,route=10,close=11}
 
 local function anchor(sw:number,sh:number,h:number): (number,number)
@@ -86,6 +89,7 @@ function M.prepare(info:any): any
     if not Pref.values.card or not Config.bookingCard or not info or not Draw.ready() then return nil end
     local c:any=table.clone(info)
     c.heading=if info.rideId then Config.rideName(info.rideId) else info.heading or info.title
+    if info.taxiSource=="App" then c.heading="RydeTaxi Dispatch" end
     if not Draw.supports(c.heading,"bold") then return nil end
     local count=if info.drops then #info.drops else 1
     local pickups=if info.via3 then 3 elseif info.via then 2 else 1
@@ -96,6 +100,7 @@ function M.prepare(info:any): any
     c.eta=if info.minutes then "ETA "..info.minutes.." min" else "ETA --"
     c.badge=if info.surge and info.surge>1 then string.format("Surge %.2fx  +$%d",info.surge,info.bonus) else nil
     local notes={}
+    if info.clue then table.insert(notes,"Home to negotiate") elseif info.taxiSource then table.insert(notes,"Metered fare + up to $6 wait") end
     if info.test then table.insert(notes,"No payout") end
     if (info.extra or 0)>0 then table.insert(notes,(if info.test then "+" else "Stop +")..info.extra.."s") end
     if (info.distanceBonus or 0)>0 then table.insert(notes,"Dist max $"..info.distanceBonus) end
@@ -162,25 +167,30 @@ end
 function M.draw(card:any,left:number,duration:number):boolean
     local c=card.info
     local fraction=math.clamp(left/duration,0,1)
-    local accent=colors[if fraction<=0.2 then RED elseif fraction<=0.4 then AMBER else GREEN]
+    local taxi=c.taxiSource~=nil or c.rideId=="RydeTaxi"
+    local brand=if taxi then YELLOW else colors[PURPLE]
+    local highlight=if taxi then YELLOW else colors[AMBER]
+    local track=if taxi then GOLD_TRACK else TRACK
+    local accent=if taxi then YELLOW else colors[if fraction<=0.2 then RED elseif fraction<=0.4 then AMBER else GREEN]
     local ok,why=Draw.on_screen(card.aspect,scale(card.aspect),function(sw:number,sh:number)
         local x,y=anchor(sw,sh,c.height)
-        Draw.hudArt(x,y,W,c.height,0,0,W,H,RAW)
-        Draw.menu(if c.rideId=="Moto" then "bike" else "car",x+11,y+8,24,24,colors[PURPLE],1)
-        line(x+43,y+20,c.heading,"bold",19,140,colors[PURPLE],false,"offer")
+        Draw.hudArt(x,y,W,c.height,0,0,W,H,if taxi then TAXI_TINT else RAW)
+        if taxi then Draw.taxiBadge(x+11,y+8,24)
+        else Draw.menu(if c.rideId=="Moto" then "bike" else "car",x+11,y+8,24,24,colors[PURPLE],1) end
+        line(x+43,y+20,c.heading,"bold",if c.taxiSource=="App" then 15 else 19,140,brand,false,"offer")
         line(x+246,y+20,c.riders,"medium",13,56,LIGHT,true)
         line(x+292,y+20,math.ceil(left).."s","bold",18,42,accent,true)
-        Draw.rect(x+11,y+39,282,3,TRACK)
+        Draw.rect(x+11,y+39,282,3,track)
         Draw.rect(x+11,y+39,282*fraction,3,accent)
         Draw.line(x+12,y+66,"Est.","medium",13,MUTED)
-        line(x+42,y+64,c.amount or "--","bold",27,106,RAW)
-        if c.badge then line(x+12,y+86,c.badge,"semibold",12,141,colors[AMBER]) end
-        Draw.menu("panel",x+160,y+50,133,23,{215,181,255},1)
-        line(x+284,y+62,c.label,"semibold",12,116,colors[PURPLE],true)
+        line(x+42,y+64,c.amount or "--","bold",27,106,if taxi then YELLOW else RAW)
+        if c.badge then line(x+12,y+86,c.badge,"semibold",12,141,highlight) end
+        Draw.menu("panel",x+160,y+50,133,23,if taxi then YELLOW else {215,181,255},1)
+        line(x+284,y+62,c.label,"semibold",12,116,brand,true)
         Draw.menu("clock",x+271-math.min(74,Draw.width(c.eta,"medium",12)),y+79,14,14,LIGHT,1)
         line(x+291,y+86,c.eta,"medium",12,74,LIGHT,true)
-        Draw.rect(x+11,y+99,282,1,TRACK)
-        Draw.rect(x+17,y+115,1,c.rows[#c.rows].y-115,LINE)
+        Draw.rect(x+11,y+99,282,1,track)
+        Draw.rect(x+17,y+115,1,c.rows[#c.rows].y-115,if taxi then GOLD_TRACK else LINE)
         for _,r in c.rows do
             local cy=y+r.y
             Draw.hudArt(x+12,cy-5,11,11,if r.drop then 336 else 320,172,12,12,RAW)
@@ -190,29 +200,30 @@ function M.draw(card:any,left:number,duration:number):boolean
             if r.km~="" then line(x+292,cy,r.km,"semibold",13,64,LIGHT,true) end
         end
         if c.note then
-            Draw.rect(x+11,y+c.height-38,282,1,TRACK)
-            Draw.menu("money",x+12,y+c.height-28,18,18,colors[AMBER],1)
-            line(x+38,y+c.height-19,c.note,"semibold",13,253,colors[AMBER],false,"simulation")
+            Draw.rect(x+11,y+c.height-38,282,1,track)
+            Draw.menu("money",x+12,y+c.height-28,18,18,highlight,1)
+            line(x+38,y+c.height-19,c.note,"semibold",13,253,highlight,false,"simulation")
         end
     end)
     if not ok then U.log("booking card failed, using objective: "..tostring(why)) end
     return ok
 end
 
-local function panel(x:number,y:number,title:string,detail:string,icon:number,tone:number,value:string?,progress:number?)
-    local accent=colors[tone]
-    Draw.hudArt(x,y,W,68,0,188+(tone-1)*76,W,68,RAW)
-    Draw.hudArt(x+21,y+24,20,20,320+icon%4*44,4+math.floor(icon/4)*44,36,36,accent)
+local function panel(taxi:boolean,x:number,y:number,title:string,detail:string,icon:number,tone:number,value:string?,progress:number?)
+    local accent=if taxi then YELLOW else colors[tone]
+    Draw.hudArt(x,y,W,68,0,188+((if taxi then AMBER else tone)-1)*76,W,68,if taxi then TAXI_TINT else RAW)
+    if taxi then Draw.taxiBadge(x+17,y+20,28)
+    else Draw.hudArt(x+21,y+24,20,20,320+icon%4*44,4+math.floor(icon/4)*44,36,36,accent) end
     local room=235
     if value then
         local size=if icon==icons.money then 22 else 19
         room-=math.min(92,Draw.width(value,"bold",size))+9
         line(x+292,y+34,value,"bold",size,92,accent,true)
     end
-    line(x+57,y+(if progress then 18 elseif detail=="" then 34 else 24),title,"bold",16,room,if icon==icons.money then accent else WHITE,false,"heading")
+    line(x+57,y+(if progress then 18 elseif detail=="" then 34 else 24),title,"bold",16,room,if taxi or icon==icons.money then accent else WHITE,false,"heading")
     line(x+57,y+(if progress then 38 else 45),detail,"medium",13,room,LIGHT)
     if progress then
-        Draw.rect(x+57,y+54,room,3,TRACK)
+        Draw.rect(x+57,y+54,room,3,if taxi then GOLD_TRACK else TRACK)
         Draw.rect(x+57,y+54,room*math.clamp(progress,0,1),3,accent)
     end
 end
@@ -241,25 +252,26 @@ local function clockText(seconds:number):string
     return if math.ceil(seconds)<600 then string.sub(time,2) else time
 end
 local function notice(x:number,y:number,event:any)
+    local taxi=event.taxi==true or Journal.taxiActive==true
     local title,detail=event.title,event.detail
     if title=="Dispatch suspended" or title=="Vehicle destroyed" or title=="Rollover" then
         local state,left=Career.safety()
         if state=="cooldown" then
-            panel(x,y,title,"Safety cooldown",icons.shield,AMBER,clockText(left),left/Config.career.cooldown)
+            panel(taxi,x,y,title,"Safety cooldown",icons.shield,AMBER,clockText(left),left/Config.career.cooldown)
         elseif state=="timed" then
-            panel(x,y,title,"Dispatch suspended",icons.shield,RED,clockText(left))
-        elseif state=="wanted" then panel(x,y,title,"Lose your wanted level",icons.shield,RED)
-        elseif state=="unavailable" then panel(x,y,"Dispatch blocked","Safety records unavailable",icons.shield,AMBER) end
+            panel(taxi,x,y,title,"Dispatch suspended",icons.shield,RED,clockText(left))
+        elseif state=="wanted" then panel(taxi,x,y,title,"Lose your wanted level",icons.shield,RED)
+        elseif state=="unavailable" then panel(taxi,x,y,"Dispatch blocked","Safety records unavailable",icons.shield,AMBER) end
         return
     end
     if title=="At pickup" and event.warning then
-        panel(x,y,title,detail,icons.pin,AMBER)
+        panel(taxi,x,y,title,detail,icons.pin,AMBER)
         return
     end
     local style=styles[title]
     local icon=if style then style[1] elseif event.warning then icons.warn else icons.check
     local tone=if style then style[2] elseif event.warning then AMBER else GREEN
-    panel(x,y,title,detail,icon,tone,event.value)
+    panel(taxi,x,y,title,detail,icon,tone,event.value)
 end
 
 -- RydePool boards one rider at a time.
@@ -286,6 +298,7 @@ local ratio,refreshAt,fallbackTick=16/9,-1,-1
 function M.events(j:any,offer:any?)
     local event=Journal.current()
     local s=j and j.record
+    local taxi=(s and s.row and s.row.service=="RydeTaxi") or (j and j.info and j.info.taxiSource~=nil) or false
     local pull=s and s.pull
     local fuel=s and s.fuelLeft and not s.closed and not pull
     local timing=s and not s.arrived and not s.closed
@@ -317,7 +330,8 @@ function M.events(j:any,offer:any?)
             prompt=nil
         end
     end
-    local live=pull or fuel or timing or tracker or comfort or journey
+    local meter=j and j.info and j.info.meter and not s.closed and Pref.values.hud
+    local live=pull or fuel or timing or tracker or comfort or journey or meter
     if not live and not event then return end
     if U.clock>=refreshAt then ratio,refreshAt=aspect(),U.clock+3 end
     local ok=Draw.on_screen(ratio,scale(ratio),function(sw:number,sh:number)
@@ -325,13 +339,13 @@ function M.events(j:any,offer:any?)
         local x,top=anchor(sw,sh,68+offset)
         local y=top+offset
         if event then notice(x,top,event)
-        elseif prompt then panel(x,top,prompt.title,prompt.detail,icons.users,PURPLE) end
+        elseif prompt then panel(taxi,x,top,prompt.title,prompt.detail,icons.users,PURPLE) end
         if pull then
-            panel(x,y,"Ride cancelled","Pull over for a safe exit",icons.warn,RED)
+            panel(taxi,x,y,"Ride cancelled","Pull over for a safe exit",icons.warn,RED)
         elseif fuel then
             local rule=Config.fuel.rules[s.row.service] or Config.fuel.rules.Economy
             local limit=if s.fuelFee then Config.fuel.overtime else rule[1]
-            panel(x,y,if s.fuelFee then "Leave pump  -"..s.fuelFee.."%" else "Fuel stop",
+            panel(taxi,x,y,if s.fuelFee then "Leave pump  -"..s.fuelFee.."%" else "Fuel stop",
                 if s.fuelFee then "Cancellation in" else "Fare penalty in",icons.fuel,
                 if s.fuelFee then RED else AMBER,clockText(s.fuelLeft),s.fuelLeft/limit)
         elseif timing then
@@ -347,32 +361,36 @@ function M.events(j:any,offer:any?)
             elseif s.left<=30 then title,icon,tone="Pickup due soon",icons.clock,AMBER
             elseif stop then detail=if stop.waiting then "Awaiting repair" else stop.point.kind.." stop first"
             elseif s.row.via then title=if s.thirdPickup then "Third pickup" elseif s.pickupStart then "Second pickup" else "First pickup" end
-            panel(x,y,title,detail,icon,tone,s.timerValue,s.timerSecond/math.max(1,limit))
+            panel(taxi,x,y,title,detail,icon,tone,s.timerValue,s.timerSecond/math.max(1,limit))
         elseif tracker then
             local pair=(s.row.riders or 1)>1
             if j.exiting or j.phase=="leave" then
-                panel(x,y,"Drop-off",j.tracker or (if pair then "Passengers exiting" else "Passenger exiting"),icons.users,PURPLE)
+                panel(taxi,x,y,"Drop-off",j.tracker or (if pair then "Passengers exiting" else "Passenger exiting"),icons.users,PURPLE)
             elseif j.party and j.party.holds then
-                panel(x,y,string.format("Spawned %d/%d",j.party.spawned or 0,j.info.pax),
+                panel(taxi,x,y,string.format("Spawned %d/%d",j.party.spawned or 0,j.info.pax),
                     j.tracker or "0 approaching / 0 seated",icons.users,PURPLE)
             elseif j.phase=="board" or (j.party and j.party.started) then
                 local both,instruction=boarding(j)
-                panel(x,y,if both then "Passengers boarding" else "Passenger boarding",
+                panel(taxi,x,y,if both then "Passengers boarding" else "Passenger boarding",
                     j.tracker or instruction,icons.users,PURPLE)
             else
-                panel(x,y,"At pickup",j.tracker or "Wait for boarding",icons.pin,GREEN)
+                panel(taxi,x,y,"At pickup",j.tracker or "Wait for boarding",icons.pin,GREEN)
             end
+        elseif meter and not comfort then
+            local fee=j.info.waitFare or 0
+            panel(taxi,x,y,if j.info.fixed then "Agreed fare" else "Metered fare",
+                if j.info.fixed then "No waiting charges" elseif fee>=6 then "Waiting fee capped at $6" else "Waiting fee +$"..fee.." of $6",icons.route,GREEN,"$"..j.info.meter)
         elseif comfort then
             local n=math.clamp(s.comfort,0,100)
             local detail=if Pref.values.hitDetails and s.hitDetail and U.clock<(s.hitUntil or 0) then s.hitDetail
                 elseif s.feedback and U.clock<(s.feedbackUntil or 0) then s.feedback
                 elseif n<50 then "Drive smoothly to recover"
                 else Config.rideName(s.row.service).."  /  "..Pref.feeling(n)
-            panel(x,y,"Passenger comfort",detail,icons.seat,if n>=85 then GREEN elseif n>=25 then AMBER else RED,
+            panel(taxi,x,y,"Passenger comfort",detail,icons.seat,if n>=85 then GREEN elseif n>=25 then AMBER else RED,
                 math.floor(n).."%",n/100)
         elseif journey then
             local onTime=s.journey.status=="On time" or s.journey.status=="Ahead of schedule"
-            panel(x,y,s.journey.status,if s.journey.traffic>=1 then "Adjusted for traffic" else "Journey performance",
+            panel(taxi,x,y,s.journey.status,if s.journey.traffic>=1 then "Adjusted for traffic" else "Journey performance",
                 if onTime then icons.route else icons.clock,if onTime then GREEN else AMBER)
         end
     end)

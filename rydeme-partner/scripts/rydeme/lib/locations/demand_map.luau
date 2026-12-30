@@ -3,12 +3,16 @@
 local D=require("rydeme/dispatch/demand")
 local Drops=require("rydeme/locations/drops")
 local C=require("rydeme/core/config").demand
+-- Each layer owns its own handles, style leases, retry state and category.
+local function newLayer(taxi)
 local M={}
 local owned,styles={},{}
 local row=nil
-local ROW="rydeme_demand"
-local ROW_ICON="rydeme/media/icons/rydeme_demand.png"
+local ROW=if taxi then "rydeme_stands" else "rydeme_demand"
+local ROW_ICON=if taxi then "rydeme/media/icons/rydeme_taxi.png" else "rydeme/media/icons/rydeme_demand.png"
 local ICONS={
+    Hub="rydeme/media/icons/rydeme_hub.png",
+    Taxi="rydeme/media/icons/rydeme_taxi.png",
     Airport="rydeme/media/icons/rydeme_airport.png",
     Business="rydeme/media/icons/rydeme_business.png",
     General="rydeme/media/icons/rydeme_general.png",
@@ -27,7 +31,7 @@ local function call(fn,...)
     return if ok then value else nil
 end
 local function warnOnce(reason)
-    if not failed then vise.log("[RydeME demand map] "..reason.." / Home guidance retained") end
+    if not failed then vise.log("["..ROW.."] "..reason) end
     failed=true
 end
 local function ready()
@@ -47,7 +51,7 @@ local function init()
         or ui.capabilities.text_keys~="native" then return false end
     local gen=call(bridge.generation)
     if type(gen)~="number" then return false end
-    for _,n in {"GET_BLIP_COORDS","DOES_BLIP_EXIST","REMOVE_BLIP","BLIP_ADD_FOR_RADIUS","_BLIP_SET_TEXT_BY_HASH"} do
+    for _,n in {"GET_BLIP_COORDS","DOES_BLIP_EXIST","REMOVE_BLIP",if taxi then "BLIP_ADD_FOR_COORDS" else "BLIP_ADD_FOR_RADIUS","_BLIP_SET_TEXT_BY_HASH"} do
         if not call(vise.native.resolve,"MAP::"..n) then return false end
     end
     generation,map=gen,ui.map
@@ -80,7 +84,8 @@ end
 -- Use only the catalog district, never the venue, long name or coordinates.
 -- VISE has no utf8 library. Drop an unsafe prefix rather than split a glyph.
 local function label(point)
-    local suffix=point.zone.." | "..point.level.." demand"
+    if taxi then return point.label end
+    local suffix=point.zone.." | "..(if point.level=="Pickup" then "Pickup area" else point.level.." demand")
     local row=require("rydeme/dispatch/context").resolve(point.slot)
     local area=row and Drops.area_label(row[9] or 0) or 0
     local district=if area~=0 then require("rydeme/ui/text").words_of(area) else nil
@@ -91,7 +96,7 @@ local function add(point)
     local icon=ICONS[point.zone]
     if not icon then return false end
     if not row then
-        local id=call(map.row,ROW,{label="RydeME Demand",image=ROW_ICON})
+        local id=call(map.row,ROW,{label=if taxi then "Taxi Stands" else "RydeME Demand",image=ROW_ICON})
         if not valid(id) then return false end
         row=id
     end
@@ -109,7 +114,9 @@ local function add(point)
         if not valid(id) then return false end
         style.id=id
     end
-    local id=call(vise.native.call,"MAP::BLIP_ADD_FOR_RADIUS","u32,v3,f32,b->i32",
+    local id=if taxi then call(vise.native.call,"MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",
+        style.id,point.x,point.y,point.z)
+        else call(vise.native.call,"MAP::BLIP_ADD_FOR_RADIUS","u32,v3,f32,b->i32",
         style.id,point.x,point.y,point.z,point.radius,false)
     if type(id)~="number" or id==0 or id%1~=0 or id< -2147483648 or id>2147483647 then return false end
     local item={id=id,point=point,style=name}
@@ -154,7 +161,7 @@ function M.forget()
     for _,item in owned do item.gone=true end
     M.stop()
 end
-function M.tick(now,enabled,driver)
+function M.tick(now,enabled,driver,hubOnly)
     if blocked then
         if attempts>=120 or now<retry then return end
         attempts+=1
@@ -163,10 +170,14 @@ function M.tick(now,enabled,driver)
         if blocked then return end
         attempts=0
     end
-    if not enabled or not C.dynamic or (epoch and epoch~=driver) then
+    if not enabled or (not taxi and not C.dynamic) or (epoch and epoch~=driver) then
         if epoch then M.stop() end
         failed=false
         return
+    end
+    if taxi and M.hubOnly~=hubOnly then
+        M.hubOnly=hubOnly
+        due=0
     end
     if failed or now<due then return end
     due=now+C.refresh
@@ -175,7 +186,13 @@ function M.tick(now,enabled,driver)
         epoch=driver
     end
     if not ready() then M.stop() warnOnce("bridge changed") return end
-    local desired=D.mapZones(D.current())
+    local desired
+    if taxi then
+        desired=if hubOnly then {} else require("rydeme/dispatch/curb").standPoints()
+        table.insert(desired,require("rydeme/dispatch/context").taxiHub)
+    else
+        desired=D.displayZones(D.current())
+    end
     if #desired==0 then
         blocked=not release()
         return
@@ -189,6 +206,10 @@ function M.tick(now,enabled,driver)
             owned[slot]=nil
         else
             local state=status(item)
+            if taxi and slot==-1 and state=="ours" and not item.verified then
+                item.verified=true
+                vise.log(string.format("[rydeme_stands] hub verified %.3f %.3f %.2f / %d markers",p.x,p.y,p.z,#desired))
+            end
             if state=="gone" then
                 item.gone=true
                 if not remove(item) then M.stop() warnOnce("text release pending") return end
@@ -205,4 +226,11 @@ function M.tick(now,enabled,driver)
         end
     end
 end
+function M.contains(slot)
+    return not blocked and owned[slot]~=nil and not owned[slot].gone
+end
 return M
+end
+local demand=newLayer(false)
+demand.stands=newLayer(true)
+return demand

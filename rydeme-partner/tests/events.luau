@@ -66,3 +66,46 @@ J.notify("Passenger concerned","Cornering",true)
 check(#J.queue==1 and J.queue[1].title=="Vehicle damaged","impact takes priority")
 J.notify("Final warning","Pull over",true)
 check(J.queue[1].title=="Final warning","critical warning wins")
+
+-- Render taxi and non-taxi notices in sequence, including a delayed receipt.
+do
+    local lines={}
+    local function noop() end
+    D.on_screen=function(_,_,draw) draw(1920,1080) return true end
+    D.hudArt,D.rect,D.menu=noop,noop,noop
+    local badges=0
+    D.taxiBadge=function(_,_,size) check(size==24,"original offer icon size") badges+=1 end
+    D.fit=function(_,_,size) return size end
+    D.width=function(text) return #text*7 end
+    D.line=function(_,_,text,_,_,colour) lines[text]=colour end
+    local function yellow(key)
+        local c=lines[key]
+        return c and c[1]==255 and c[2]==204 and c[3]==35
+    end
+    local rec={row={service="RydeTaxi"},arrived=true}
+    local ride={record=rec,phase="ride",info={meter=62,taxiSource="Street",waitFare=2}}
+    table.clear(J.queue)
+    P.values.hud=true
+    N.events(ride)
+    check(yellow("Metered fare") and yellow("$62") and lines["Waiting fee +$2 of $6"],"taxi meter banner")
+    ride.info.fixed=true
+    N.events(ride)
+    check(yellow("Agreed fare") and lines["No waiting charges"],"fixed fare banner")
+    J.jobNotice(rec,"Ride complete","Fare paid",false,"+$62")
+    N.events(nil)
+    check(yellow("Ride complete") and yellow("+$62"),"taxi completion survives cleanup")
+    table.clear(J.queue)
+    J.jobNotice({row={service="Economy"}},"Ride complete","Fare paid",false,"+$62")
+    N.events(nil)
+    check(not yellow("Ride complete") and not yellow("+$62"),"regular payment keeps original theme")
+    table.clear(J.queue)
+    J.notify("Service stop reached","Stop")
+    N.events(ride)
+    check(lines["Service stop reached"] and not yellow("Service stop reached"),"unrelated notification independent")
+    local info={height=180,heading="RydeTaxi",rideId="RydeTaxi",riders="1 rider",amount="$62",label="Solo",eta="ETA",rows={{y=115,lines={"Hotel"},km=""}}}
+    N.draw({info=info,aspect=16/9},18,30)
+    check(yellow("RydeTaxi") and yellow("18s"),"taxi offer")
+    info.heading,info.rideId="RydeGo","Economy"
+    N.draw({info=info,aspect=16/9},18,30)
+    check(badges==1 and not yellow("RydeGo") and not yellow("18s"),"ordinary offer")
+end

@@ -137,8 +137,73 @@ for _,arrows in {{37,38,39,40},{"DPAD_LEFT","DPAD_UP","DPAD_RIGHT","DPAD_DOWN"}}
     press(right,"RydeBlack")
     check(thumb and thumb.y+thumb.h==1050,"ride type at end of track")
     press("RB","Rides")
+    press("RB","RydeME (WIP)")
+    do
+        check(not lines.Sojourn and not lines["Route to hub"],"fleet hidden before choosing service")
+        press("select","Reserve taxi")
+        check(lines.Sojourn and lines["Taxi yard"] and lines["Repair fee"],"rental terms and first vehicle")
+        press(down,"Route to hub")
+        press(down,"Damage waiver  Off (+30%)")
+        press("select","Damage waiver  On (+30%)")
+        check(lines["$65 / 30 min driving  -  Waiver on"],"waiver price shown")
+        press("select","Damage waiver  Off (+30%)")
+        press(up,"Route to hub")
+        press(up,"Reserve taxi")
+        press(left,"Stanier G2")
+        press(right,"Sojourn")
+        press(right,"Granger")
+        check(lines["$65 / 30 min driving"],"Granger price")
+        press(right,"Vivanite")
+        press(right,"Allander")
+        press(right,"Stanier G2")
+        press(right,"Sojourn")
+        local tiers=require("rydeme/dispatch/tiers")
+        local summary=tiers.rentalSummary
+        local q=summary()
+        tiers.rentalSummary=function() return q end
+        q.vehicle,q.reserved,q.remaining,q.bill="Allander",true,65,0
+        q.canCancel=true
+        press(down,"Cancel reservation")
+        press(up,"Route to taxi")
+        press(left,"Collect within")
+        check(lines.Allander and lines["01:05"] and not lines.Sojourn,"reservation locks gallery")
+        q.canCancel=false
+        q.reserved,q.body=false,q.minimum-1
+        press(right,"Repair required")
+        check(lines.Allander and lines["Auto-pay in"],"active rental stays selected")
+        q.canTest=true
+        press(right,"UAT  < 60 seconds >")
+        press(right,"UAT  < Bill now >")
+        press(right,"UAT  < Standard timer >")
+        q.collectionFee,q.body=100,100
+        press(down,"Route to return bay")
+        press(down,"Return here  $100")
+        press(up,"Route to return bay")
+        press(up,"UAT  < Standard timer >")
+        q.locate=true
+        press(right,"Route to taxi")
+        q.locate,q.body=nil,80
+        q.canTest=false
+        q.bill=q.rate
+        press(right,"Bill due")
+        check(lines["$"..q.rate] and lines["Repair required"],"both costs visible")
+        q.uncertain=true
+        press(left,"Payment locked. Check your bank balance.")
+        check(lines["Check payment"] and not lines["Stop your taxi and close the phone to pay."],"locked payment guidance")
+        q=summary()
+        q.fleet={}
+        press(right,"Fleet unavailable")
+        check(lines["Route to hub"],"hub remains accessible")
+        tiers.rentalSummary=summary
+        press(up,"Sojourn")
+        press(right,"Sojourn")
+        press(left,"Sojourn")
+        press(down,"Route to hub")
+        press("back","RydeME (WIP)")
+    end
     press("RB","Perks & Rewards")
     check(thumb and thumb.y==289,"Career overview at top")
+    press("LB","RydeME (WIP)")
     press("LB","Rides")
     press(down,"Your rides, earnings and progress.")
     press(right,"Ride summary")
@@ -152,6 +217,7 @@ for _,arrows in {{37,38,39,40},{"DPAD_LEFT","DPAD_UP","DPAD_RIGHT","DPAD_DOWN"}}
     press(left,"Ride performance")
     press(right,"Rides")
     press(down,"Rides")
+    press("RB","RydeME (WIP)")
     press("RB","Perks & Rewards")
     check(not styles[316] and styles[437.5]=="crown" and lines["YOUR MEMBERSHIP"],"only the membership card shows a crown in Career")
     press("select","Compare memberships")
@@ -258,6 +324,7 @@ press("back","RydeBlack")
 keys.LB=true
 press("RB","RydeBlack")
 press("RB","Earnings")
+press("RB","RydeME (WIP)")
 press("RB","Perks & Rewards")
 for i=1,4 do move(40) end
 press("select","Ride goals")

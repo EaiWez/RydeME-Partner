@@ -423,6 +423,10 @@ function Pilot.begin(j,prepare,heading,allowRecovery)
     r.profile=profile()
     if Config.wardrobeTest34 then r.history=histories[r.profile] end
     r.player,r.cab,r.point,r.heading=driver,j.cab,point,heading(j,point)
+    if j.ticket and j.ticket.street then
+        -- No model scan may substitute a pedestrian for this invitation.
+        r.streetCreate=assert(j.streetCreate)
+    end
     j.recovering,j.appearanceDonor=nil,nil
     r.allowRecovery=allowRecovery and Config.wardrobeTest34
     r.acquiredAt=t
@@ -710,13 +714,19 @@ local function seated(r,observed)
 end
 
 local function inspect(r)
+    -- Only the seated path may retire cosmetic checks. Acquisition still
+    -- requires a matching outfit, and seat/identity checks always run.
+    if r.outfitUnchecked then return W.owned(r,r.player) end
     local ok,why=pcall(W.snapshot,r)
     if not ok then
         reject(r,"ride check / "..tostring(why))
         -- Never swap an accepted rider mid-journey. The next acquisition uses the donor path.
         recover=true
-        W.release(r,true) -- the rider may still be seated
-        return false
+        W.release(r,true) -- keep the request until the rider exits
+        if not W.owned(r,r.player) or not seated(r) then return false end
+        r.outfitUnchecked=true
+        W.event(r,"outfit readback skipped / rider and seat verified")
+        return true
     end
     return why==true
 end
@@ -739,7 +749,7 @@ function Pilot.confirm(j,settling)
         r.recheck=nil
         local ok,driver=U.call("VEHICLE::GET_PED_IN_VEHICLE_SEAT","h,i32->h",r.cab,-1)
         if not ok or driver~=r.player or H.player_ped()~=driver or H.current_vehicle(driver)~=r.cab then return false end
-        if settling then W.event(r,"settlement match") end
+        if settling then W.event(r,if r.outfitUnchecked then "settlement seat verified" else "settlement match") end
         if not r.boarded then
             W.event(r,"seat verified seat="..r.seat)
             r.boarded=true
@@ -816,9 +826,9 @@ function Pilot.watch(j)
                 -- Snapshot acquires, copies and releases an outfit collection.
                 eligible,observed=false,nil
                 if not inspect(r) then return failedCheck(j,r,"outfit readback") end
-                W.event(r,if r.recheck then "post-jump match" else "in-ride match")
+                if not r.outfitUnchecked then W.event(r,if r.recheck then "post-jump match" else "in-ride match") end
                 r.recheck=nil
-                r.nextCheck=if r.detailed then U.clock+5 else nil
+                r.nextCheck=if r.detailed and not r.outfitUnchecked then U.clock+5 else nil
             end
         else
             local vehicle=H.current_vehicle(ped)

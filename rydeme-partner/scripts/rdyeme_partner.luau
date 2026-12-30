@@ -18,6 +18,8 @@ local Notice = require("rydeme/notifications/card")
 local Stats = require("rydeme/storage/stats")
 local Marks = require("rydeme/locations/marks")
 local DemandMap = require("rydeme/locations/demand_map")
+local StandMap = DemandMap.stands
+require("rydeme/dispatch/curb").mapped = StandMap.contains
 local Fare = require("rydeme/passengers/fare")
 local Voice = require("rydeme/passengers/voice")
 local Donor = require("rydeme/passengers/donor")
@@ -60,6 +62,8 @@ local function refusal(preview:boolean?): string?
     local clear=Career.canSignIn(ped)
     if clear==nil then return if preview then "Wanted status unavailable" else Text.get(Text.UNAVAILABLE_NOW) end
     if not clear then return "Lose your wanted level" end
+    local rentalReason=Tiers.rentalRefusal()
+    if rentalReason then return rentalReason end
     -- Developer presets need an eligible cab at sign-in.
     if not Profiles.dev() then return nil end
     local veh = if ped ~= nil then H.current_vehicle(ped) else nil
@@ -89,6 +93,7 @@ local function toggle_ready()
     start_at = nil
     log(if ready then "ready" else "signed out")
     if not ready and Ride.busy() then
+        StandMap.stop()
         DemandMap.stop()
         Ride.stop_shift(nil, true)
     end
@@ -107,6 +112,7 @@ local function go_offline(why: string, text: string?, failed: boolean?)
     end
     ready = false
     start_at = nil
+    StandMap.stop()
     DemandMap.stop()
     Journal.notify("Offline",why,true)
     log("signed out: " .. why)
@@ -206,6 +212,8 @@ local function ready_tick()
     -- Retry at most once per second while waiting for eligibility.
     start_at = U.clock + 1
     if not Seat.inside or not Ride.can_start() or Career.status() then return end
+    local reason=Tiers.rentalRefusal()
+    if reason then go_offline(reason,nil,true) return end
     Ride.start_shift()
     if Ride.on_shift() then start_at=nil end
 end
@@ -346,6 +354,7 @@ vise.on_tick(function(dt)
         last_at = nil
         Services.stop(true)
         Demand.reset()
+        StandMap.forget()
         DemandMap.forget()
         Career.reset()
         Marks.forget()
@@ -410,8 +419,11 @@ vise.on_tick(function(dt)
     seat_tick(if held then 0 else dt)
     sat = Seat.inside and Ride.cab() ~= nil
     ready_tick()
+    if not held then Tiers.hubTick(dt,not ready and not Ride.on_shift(),Ride.on_ride() or Offer.pending() or on_mission()) end
     Ride.shift_tick(if held then 0 else dt)
     if not held then
+        local hubOnly=not ready and not Ride.on_shift()
+        StandMap.tick(U.clock,Pref.values.taxiStands and (hubOnly or (ready and Ride.standMapActive())),Profiles.epoch,hubOnly)
         DemandMap.tick(U.clock,ready and Pref.values.demandMap and Ride.demandMapActive(),Profiles.epoch)
     end
     if held then
@@ -484,16 +496,20 @@ vise.on_tick(function(dt)
 end)
 
 vise.on_unload(function(_reason)
+    if _reason~="shutdown" then pcall(Tiers.hubUnload) end
+    StandMap.stop(_reason)
     DemandMap.stop(_reason)
     flushStages()
     log("unload: discard any unsettled booking")
     pcall(Career.flush)
     pcall(Ride.stop_shift, nil)
+    pcall(require("rydeme/dispatch/taxi_radio").stop)
     pcall(Pilot.unload)
     pcall(Pick.release_routes)
     Services.stop(true)
     pcall(Marks.clear_all)
     pcall(Voice.clear)
+    pcall(require("rydeme/passengers/manager").streetDrain,true)
     pcall(Fare.let_all_go)
     pcall(Doors.release)
     pcall(Prompt.clear)

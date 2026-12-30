@@ -51,11 +51,11 @@ local function lose(s,points,reason)
         s.pull=true
         s.comfortExit=true
     elseif p.floor>0 and before>=p.floor+15 and s.comfort<p.floor+15 then
-        J.notify("Final warning","Slow down or the rider will cancel",true)
+        J.jobNotice(s,"Final warning","Slow down or the rider will cancel",true)
     elseif before>=60 and s.comfort<60 then
-        J.notify("Passenger upset","Please drive smoothly",true)
+        J.jobNotice(s,"Passenger upset","Please drive smoothly",true)
     elseif (s.warnAt or 0)<=U.clock then
-        J.notify("Passenger concerned",reason,true)
+        J.jobNotice(s,"Passenger concerned",reason,true)
     end
     s.warnAt=U.clock+6
     U.log(string.format("comfort %.1f -> %.1f (%s)",before,s.comfort,reason))
@@ -190,7 +190,7 @@ function M.start(s,cab)
     s.cancelLoss=C.limits[s.row and s.row.service or ""] or C.cancel
     U.log(string.format("tolerance %s %d points / major %d",s.row and s.row.service or "unknown",s.cancelLoss,C.major))
     U.log("damage baseline body="..tostring(s.body).." engine="..tostring(s.engine))
-    if not s.body and not s.engine then J.notify("Condition unavailable","Damage cancellation disabled",true) end
+    if not s.body and not s.engine then J.jobNotice(s,"Condition unavailable","Damage cancellation disabled",true) end
 end
 -- VISE exposes proximity to the pump through our existing object probe.
 -- Count only sustained stationary stops and aggregate time over the ride.
@@ -214,13 +214,13 @@ function M.fuel(s,cab,eligible)
         local before=s.comfort
         s.comfort=math.max(0,before-rule[2])
         changed(s,before,"Fuel stop")
-        J.notify("Fuel stop","Comfort  -"..rule[2].." points",true)
+        J.jobNotice(s,"Fuel stop","Comfort  -"..rule[2].." points",true)
         U.log("pump stop confirmed / allowance "..rule[1].."s")
     end
     local left=rule[1]-s.fuelSeconds
     if left<=0 and not s.fuelFee then
         s.fuelFee=cfg.fee
-        J.notify("Fuel stop overdue","-"..cfg.fee.."% fare / Leave now",true)
+        J.jobNotice(s,"Fuel stop overdue","-"..cfg.fee.."% fare / Leave now",true)
     end
     s.fuelLeft=math.max(0,math.ceil(left+(if s.fuelFee then cfg.overtime else 0)))
     if left<=-cfg.overtime then
@@ -299,14 +299,14 @@ function M.tick(s,cab,force)
             return true
         end
         local fee=if s.damage>0 then " / -"..s.damage.."% fare" else ""
-        if not strike then J.notify("Vehicle damaged","Comfort cap "..s.ceiling.."%"..fee,true) end
+        if not strike then J.jobNotice(s,"Vehicle damaged","Comfort cap "..s.ceiling.."%"..fee,true) end
     elseif p.damage and fresh then
         lose(s,math.clamp(math.ceil(step*3),2,9),"Impact")
     elseif s.movingPhase then sampleMotion(s,cab)
     else s.sampleAt=U.clock s.velocity=nil s.heading=nil end
     if strike then
         local detail=if p.damage then "-"..s.damage.."% fare" else "Safety limit applies"
-        J.notify("Collision "..s.majors.." of "..limit,detail.." / "..(limit-s.majors).." left",true)
+        J.jobNotice(s,"Collision "..s.majors.." of "..limit,detail.." / "..(limit-s.majors).." left",true)
     end
     return s.pull==true
 end

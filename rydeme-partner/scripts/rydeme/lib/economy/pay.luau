@@ -4,6 +4,7 @@ local U = require("rydeme/core/util")
 local call, log = U.call, U.log
 
 local Journey = require("rydeme/driving/journey")
+local Taxi = require("rydeme/economy/taxi")
 local Journal = require("rydeme/notifications/journal")
 local Stats = require("rydeme/storage/stats")
 local Rating = require("rydeme/career/rating")
@@ -57,16 +58,27 @@ function M.accept(cab: string, quote: any, meters: number, premium: number?, pai
     if settling or active or Stats.blocked() or meters <= 0 or not (quote.rate > 0 and quote.rate <= 100) then return nil end
     local supplement=extra or 0
     if supplement%1~=0 or supplement<0 then return nil end
-    if quote.name=="RydeVans" then
+    local counter=nil
+    if quote.name=="RydeTaxi" then
+        if quote.rate~=1 or not (meters>0 and meters<math.huge) or not pickup or not (pickup>=0 and pickup<math.huge)
+            or not offered or supplement~=M.extra(pickup,if pair then "Group" else "Solo",quote.name) then return nil end
+        if quote.deal~=nil then
+            if pickup~=0 then return nil end
+            counter=Taxi.adjustment(quote.deal)
+            if counter==nil then return nil end
+        end
+    elseif quote.name=="RydeVans" then
         if not pair or not pickup or not (pickup>=0 and pickup<math.huge)
             or supplement~=M.extra(pickup,"Group",quote.name) then return nil end
     elseif supplement>34 then return nil end
-    local gross=M.estimate(meters,quote.rate*surge)+supplement
+    local gross=M.estimate(meters,quote.rate*surge)+supplement+(counter or 0)
     if offered and offered~=gross then return nil end
+    if counter~=nil then Taxi.consume(quote.deal) end
     serial += 1
     local ticket = table.freeze({ id = serial, epoch=P.epoch, simulated=P.dev(), cab = cab, name = quote.name, rate = quote.rate, surge = surge,
-        gross=gross, meters = meters, pair = pair==true, generation = Stats.generation() })
-    active = { ticket = ticket, accepted = U.clock, t = 0, risky = 0, reboarded = false }
+        gross=gross, counter=counter, meters = meters, pair = pair==true, generation = Stats.generation() })
+    local meter=if quote.name=="RydeTaxi" and (counter or 0)==0 then Taxi.newMeter(M.estimate(0,surge)+supplement,gross) else nil
+    active = { ticket = ticket, meter=meter, accepted = U.clock, t = 0, risky = 0, reboarded = false }
     log(string.format("accepted #%d %s x%.2f, estimate $%d", serial, ticket.name, ticket.rate*ticket.surge, ticket.gross))
     return ticket
 end
@@ -93,6 +105,21 @@ function M.tick(dt: number, _velocity: number)
         r.t += dt
         -- Condition.motion owns continuous speeding, including the setting.
     end
+end
+
+function M.readMeter(ticket:any):(number?,number)
+    local r=active
+    if not r or ticket~=r.ticket or not r.started or ticket.name~="RydeTaxi" then return nil,0 end
+    if not r.meter then return ticket.gross,0 end
+    return Taxi.read(r.meter)
+end
+
+function M.meter(ticket:any,dt:number,velocity:number,left:number,driving:boolean):(number?,number)
+    local r=active
+    if r and ticket==r.ticket and r.started and r.meter then
+        Taxi.advance(r.meter,dt,velocity,left,driving)
+    end
+    return M.readMeter(ticket)
 end
 
 function M.reboard()
@@ -142,7 +169,7 @@ end
 local function amounts(r: any): (number, number, number)
     local ticket = r.ticket
     local cab = ticket.cab
-    local fare = ticket.gross
+    local fare = ticket.gross+Taxi.waiting(r.meter)
     local target = ticket.meters / REF_SPEED + PULL_AWAY
     local body, engine = health(cab)
     local damage = 0
@@ -237,7 +264,7 @@ local function finish(ticket:any,cab:string,area:number,record:any?,pairReady:bo
     if claim and not saved then return nil end
     if incentive>0 then log("partner bonus included $"..incentive) end
     log(string.format("settled #%d %s x%.2f, risky %.1fs", ticket.id, ticket.name, ticket.rate, r.risky))
-    return { distanceBonus=distanceBonus, fuel=fuel, simulated=ticket.simulated, fare = fare, tip = tip, reward = reward, incentive = incentive, cash = false, stars = stars, late = late, damage = damage }
+    return { gross=gross, waiting=Taxi.waiting(r.meter), counter=ticket.counter, distanceBonus=distanceBonus, fuel=fuel, simulated=ticket.simulated, fare = fare, tip = tip, reward = reward, incentive = incentive, cash = false, stars = stars, late = late, damage = damage }
 end
 
 function M.finish(ticket:any,cab:string,area:number,record:any?,pairReady:boolean?,run:number?,validate:(()->boolean)?):(any,string?)

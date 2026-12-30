@@ -208,6 +208,7 @@ end
 
 local function set_screen_ours(on: boolean)
     if on then
+        Prompt.releaseFare()
         local phone = gameui_phone()
         if phone ~= nil and phone.label_watch ~= nil then
             pcall(phone.label_watch, LBL_SUB, true)
@@ -521,9 +522,29 @@ local function phone_tick()
     end
 end
 
+local nextLifeCheck=0
 function M.tick()
+    -- Death can remove the handset without emitting Back or Close. Release
+    -- the borrowed screen before the new character opens any native app.
+    if in_ours and U.clock>=nextLifeCheck then
+        nextLifeCheck=U.clock+0.25
+        local ped=require("vise_helpers").player_ped()
+        if ped then
+            local ok,dead=call("ENTITY::IS_ENTITY_DEAD","h->b",ped)
+            if ok and dead==true then
+                log("Phone released after player death")
+                phone_closed()
+                Screen.tick()
+                return
+            end
+        end
+    end
     if not app_asked then
-        setup_app()
+        -- Wait for the host before loading the icon or consuming a registration attempt.
+        local phone = gameui_phone()
+        if phone ~= nil and phone.app_add ~= nil then
+            setup_app()
+        end
     elseif app_id == nil and attempts > 0 and attempts < 3 and U.clock >= retryAt then
         add_app()
     end
@@ -532,25 +553,24 @@ function M.tick()
     if quick then quick_tick(state) end
     phone_tick()
     if not quick then quick_tick(state) end
-    -- ACTION_CLOSE may be missed. Recover only a pending sign-in
-    -- after VISE reports a sustained close, including after Back to the grid.
-    if waitingClose then
+    -- A missed Close can strand an offline app, too. Ignore transient
+    -- handset changes while a menu opens or the phone is animating.
+    if waitingClose and not hooks.ready() then waitingClose=false end
+    if waitingClose or (in_ours and not quick) then
         local phone = gameui_phone()
-        if not hooks.ready() then
-            waitingClose, closedSince = false, nil
-        elseif phone and phone.is_open then
+        if phone and phone.is_open then
             local ok, open = pcall(phone.is_open)
             if ok and open == false then
                 closedSince = closedSince or U.clock
                 if U.clock - (closedSince :: number) >= 0.5 then
-                    log("online: recovered missing phone close")
+                    log("Recovered missing phone close")
                     phone_closed()
                 end
             else
                 closedSince = nil
             end
         end
-    end
+    else closedSince=nil end
     close_tick()
     if in_ours then Screen.show(true, hooks.ready()) end
     Screen.tick()

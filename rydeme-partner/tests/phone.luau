@@ -3,9 +3,15 @@ local original=vise.native.call
 local sprites, count, page={},0,0
 local paths={}
 local tinted={}
+local rentalArt={rdyeme_vivanite=1201/847,rdyeme_sojourn=1201/847,rdyeme_granger=1201/847,rdyeme_allander=1201/847,rdyeme_stanier=1201/847}
 vise.gameui.picture_load=function(path,name)
+    if rentalArt[name] then
+        check(path=="rydeme/media/rentals/"..name:sub(8)..".png","rental image path")
+        sprites[name]=true
+        return name
+    end
     local icons={rdyeme_icon=true,rdyeme_partnerlogo=true,rdyeme_menu=true,rdyeme_ui=true,rdyeme_timer=true}
-    local sub=if icons[name] then "icons/" elseif name=="rdyeme_mark" then "branding/" else ""
+    local sub=if icons[name] then "icons/" elseif name=="rdyeme_mark" or name=="rdyeme_taxi" then "branding/" else ""
     check(path=="rydeme/media/"..sub..name..".png","unexpected picture path for "..name)
     paths[name]=path
     if name=="rdyeme_labels" and noLabels then return nil end
@@ -20,6 +26,18 @@ vise.native.call=function(n,sig,...)
             assert(x-w/2>=-0.001 and x+w/2<=1.001 and y-h/2>=-0.001 and y+h/2<=1.001,"content exceeds screen")
         end
         count+=1
+        if rentalArt[key] then
+            sprites.rental=key
+            check(math.abs(w*690/(h*1206)-rentalArt[key])<0.01 and u==0 and v==0 and uu==1 and vv==1,"uncropped rental photo")
+            check(w*690<=312.01 and h*1206<=220.01 and math.abs(x*690-345)<0.01 and math.abs(y*1206-383)<0.01,"photo centred in rental frame")
+            check(r==104 and g==r and b==r and a==255,"rental photo exposure")
+        end
+        if page==150 and w*690>90 and (key=="rdyeme_taxi" or key=="rdyeme_mark") then
+            sprites[key.."_landing"]=true
+            local cy=if key=="rdyeme_taxi" then 381 else 579
+            check(math.abs(x*690-116)<0.01 and math.abs(y*1206-cy)<0.01
+                and math.abs(w*690-100)<0.01 and math.abs(h*1206-100)<0.01,"matching service badges")
+        end
         if key=="rdyeme_menu" then
             if v==1220/1632 or v==1480/1632 then sprites.brand=true end
             if v==196/1632 then sprites.portrait=true end
@@ -117,6 +135,42 @@ end
 snapshot(0)
 U.clock+=2.7
 snapshot(1)
+do
+    -- A shift can already have a live offer on first handset attachment.
+    local offers=require("rydeme/dispatch/offer")
+    local peek,visible,respond=offers.peek,offers.visible,offers.respond
+    local ticket={info={rideId="RydeTaxi",amount="$77",gross=77,pax=1,clue="Can we leave right away?",
+        pickup="Beach Please",near="0.0 km",destination="Catalan Island",far="1.7 km"}}
+    local draw,words,answers=phoneDraw.line,{},{}
+    offers.peek=function() return ticket end
+    offers.visible=function() return 23 end
+    offers.respond=function(b,choice,amount) table.insert(answers,{b,choice,amount}) end
+    phoneDraw.line=function(x,y,s,...) words[s]=true return draw(x,y,s,...) end
+    Screen.show(false,false)
+    Screen.show(true,true)
+    U.clock+=3
+    Screen.tick()
+    check(words["Use meter"] and words["Counteroffer"] and not words["Select Driver"],"first attachment must paint actual offer")
+    Screen.select(noop)
+    check(#answers==0,"ignore opening input")
+    key(39)
+    check(words["Ask $82 fixed"],"right selects visible fixed amount")
+    for _,amount in {87,92,92} do
+        table.clear(words)
+        key(39)
+        check(words["Ask $"..amount.." fixed"],"counter step and cap")
+    end
+    key(37) key(37)
+    select()
+    check(#answers==1 and answers[1][1]==ticket and answers[1][2]=="counter" and answers[1][3]==5,"only selected counter submitted")
+    offers.peek,offers.visible,offers.respond=peek,visible,respond
+    table.clear(words)
+    Screen.tick()
+    check(words["Select Driver"],"restore pending driver selection")
+    phoneDraw.line=draw
+    Screen.show(false,false)
+    Screen.show(true,false)
+end
 down(2) snapshot(14)
 select() snapshot(15)
 Screen.back() key(38) key(38)
@@ -131,7 +185,19 @@ key("RB") snapshot(3)
 down(7) key("RB") snapshot(4)
 key(39) snapshot(19)
 key(39) snapshot(20)
-down(2) key("RB") snapshot(5)
+down(2) key("RB")
+if not capture then
+    snapshot(150)
+    check(sprites.rdyeme_taxi_landing and sprites.rdyeme_mark_landing,"both service brands rendered")
+    select()
+    for i,photo in {"rdyeme_sojourn","rdyeme_granger","rdyeme_vivanite","rdyeme_allander","rdyeme_stanier"} do
+        sprites.rental=false
+        snapshot(150+i)
+        check(sprites.rental==photo,"rental gallery image or fallback "..i)
+        key(39)
+    end
+end
+key("RB") snapshot(5)
 select() snapshot(6)
 do
     local driver=require("rydeme/storage/stats").now
@@ -203,6 +269,7 @@ journal.read=function(n)
 end
 Screen.back() select() snapshot(43) select() snapshot(44) select() snapshot(47) Screen.back() Screen.back() Screen.back()
 journal.count,journal.read=savedCount,savedRead
+key("RB") -- Rentals
 key("RB") key(40)
 select() snapshot(45) down(1) snapshot(46) key(38) Screen.back()
 local C=require("rydeme/career/career")
@@ -634,10 +701,10 @@ phoneDraw.language(nil)
 local fallback=false
 vise.gameui.picture_load=function(_,name) if name~="rdyeme_mark" then return name end end
 vise.native.call=function(_,_,key,_,_,_,_,_,_,_,_,_,_,u,v)
-    fallback=key=="rdyeme_ui" and u==704/1024 and v==340/1024
+    fallback=key=="rdyeme_menu"
 end
 local oldDraw=loaders["rydeme/ui/phone"]()
 oldDraw.load()
 oldDraw.drawing("mark",0,0,40,40,{255,255,255})
-check(fallback,"old atlas available if new mark fails")
+check(fallback,"generic symbol if partner logo fails")
 print("Phone sprite checks",checks,"peak",peak)

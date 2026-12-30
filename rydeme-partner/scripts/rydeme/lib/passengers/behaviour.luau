@@ -261,7 +261,17 @@ function M.start(j: Job, ped: string, how: string): string
     local spot = j.spot
     local born = position(ped)
     local up = if born ~= nil and spot ~= nil then born.z - (spot :: Point).z else 0
-    if how == "spawned" and j.porch then
+    if how=="stand walker" and spot then
+        j.noticed=true
+        if not Fare.unwait(ped) then
+            how_wait="leaves waiting activity before boarding"
+        elseif Walk.start(ped,spot,0.5,false) then
+            j.walking,j.from_door=true,false
+            how_wait="walks from the sidewalk to the taxi"
+        else
+            how_wait="ready for boarding"
+        end
+    elseif how == "spawned" and j.porch then
         how_wait = "at the door until the cab stops, " .. M.wait_on(j, ped)
     elseif how == "spawned" and (j.spawn_at ~= nil or up > UPPER_FLOOR) and spot ~= nil
         and Walk.start(ped, spot :: Point, 0.5, false, if up > UPPER_FLOOR then 1.0 else nil) then

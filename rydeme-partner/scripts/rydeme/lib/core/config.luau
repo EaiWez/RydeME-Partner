@@ -13,7 +13,7 @@ return {
     wardrobeTest34 = true,
     wardrobePhaseOne = false,
     wardrobePilot = true,
-    version = "0.7.0",
+    version = "0.8.0-dev.1",
     title = "RydeME Partner",
     rideName = function(id: string?): string
         if not id then return "--" end
@@ -29,7 +29,7 @@ return {
     groups = {enabled=true, minGap=150, maxRoute=3000, boardLimit=90,
         approach=175, spawnGap=1.5, retry=12, stalled=4, recover=25, enterSpeed=1.5,
         -- Relative weights: solo, group (one pickup), shared (two or three pickups).
-        weights={Moto={100,0,0}, Saver={60,15,25}, Economy={65,25,10},
+        weights={Moto={100,0,0}, Saver={60,15,25}, Economy={65,25,10}, RydeTaxi={65,35,0},
             ["Economy XL"]={30,60,10}, Comfort={65,35,0}, Premium={80,20,0},
             ["Premium XL"]={35,65,0}, Executive={90,10,0}}},
     dropoffs={chance=1/3, maxLeg=2000, minLeg=400, probes=3},
@@ -40,15 +40,15 @@ return {
     -- Health in percent. Safety thresholds in m/s^2 and seconds.
     condition = {minimum=60,comfort=75,premium=85,executive=95,
         major=3, quiet=1.2, cancel=22,
-        strikeFee={Saver=5,Moto=10,Economy=10,["Economy XL"]=10,Comfort=15,
+        strikeFee={Saver=5,Moto=10,RydeTaxi=10,Economy=10,["Economy XL"]=10,Comfort=15,
             Premium=20,["Premium XL"]=20,Executive=25},
-        limits={Saver=30,Moto=15,Economy=25,["Economy XL"]=25,Comfort=22,
+        limits={Saver=30,Moto=15,RydeTaxi=25,Economy=25,["Economy XL"]=25,Comfort=22,
             Premium=18,["Premium XL"]=18,Executive=15},
         -- Loss in percentage points, comfort ceiling, fare deduction %, star cap
         bands={{1,90,0,5},{5,75,5,4},{10,60,15,3},{15,40,30,2},{20,20,50,1}}},
     -- Allowance in active seconds and one-time comfort cost for a stopped cab.
     fuel={confirm=5, fee=10, overtime=30, rules={
-        Saver={120,5}, Moto={90,10}, Economy={90,10}, ["Economy XL"]={90,10},
+        Saver={120,5}, Moto={90,10}, RydeTaxi={90,10}, Economy={90,10}, ["Economy XL"]={90,10},
         Comfort={60,15}, Premium={45,20}, ["Premium XL"]={45,20}, Executive={30,25}}},
     journey = {base=30,perKm=65,peak=0.15,rain=0.10,heavy=0.20,
         progress=50,stopLimit=16,maxTraffic=0.25,speed=190/3.6,speedSeconds=8,

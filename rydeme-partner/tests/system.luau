@@ -19,6 +19,7 @@ selectRow()
 check(lines["Configuration"],"open configuration")
 move(38) move(38)
 local settings=require("rydeme/storage/preferences")
+check(not lines["Taxi dispatch"],"dispatch moved out of Configuration")
 check(lines["Passenger conversation"] and not settings.values.smallTalk,"conversation setting available")
 selectRow()
 check(settings.values.smallTalk and loaders["rydeme/storage/preferences"]().values.smallTalk,"conversation preference persisted")
@@ -52,6 +53,9 @@ do
         return read(k)
     end
     local upgraded=reloadPrefs().values
+    check(upgraded.taxiMode==nil,"no legacy mode")
+    legacy.taxiMode=2
+    check(reloadPrefs().values.taxiMode==nil,"retired street patrol ignored")
     check(upgraded.demandMap and upgraded.demandAlerts and not upgraded.quickPhone and upgraded.baseFare==28,"legacy settings inherit demand defaults only")
     check(legacy.demandMap==nil and legacy.demandAlerts==nil,"no write on upgrade")
     legacy.demandMap,legacy.demandAlerts=false,false
@@ -60,6 +64,24 @@ do
     vise.storage.get=read
 end
 
+move(38)
+check(lines["Taxi radio voice"] and settings.values.taxiVoice,"taxi voice defaults on")
+check(loaders["rydeme/storage/preferences"]().values.taxiVoice and settings.values.demandAlerts and settings.values.demandMap,"independent taxi voice preference")
+table.clear(lines)
+frame()
+check(lines["On / Text only"],"enabled voice preference visible without an audio host")
+selectRow()
+table.clear(lines)
+frame()
+check(not lines["On / Text only"],"voice status cleared on mute")
+check(not loaders["rydeme/storage/preferences"]().values.taxiVoice,"radio mute persists")
+move(38)
+check(lines["Taxi Stands"] and settings.values.taxiStands,"taxi map defaults on")
+selectRow()
+local saved=loaders["rydeme/storage/preferences"]().values
+check(not saved.taxiStands and saved.demandMap and not saved.taxiVoice,"stand opt-out independent")
+selectRow()
+check(settings.values.taxiStands,"restore stands")
 -- Separate callback work from wall gaps. A sample window must not span pauses.
 do
     local profiles=require("rydeme/career/profiles")

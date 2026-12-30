@@ -308,6 +308,236 @@ function M.new(from,hour,donor,kind,lo,hi,wish,airport,last,previousPickup,previ
         attempt=0,specials=0,used={},failed={},misses={}}
 end
 
+-- The catalogue is sorted by 500 m cell. Seek only the cells within
+-- the approach radius, then decode the closest eligible road stop.
+local function firstCell(key)
+    local a=pools.data
+    local lo,hi=0,#a/8
+    while lo<hi do
+        local mid=math.floor((lo+hi)/2)
+        if a[mid*8+2]<key then lo=mid+1 else hi=mid end
+    end
+    return lo*8+1
+end
+
+local function finite(v)
+    return type(v)=="number" and math.abs(v)<math.huge
+end
+local function point(q)
+    return type(q)=="table" and finite(q.x) and finite(q.y) and finite(q.z)
+end
+
+-- Caller owns driver speed, stopping distance, traffic and offer deadlines.
+-- A stand uses its exact catalogue slot and requires the cab at the bay.
+-- A passing cab needs a same-level curb ahead on the passenger side.
+-- Taxi-only VCIA arrivals bays. Preserve the shared van survey.
+-- Negative IDs are taxi-only and never index the shared stop pool.
+M.taxiReturn=table.freeze({x=-1902.644,y=-596.530,z=2.961})
+M.taxiLot=table.freeze({x=-1903.721,y=-594.272,z=2.02})
+M.taxiHub=table.freeze({slot=-1,x=-1897.556,y=-591.647,z=3.093,
+    zone="Hub",colour=0xFFCC23,label="VCIA Main Taxi Hub"})
+-- These lane/lot bays are taxi-only. Check both purpose and label to
+-- avoid silently moving a stand if a catalogue update reorders rows.
+local extraBays={
+    [9473]={7,0xD20435D5,"Central Transit"},
+    [6529]={5,0x419548DE,"Southwest Shopping"},
+    [7129]={4,0xB79D6657,"Northwest Business"},
+    [8929]={3,0xFEDE7F1D,"North Nightlife"},
+}
+function M.taxiStand(slot)
+    if slot==-3 then
+        -- Private yard, separate from the rental desk and van routes.
+        local airport,tag=M.surveyStop(5609)
+        if not airport then return end
+        local wait={x=-1932.476,y=-585.895,z=2.175}
+        return {x=-1933.259,y=-588.966,z=2.088,wait=wait,front=wait,
+            name="VCIA Taxi Yard",area=airport.area,label=0,home=false,mailbox=false,slot=slot,tag=tag},tag,"VCIA Taxi Yard"
+    end
+    local bay=extraBays[slot]
+    if bay then
+        local row,tag=M.resolve(slot)
+        if not row or tag~=bay[1] or row[10]~=bay[2] then return end
+        local d=Pick.contextPlace(row,false,true)
+        if not d or d.pickup_only or not d.gate or d.gate_m<=0 or not d.wait
+            or Pick.distance(d.wait,d)>10 or math.abs(d.wait.z-d.z)>=2 then return end
+        return d,tag,bay[3]
+    end
+    local d,tag=M.surveyStop(slot)
+    if d and slot==5585 then
+        d=table.clone(d)
+        d.x,d.y,d.z=-2307.015,-782.151,1.88
+        d.wait={x=-2311.015,y=-782.151,z=2}
+        d.front,d.home,d.mailbox=d.wait,false,false
+    elseif d and slot==5617 then
+        d=table.clone(d)
+        d.x,d.y,d.z=-2222.362,-902.497,1.98
+        d.wait={x=-2222.362,y=-904.497,z=2.13}
+        d.front,d.home,d.mailbox=d.wait,false,false
+    elseif d and slot==5609 then
+        d=table.clone(d)
+        d.x,d.y,d.z=-2156.15,-621.37,1.92
+        d.wait={x=-2156.15,y=-617.37,z=2}
+        d.front,d.home,d.mailbox=d.wait,false,false
+    end
+    return d,tag
+end
+
+-- Query the road at the cab and at candidate sites, never depend on speed alone.
+local callNative=require("rydeme/core/util").call
+function M.highway(at)
+    local density,flags=buffer.create(8),buffer.create(8)
+    local ok,found=callNative("PATH::GET_VEHICLE_NODE_PROPERTIES","v3,buf,buf->b",at.x,at.y,at.z,density,flags)
+    return ok and found==true and bit32.band(buffer.readu32(flags,0),64)~=0
+end
+
+local function checkedCurb(from,forward,stand,d)
+    local wait=if stand==-3 then d.wait else Pick.pavement(d.wait or d)
+    -- The native search often misses recorded sidewalks under canopies and
+    -- on wide streets. Only reuse the same site's checked waiting point.
+    if not point(wait) or Pick.distance(wait,d)>10 or math.abs(wait.z-d.z)>=2 then
+        if not stand and (d.name=="street" or d.home or d.gate or not d.wait or Pick.distance(d.wait,d)>5) then return nil end
+        local w=d.wait
+        if not point(w) or Pick.distance(w,d)>10 or math.abs(w.z-d.z)>=2 then return nil end
+        local call=require("rydeme/core/util").call
+        local loaded,ready=call("PATH::IS_NAVMESH_LOADED_IN_AREA","v3,v3->b",w.x-3,w.y-3,w.z-2,w.x+3,w.y+3,w.z+2)
+        if not loaded or ready~=true then return nil end
+        local z,n=buffer.create(4),buffer.create(24)
+        local ok,hit=call("MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD","v3,buf,buf->b",w.x,w.y,w.z+1.5,z,n)
+        local ground=buffer.readf32(z,0)
+        if not ok or not hit or not (buffer.readf32(n,8)>=0.90 and math.abs(ground-w.z)<0.5) then return nil end
+        wait={x=w.x,y=w.y,z=ground}
+    end
+    if not point(wait) or Pick.distance(wait,d)>10 or math.abs(wait.z-d.z)>=2 then return nil end
+    if not stand then
+        -- Ped navigation can report actor-centre Z. Spawn.lead verifies feet
+        -- against collision Z, so snap only a nearby walkable surface.
+        local z,n=buffer.create(4),buffer.create(24)
+        local ok,hit=callNative("MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD","v3,buf,buf->b",
+            wait.x,wait.y,wait.z+2.5,z,n)
+        local floorZ=buffer.readf32(z,0)
+        if not ok or hit~=true or not (buffer.readf32(n,8)>=0.90
+            and math.abs(floorZ-wait.z)<=1.4 and math.abs(floorZ-d.z)<2
+            and math.abs(floorZ-from.z)<2) then return nil end
+        wait={x=wait.x,y=wait.y,z=floorZ}
+        local side=(wait.x-from.x)*forward.y-(wait.y-from.y)*forward.x
+        if side<=0 then return nil end
+    end
+    local ok,road=require("rydeme/core/util").call("PATH::IS_POINT_ON_ROAD","v3->b",wait.x,wait.y,wait.z)
+    if not ok or road~=false then return nil end
+    d.wait,d.front=wait,wait
+    return d
+end
+
+-- A real sidewalk beside the current lane can be usable even when
+-- no stop in the catalogue lies at exactly that bearing. Keep a nearby
+-- district anchor for routing but never use its doorway or passenger.
+local function laneCurb(from,forward,fx,fy,aim,anchor)
+    if not anchor then return nil end
+    local x,y=from.x+fx*aim,from.y+fy*aim
+    local ok,road=callNative("PATH::IS_POINT_ON_ROAD","v3->b",x,y,from.z)
+    if not ok or road~=true then return nil end
+    for _,offset in {4,8} do
+        local d={x=x,y=y,z=from.z,area=anchor.area,label=anchor.label,slot=anchor.slot,
+            tag=anchor.tag,name="street",home=false,residential=anchor.home,
+            wait={x=x+fy*offset,y=y-fx*offset,z=from.z}}
+        local checked=checkedCurb(from,forward,nil,d)
+        if checked then
+            checked.z=checked.wait.z
+            if math.abs(from.z-checked.z)<2 then return checked end
+        end
+    end
+    return nil
+end
+
+function M.curb(from,forward,stand)
+    if not point(from) then return nil end
+    if stand~=nil then
+        if stand~=-3 and (not finite(stand) or stand%8~=1 or stand<1 or stand>#pools.data) then return nil end
+        local d,tag=M.taxiStand(stand)
+        if not d or not d.wait or Pick.distance(from,d)>12 or math.abs(d.z-from.z)>=2 then return nil end
+        d.slot,d.tag=stand,tag
+        return checkedCurb(from,nil,stand,d)
+    end
+    if type(forward)~="table" or not finite(forward.x) or not finite(forward.y) then return nil end
+    local norm=math.sqrt(forward.x^2+forward.y^2)
+    if norm<0.1 then return nil end
+    local fx,fy=forward.x/norm,forward.y/norm
+    local aim=math.max(65,(forward.braking or 0)+12)
+    local reach=if forward.braking then math.min(145,aim+40) else 100
+    local a,candidates=pools.data,{}
+    local nearest,anchor=125^2,nil
+    local cx,cy=from.x+fx*aim,from.y+fy*aim
+    for x=math.floor((cx-125)/500),math.floor((cx+125)/500) do
+        for y=math.floor((cy-125)/500),math.floor((cy+125)/500) do
+            local cell=x*100000+y
+            for slot=firstCell(cell),#a,8 do
+                if a[slot+1]~=cell then break end
+                local dx,dy=a[slot+4]/10-from.x,a[slot+5]/10-from.y
+                local ahead,side=dx*fx+dy*fy,dx*fy-dy*fx
+                if math.abs(a[slot+6]/10-from.z)>=2 then continue end
+                local gap=(ahead-aim)^2+side^2
+                if gap<nearest then nearest,anchor=gap,slot end
+                if ahead<math.max(25,forward.braking or 0) or ahead>reach or side< -3 or side>10 then continue end
+                table.insert(candidates,{slot=slot,score=math.abs(ahead-aim)+math.abs(side-3)})
+            end
+        end
+    end
+    table.sort(candidates,function(l,r) return l.score<r.score end)
+    for i=1,math.min(3,#candidates) do
+        local slot=candidates[i].slot
+        local row,tag=M.resolve(slot)
+        if not row or type(row[11])=="table" then continue end
+        local stop=Pick.contextPlace(row,false)
+        if not stop or (stop.home and stop.label==0) then continue end
+        stop.slot,stop.tag=slot,tag
+        local checked=checkedCurb(from,forward,nil,stop)
+        if checked then
+            checked.residential,checked.home,checked.door=checked.home,false,nil
+            return checked
+        end
+    end
+    if forward.braking and anchor then
+        local row,tag=M.resolve(anchor)
+        local nearby=row and Pick.contextPlace(row,false,true)
+        if nearby then
+            nearby.slot,nearby.tag=anchor,tag
+            return laneCurb(from,forward,fx,fy,aim,nearby)
+        end
+    end
+    return nil
+end
+
+-- Local fares pin a real curb, never relax ordinary app pickup bands or
+-- substitute a different origin after an unsuccessful destination search.
+function M.taxi(from,quote,origin,kind,count,drawWish)
+    if not quote or quote.name~="RydeTaxi" or quote.rate~=1 or not point(from)
+        or not point(origin) or not point(origin.wait) or not origin.slot
+        or Pick.distance(from,origin)>110 or math.abs(from.z-origin.z)>=2
+        or not ((kind=="Solo" and count==1) or (kind=="Group" and (count==2 or count==3))) then return nil end
+    local Group=require("rydeme/dispatch/group")
+    local stats=require("rydeme/storage/stats").now
+    local donor=require("rydeme/passengers/donor").get()~=nil
+    if (origin.home and not donor) or not Group.allowed(kind,stats) then return nil end
+    local rating=Group.range(stats)
+    local limit=M.limits(origin,rating)
+    local sample=Demand.current()
+    local band,wish
+    if drawWish then band,wish=drawWish(limit)
+    else band={lo=Pick.RIDE_MIN,hi=limit} wish=Pick.RIDE_MIN+math.random()*(limit-Pick.RIDE_MIN) end
+    local p=M.new(from,sample.hour or 12,donor,kind,band.lo,band.hi,wish)
+    p.bookingRevision=require("rydeme/storage/preferences").bookingRevision
+    p.bookingTier=require("rydeme/career/career").benefits(stats).index
+    p.quote,p.partySize,p.ratingRange,p.maxRide=quote,count,rating,limit
+    -- A local fare starts at the curb. Only app offers have a paid approach.
+    p.curbDistance=Pick.distance(from,origin)
+    p.pick={done=true,result=origin,length=0,attempts=0}
+    p.sample,p.forced,p.id,p.attempt=sample,9,9,1
+    p.purpose,p.origin,p.target=rules[9][1],"standard","standard"
+    p.floor,p.limit=Pick.RIDE_MIN,limit
+    begin(p,"dest",origin,pools.standard)
+    return p
+end
+
 function M.cancel(p,why)
     Pick.cancel(p.pick)
     Pick.cancel(p.via)
@@ -454,6 +684,11 @@ local function add(p,slot)
             or same(d,p.via and p.via.result,G.minGap))) then return end
     end
     local list = p.lists[round]
+    if drop and (p.taxiSource=="Street" or p.taxiSource=="Stand") and not d.home and dist<=2400
+        and dist*1.25+(d.gate_m or 0)<=p.limit then
+        p.publicDrops=p.publicDrops or {}
+        if #p.publicDrops<12 then table.insert(p.publicDrops,d) end
+    end
     if vans then
         -- Only the archived dev.2 regression fixture supplies a return draw.
         -- Ordinary RydeVans planning excludes that pickup before ranking.
@@ -536,6 +771,7 @@ local function complete(p)
 end
 
 local function extend(p,c)
+    if p.quote and p.quote.name=="RydeTaxi" then complete(p) return end
     if not p.chain then
         if not p.stopSeats or p.kind=="Solo" or p.airport or p.stopSeats<2
             or (not p.dropRange and math.random()>=Stops.chance) then complete(p) return end
@@ -562,6 +798,68 @@ local function extend(p,c)
     end
     p.wish=math.clamp(p.initialWish-p.service,p.floor,p.limit)
     begin(p,"extension",c.result,pools.residential)
+end
+
+-- Directed routes only. North seeds are recorded GTA stand offers (session
+-- 194, 12033 and 12133), rounded to the displayed 100 m. Never cache prices.
+local standRoads={[5609]={
+    {5969,2300,-1666,-2362.6,-2156.15,-621.37,1.92},
+    {7937,2000,-805.3,-278.4,-2156.15,-621.37,1.92},
+}}
+local function standRoad(p,c)
+    local a=p.pick.result
+    local stand=p.taxiSource=="Stand"
+    local roads=if stand then standRoads[a.slot] or {} else {}
+    if c.done and c.result and c.length then
+        if not stand then return end
+        local b=c.result
+        for i,r in roads do if r[1]==b.slot then table.remove(roads,i) break end end
+        table.insert(roads,{b.slot,c.length,b.x,b.y,a.x,a.y,a.z})
+        if #roads>8 then table.remove(roads,1) end
+        standRoads[a.slot]=roads
+        return
+    end
+    -- Only allocation failures, never override a measured rejection or a pending route.
+    if #c.probes>0 or (c.attempts or 0)~=(c.allocationFailures or 0)
+        or (not c.plannerPaused and (c.allocationFailures or 0)<2) then return end
+    for i,r in roads do
+        if r[2]<p.floor or r[2]>p.limit or r[1]==p.previousDrop
+            or math.abs(a.x-r[5])+math.abs(a.y-r[6])+math.abs(a.z-r[7])>0.2 then continue end
+        local row,tag=M.resolve(r[1])
+        local b=if row then Pick.contextPlace(row,true) else nil
+        if not b or math.abs(b.x-r[3])+math.abs(b.y-r[4])>0.2 or Pick.distance(a,b)<400 then continue end
+        b.slot,b.tag=r[1],tag
+        c.done,c.result,c.length=true,b,r[2]
+        table.remove(roads,i)
+        table.insert(roads,r)
+        require("rydeme/core/util").log(string.format("Stand route backup %d to %d / %.0f m",a.slot,b.slot,c.length))
+        p.distanceEstimated=true
+        return
+    end
+    -- No handle was granted. Use only a shortlisted public drop with a
+    -- nearby road, never a house, private lane or an unchecked long trip.
+    if p.distanceTried then return end
+    p.distanceTried=true
+    local start=c.start
+    local origin=a.gate or a
+    if not start or Pick.distance(origin,start)>45 or math.abs(origin.z-start.z)>=2 then return end
+    local checked=0
+    for _,b in p.publicDrops or c.list do
+        if b.home or b.pickup_only or b.no_way_in or b.slot==p.previousDrop then continue end
+        local target=b.gate or b
+        local dist=Pick.distance(origin,target)
+        local metres=math.floor(dist*1.25+(a.gate_m or 0)+(b.gate_m or 0)+0.5)
+        if dist<400 or dist>2400 or metres<p.floor or metres>p.limit then continue end
+        checked+=1
+        local node=Pick.road_node(target)
+        if node and Pick.distance(node,target)<=25 and math.abs(node.z-target.z)<2 then
+            c.done,c.result,c.length=true,b,metres
+            p.distanceEstimated=true
+            require("rydeme/core/util").log(string.format("%s GPS unavailable / estimated %d to %d / %d m",p.taxiSource,a.slot,b.slot,metres))
+            return
+        end
+        if checked>=4 then break end
+    end
 end
 
 function M.tick(p,dt)
@@ -618,6 +916,7 @@ function M.tick(p,dt)
     local before=c.attempts
     Pick.choose_tick(c,dt)
     p.probes+=c.attempts-before
+    if leg=="dest" and (p.taxiSource=="Stand" or p.taxiSource=="Street") then standRoad(p,c) end
     if leg=="pick" then
         p.empty=(p.empty or 0)+(c.emptyCount or 0)
         p.over=(p.over or 0)+(c.overCount or 0)

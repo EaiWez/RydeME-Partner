@@ -48,7 +48,7 @@ end
 local cursor = 0
 local Journal = require("rydeme/notifications/journal")
 local Pref = require("rydeme/storage/preferences")
-local pages={"Home","Ride Types","Activity","Career"}
+local pages={"Home","Ride Types","Activity","Rentals","Career"}
 local page=1
 local submenu=false
 local settingsOpen=false
@@ -200,6 +200,10 @@ function Guard.consume(action:string):boolean
 end
 
 local function switchPage(n: number)
+    M.taxiGallery=false
+    M.rentalAcceptHeld=nil
+    M.confirmCollection=false
+    M.cover=false
     Benefits.active=false
     Guard.pending=nil
     Dev.homeReturn,Dev.stopping,Dev.stopYes=0,false,false
@@ -237,7 +241,10 @@ local function refresh(force: boolean)
         if not ok or driver ~= ped then v.reason = "Get in the driver seat" end
     end
     if veh then v.condition,v.body,v.engine = require("rydeme/driving/condition").inspect(veh) end
+    v.rentalGate=Tiers.rentalRefusal()
     profile = Tiers.classify(v)
+    profile.rentalGate=v.rentalGate
+    if v.rentalGate then profile.reason=v.rentalGate end
     if page==1 and view.online and not profile.reason then
         profile.demand=Ride.demandHere(veh,profile)
         if profile.demand and profile.demand.tip then
@@ -268,7 +275,7 @@ function M.show(open: boolean, online: boolean)
         end
         if not welcome then firstGuide=guidePending and not Profiles.dev() and not online end
         if welcome and not online then
-            switchPage(4)
+            switchPage(5)
             cursor,submenu=3,true
             focus,pendingDriver=Profiles.id,Profiles.id
         end
@@ -321,17 +328,17 @@ local function splash(a: number)
     Phone.line(mid,1140,"v"..Config.version,"medium",21,GREY,a,"center")
 end
 
-local navIcons={"home","car","activity","career"}
+local navIcons={"home","car","activity","route","career"}
 local function tabs(a: number)
     local top=1118
     Phone.rect(0,top,690,1206-top,CARD,a)
     Phone.rect(0,top,690,2,PILL,a)
     for i,name in pages do
-        local x=math.floor(20+162.5*(i-0.5)+0.5)
+        local x=math.floor(20+650/#pages*(i-0.5)+0.5)
         local color=if i==page then PURPLE else GREY
-        if i==page then Phone.round_rect(x-51,top,102,5,2,PURPLE,a) end
+        if i==page then Phone.round_rect(x-51,top,102,5,2.5,PURPLE,a) end
         glyph(navIcons[i],x,top+30,38,color,a)
-        Phone.line(x,1183,name,"semibold",Phone.fit(name,"semibold",23,150),color,a,"center","tabs")
+        Phone.line(x,1183,name,"semibold",Phone.fit(name,"semibold",23,122),color,a,"center","tabs")
         if i==1 and shown and not bookingOpen then Phone.circle(x+22,top+21,6,PINK,a) end
     end
 end
@@ -393,6 +400,10 @@ local function settings(a: number)
         if item then
             local value=Pref.values[item[1]]
             local state=if item[5] then (if item[8]=="$" then "$"..value else value..item[8]) else Pref.label(item[1])
+            if item[1]=="taxiVoice" and value then
+                local status=require("rydeme/dispatch/taxi_radio").status()
+                state=if status=="Off" then state else state.." / "..status
+            end
             if on and item[5] then state="<  "..state.."  >" end
             Phone.line(623,y,state,"semibold",Phone.fit(state,"semibold",25,225),if on then GREEN else WHITE,a,"right")
         elseif restoring and on then
@@ -504,6 +515,9 @@ local function availability(a:number)
         elseif not view.online then "Go online to receive rides"
         elseif Services.paused() then "Requests paused" elseif profile.reason then profile.reason
         else "Receiving ride requests"
+    if not shown and not hold and not view.online and profile.rentalGate then
+        status,detail,action="Unable to go online",profile.rentalGate,"Check again"
+    end
     if warning and advice and view.online and not shown and not hold and not paused then
         status,detail=warning,advice
     end
@@ -616,20 +630,21 @@ local function dashboard(a:number)
             Phone.round_rect(LEFT,y,607,180,26,if row.on then SELECTED else CARD,a)
         end
         -- Temporary XL art only. The service and eligibility still use RydeVans.
-        local art=if row.name=="RydeVans" then "Economy XL" else row.name
+        local art=if row.name=="RydeVans" then "Economy XL" elseif row.name=="RydeTaxi" then "Economy" else row.name
         if not Phone.menu(art,54,y+20,190,139,TYPE_ART,a) then
             Phone.drawing("car",105,y+48,84,84,GREY,a)
         end
         label(261,y+47,Config.rideName(row.name),28,285,WHITE,a,"rideType")
-        local desc=Help.descriptions[row.name] or ""
+        local desc=if row.name=="RydeTaxi" then "App, hails and stands" else Help.descriptions[row.name] or ""
         Phone.line(261,y+90,desc,"regular",Phone.fit(desc,"regular",23,294),GREY,a)
-        local state=if row.name=="RydeVans" then (if row.on and row.why then "Selected / blocked" elseif row.on then "Selected" elseif row.why then "Unavailable" else "Available")
+        local state=if row.name=="RydeVans" or row.name=="RydeTaxi" then (if row.on and row.why then "Selected / blocked" elseif row.on then "Selected" elseif row.why then "Unavailable" else "Available")
+            elseif row.why=="Turn off RydeTaxi for standard rides" then "RydeTaxi on"
             elseif row.why=="Turn off RydeVans for standard rides" then "RydeVans on"
             elseif row.why then (if string.find(row.why,"Rating") then "Rating required" else Help.vehicleExamples[row.name] or "Vehicle required")
             elseif row.on then "Enabled" else "Available"
         local w=Phone.line(261,y+133,state,"regular",Phone.fit(state,"regular",20,195),if row.why then GREY else GREEN,a)
         Phone.line(274+w,y+133,Help.fareLabel(row.rate),"regular",20,GREY,a)
-        if row.why and not (row.name=="RydeVans" and row.on) then
+        if row.why and not ((row.name=="RydeVans" or row.name=="RydeTaxi") and row.on) then
             if not Phone.menu("lock",578,y+72,35,35,GREY,a) then label(564,y+90,"Lock",22,65,GREY,a) end
         else
             Phone.round_rect(574,y+68,44,44,11,if row.on then PURPLE else GREY,a)
@@ -647,7 +662,7 @@ local function dashboard(a:number)
     local selected=profile.rows[cursor]
     local hint=if U.clock<messageUntil then inline elseif Offer.pending() then "Respond on Home first"
         elseif selected and selected.why then selected.why
-        elseif selected and selected.name=="RydeVans" and selected.on then "Turn off for standard rides" else "Changes apply to future requests"
+        elseif selected and (selected.name=="RydeVans" or selected.name=="RydeTaxi") and selected.on then "Turn off for standard rides" else "Changes apply to future requests"
     Phone.line(345,1042,hint,"medium",Phone.fit(hint,"medium",22,606),GREY,a,"center")
 end
 
@@ -1064,7 +1079,7 @@ local function requestCard(info,remaining,a)
     local pickups=if info.via3 then 3 elseif info.via then 2 else 1
     local total=pickups+#drops
     panel(450,359,"panel",a)
-    label(65,486,"Your route",29,352,WHITE,a)
+    label(65,486,info.clue or "Your route",if info.clue then 23 else 29,390,if info.clue then GOLD else WHITE,a)
     right(486,total.." stops",22,154,GREY,a)
     local step=280/total
     Phone.rect(84,515+step/2,3,step*(total-1),PILL,a)
@@ -1102,6 +1117,18 @@ local function requestCard(info,remaining,a)
         b.preview=Ride.declineBalance(b)
     end
     local balance=b.keep or b.preview
+    if info.clue then
+        local choice=b.taxiChoice or 0
+        local protect=balance and balance.declines>0
+        responseButton(if choice<0 then "selected" else "panel",40,153,a)
+        responseButton(if choice>0 then "selected" else "panel",203,267,a)
+        responseButton(if choice==0 then "primary" else "panel",480,170,a)
+        label(54,1050,if choice==-2 then "Keep streak" else "Decline",22,138,RED,a)
+        label(219,1036,if choice>0 then "Ask $"..(info.gross+choice*5).." fixed" else "Counteroffer",23,240,GOLD,a)
+        label(219,1068,if choice>0 then "Confirm risks losing fare" elseif protect then "Left twice to protect" else "Right to negotiate",18,236,GREY,a)
+        label(501,1050,"Use meter",23,144,WHITE,a)
+        return
+    end
     if balance then
         responseButton(if second and not b.keep then "selected" else "panel",40,141,a)
         responseButton(if b.keep then "selected" else "panel",190,283,a)
@@ -1160,9 +1187,9 @@ local function booking(a: number)
     if not Phone.menu("car",64,178,33,33,tint,a) then Phone.drawing("car",64,178,33,33,tint,a) end
     label(108,194,Config.rideName(service),27,229,tint,a)
     right(194,if riders==1 then "1 rider" elseif info.via then "RydePool, "..riders.." riders" else "Group of "..riders,23,270,GREY,a)
-    label(66,233,"Estimated fare",21,286,GREY,a)
+    label(66,233,if info.fixed then "Agreed fare" elseif info.meter then "Taxi meter" else "Estimated fare",21,286,GREY,a)
     -- Never substitute the settled total, tip or current demand for the accepted quote.
-    local gross=ticket.gross or info.gross
+    local gross=info.meter or ticket.gross or info.gross
     label(64,280,if gross then Text.money(gross) else info.amount or "--",55,300,WHITE,a)
     local surge=info.surge or ticket.surge
     if surge and surge>1 then
@@ -1506,7 +1533,9 @@ local function historyPage(a: number)
         right(y,value,math.min(23,dy-4),202,color,a)
         y+=dy
     end
-    amount("Quoted fare",moneyField(r.gross),WHITE)
+    amount(if (r.counter or 0)>0 then "Fixed fare (includes +$"..r.counter..")"
+        elseif (r.waiting or 0)>0 then "Meter (includes $"..r.waiting.." wait)"
+        elseif r.quoted then "Metered fare" else "Quoted fare",moneyField(r.gross),WHITE)
     amount("Tip",moneyField(r.tip,"+"),GREEN)
     amount("Late pickup",moneyField(r.late,"-"),GREY)
     amount("Vehicle damage",moneyField(r.damage,"-"),GREY)
@@ -1615,7 +1644,7 @@ function Dev.dispatchCard(y:number,a:number)
             local target=if shown.phase=="ride" then info.destination elseif shown.phase=="pickup" then
                 (if shown.third and info.via3 then info.via3 elseif shown.first and info.via then info.via else info.pickup) else nil
             if target and #target<=24 and Phone.supports(target,"semibold") then
-                detail=(if shown.phase=="ride" then "Drive to " else "Pickup · ")..target
+                detail=(if shown.phase=="ride" then "Drive to " else "Pickup Â· ")..target
             end
         end
     elseif Career.status() then
@@ -1673,9 +1702,9 @@ function Dev.summary(a:number)
     label(461,696,if busy then "Locked" elseif vans then "View filters" else "Edit scenario",20,139,if busy then GOLD else soft,a)
     glyph("chevron",615,696,24,soft,a)
     label(63,738,if vans then "Airport / hotel" else toolValue(Profiles.value(4)).." · "..Profiles.value(5),21,230,TYPE_MUTED,a)
-    right(738,if vans then "1 pickup / 1 drop" else Profiles.value(8).." · "..Profiles.value(7),21,326,WHITE,a)
+    right(738,if vans then "1 pickup / 1 drop" else Profiles.value(8).." Â· "..Profiles.value(7),21,326,WHITE,a)
     label(63,777,"Timing / policy",20,245,TYPE_MUTED,a)
-    right(777,Profiles.value(10).." · "..Profiles.value(12),21,310,WHITE,a)
+    right(777,Profiles.value(10).." Â· "..Profiles.value(12),21,310,WHITE,a)
 end
 function Dev.session(a:number)
     for i,name in {"Session activity","Diagnostics","Fuel & repair","RydeVans only"} do
@@ -1684,7 +1713,7 @@ function Dev.session(a:number)
         Dev.box(LEFT,y,610,55,if on then Dev.selected else Dev.button,a)
         if on then Phone.rect(43,y+8,5,39,lilac,a) end
         glyph(if i==1 then "activity" elseif i==2 then "code" elseif i==3 then "fuel" else "users",80,y+27,29,soft,a)
-        local sub=if i==2 then Profiles.value(11).." · Runtime" elseif i==4 then (if Dev.vans.enabled() then "On" else "Off") else nil
+        local sub=if i==2 then Profiles.value(11).." Â· Runtime" elseif i==4 then (if Dev.vans.enabled() then "On" else "Off") else nil
         label(111,y+27,name,23,261,WHITE,a,"action")
         if sub then label(378,y+27,sub,18,210,TYPE_MUTED,a) end
         glyph("chevron",615,y+27,24,TYPE_MUTED,a)
@@ -2384,8 +2413,125 @@ local function mainPage():boolean
     return not (Benefits.active or Dev.stopping or Dev.review or Dev.sheet>=0 or welcome or settingsOpen or updatesOpen or bookingOpen or history or submenu or firstGuide)
 end
 
+-- Shared rentals page. A provider supplies terms and current registration.
+M.taxiGallery=false
+M.billingChoice=1
+M.rentalIndex=1
+function M.rentals(a:number)
+    local q=Tiers.rentalSummary()
+    local muted={185,173,209}
+    if not M.taxiGallery then
+        label(LEFT,174,"Rentals",45,610,WHITE,a)
+        label(LEFT,239,"Choose a service",27,600,muted,a)
+        local focused=navFocus==BODY
+        Phone.round_rect(LEFT,295,610,172,26,if focused then SELECTED else CARD,a)
+        Phone.round_rect(60,325,112,112,22,PLUM,a)
+        Phone.taxiBadge(66,331,100,a)
+        label(194,352,"RydeTaxi",36,376,WHITE,a)
+        label(194,411,q.vehicle or q.pending or "Browse and reserve a taxi",25,376,WHITE,a)
+        glyph("chevron",597,378,32,WHITE,a)
+        Phone.round_rect(LEFT,493,610,172,26,CARD,a)
+        Phone.round_rect(60,523,112,112,22,PLUM,a)
+        Phone.drawing("mark",66,529,100,100,WHITE,a)
+        label(194,550,"RydeME (WIP)",32,434,muted,a)
+        label(194,609,"Coming soon",24,434,muted,a)
+        return
+    end
+    local active=q.vehicle~=nil
+    local pending=q.pending~=nil
+    local repair=active and (q.due or (q.body and q.body<q.minimum))
+    local bill=active and q.bill>0
+    local status=if pending then (if q.preparing then "Preparing" else "Requested") elseif not active then "No active rental" elseif q.uncertain then "Check payment"
+        elseif q.reserved then "Reserved" elseif bill then "Bill due" elseif repair then "Repair required" else "On rent"
+    label(LEFT,174,"RydeTaxi",43,610,WHITE,a)
+    local count=#q.fleet
+    local browse=not pending and not active and count>1
+    if not active then M.rentalIndex=math.clamp(M.rentalIndex,1,math.max(1,count)) end
+    label(LEFT,228,if pending then "Pickup request" elseif active then "Current vehicle" elseif browse then "Left / Right to browse" else "Fleet",24,420,muted,a)
+    if browse then
+        Phone.round_rect(484,207,166,42,21,if navFocus==BODY then SELECTED else CARD,a)
+        Phone.line(567,228,"<   "..M.rentalIndex.." / "..count.."   >","semibold",22,WHITE,a,"center")
+    end
+    local model=q.vehicle or q.pending or (if count>0 then q.fleet[M.rentalIndex].name else "Fleet unavailable")
+    Phone.round_rect(LEFT,261,610,310,24,CARD,a)
+    if not Phone.rentalPhoto(model,189,273,312,220,a) then
+        glyph("car",345,383,105,muted,a)
+    end
+    label(63,532,model,32,292,WHITE,a)
+    right(532,status,24,270,if bill or repair or q.uncertain then RED else muted,a)
+    local rate=if browse then q.fleet[M.rentalIndex].rate or q.rate else q.rate
+    local cover=q.waiver or (browse and M.cover)
+    if browse and cover then rate=Tiers.coveredRate(rate) end
+    label(LEFT,606,"$"..rate.." / "..math.floor(q.minutes).." min driving"..(if cover then "  -  Waiver on" else ""),27,600,WHITE,a)
+    Phone.round_rect(LEFT,640,610,154,24,CARD,a)
+    local function row(y:number,k:string,v:string,alert:boolean?)
+        label(66,y,k,24,259,muted,a)
+        right(y,v,24,292,if alert then PINK else WHITE,a)
+    end
+    if active then
+        local timer=string.format("%02d:%02d",math.floor(q.remaining/60),q.remaining%60)
+        row(670,if q.reserved then "Collect within" elseif bill then "Bill due" else "Auto-pay in",if bill then "$"..q.bill else timer,bill)
+        row(718,"Body health",if q.body then math.floor(q.body).."%" else "Unavailable",repair)
+        row(766,if repair then "Repair required" else "Repair below "..q.minimum.."%","$"..q.repair,repair)
+    else
+        row(670,"Pickup","Taxi yard")
+        row(718,"Minimum body health",q.minimum.."%")
+        row(766,"Repair fee",if cover then "$0 at 50-84%" else "$"..q.repair)
+    end
+    local collect=q.canTest and q.collectionFee and not q.locate and not repair
+    local extra=collect or (browse and not q.otherDriver) or q.canCall or q.roadside
+    if not extra and cursor==3 then cursor=if q.canTest then 2 else 1 end
+    if not collect or cursor~=3 or not q.confirmCollection then M.confirmCollection=false end
+    local hint=if q.otherDriver then "Switch back to the driver who rented the taxi."
+        elseif q.preparing then "Preparing your taxi in the yard."
+        elseif q.waitForClose then "Close your phone to finish checking the yard."
+        elseif pending then "Go to the VCIA taxi yard on foot. Skip the desk."
+        elseif not active and (cover or cursor==3) then "Waiver covers 50-84% body. Below 50% costs $250."
+        elseif not active then "Book offline. Rent is deducted automatically."
+        elseif q.uncertain then "Payment locked. Check your bank balance."
+        elseif q.reserved then "Go straight to the marked taxi and get in."
+        elseif bill then "Payment failed. Stop and close the phone to retry."
+        elseif q.locate then "Find your rented taxi to resume driving."
+        elseif q.roadside then "Stay parked until the mechanic finishes."
+        elseif q.canCall then "Park offline. Pay only after the repair."
+        elseif repair then "Park offline at a garage or the VCIA return bay."
+        elseif collect and cursor==3 then "Park offline. Return at VCIA for free."
+        elseif q.canTest and cursor==1 and M.billingChoice==3 then "Bill now immediately deducts $"..rate.."."
+        else "Go offline and park in the return bay."
+    label(LEFT,if extra then 820 else 830,if U.clock<messageUntil then inline else hint,24,605,WHITE,a)
+    local two=q.canTest or q.canCancel or (not active and not q.otherDriver and not q.preparing and count>0)
+    if q.canTest then
+        local choices={"Standard timer","60 seconds","Bill now"}
+        button(if extra then 886 else 906,"UAT  < "..choices[M.billingChoice].." >",navFocus==BODY and cursor==1,false,a)
+    elseif two then button(if extra then 886 else 906,if q.canCancel then "Cancel reservation" elseif pending then "Cancel request" else "Reserve taxi",navFocus==BODY and cursor==1,false,a) end
+    button(if extra then 976 else 1000,if q.reserved or q.locate then "Route to taxi" elseif pending then "Route to yard" elseif repair then "Route to repair" elseif active then "Route to return bay" else "Route to hub",navFocus==BODY and (not two or cursor==2),false,a)
+    if extra and not collect then
+        local title=if q.roadside then "Cancel assistance" elseif q.canCall then "Call mechanic  $"..q.repair
+            elseif cover then "Damage waiver  On (+30%)" else "Damage waiver  Off (+30%)"
+        button(1066,title,navFocus==BODY and cursor==3,false,a)
+        return
+    elseif collect then
+        button(1066,(if M.confirmCollection then "Confirm collection  $" else "Return here  $")..q.collectionFee,navFocus==BODY and cursor==3,M.confirmCollection==true,a)
+        return
+    end
+    label(LEFT,1070,if Profiles.dev() then "Developer payments are simulated." elseif q.canTest or bill then "Rent auto-deducts $"..rate..". Bill now charges immediately." else "Rental registration lasts for this session.",22,600,muted,a)
+end
+
+function M.routeRental()
+    if Offer.pending() or Ride.trip() or Services.active then feedback("Finish your current route first") return end
+    local q=Tiers.rentalSummary()
+    local ok,active=U.call("MAP::IS_WAYPOINT_ACTIVE","->b")
+    if not ok or active~=false then feedback(if active then "Clear your current waypoint first" else "Map unavailable") return end
+    local p=q.destination
+    if not p then feedback("Hub unavailable") return end
+    local set=U.call("HUD::_SET_NEW_WAYPOINT_AT_COORD","f32,f32,f32,i32->",p.x,p.y,p.z,0)
+    local read,x,y=U.call("MAP::_GET_WAYPOINT_COORDS","->v3")
+    feedback(if set and read and type(x)=="number" and type(y)=="number" and math.abs(x-p.x)<5 and math.abs(y-p.y)<5
+        then "Route set to "..q.location else "Check the hub pin on your map")
+end
+
 local function app(a: number)
-    if not settingsOpen and (welcome or (page==4 and cursor==3 and submenu and mode=="slots")) then
+    if not settingsOpen and ((welcome and not shown) or (page==5 and cursor==3 and submenu and mode=="slots")) then
         driverCards(a)
         return
     end
@@ -2460,17 +2606,18 @@ local function app(a: number)
     if Benefits.active then Benefits.draw(a) return end
     if history then historyPage(a) return end
     if submenu and page==1 then services(a) return end
-    if submenu and page==4 and cursor==3 then drawProfiles(a) return end
-    if submenu and page==4 and cursor==2 then
+    if submenu and page==5 and cursor==3 then drawProfiles(a) return end
+    if submenu and page==5 and cursor==2 then
         safetyPage(a)
         return
     end
-    if submenu and page==4 then
+    if submenu and page==5 then
         if bookingRow>0 then bookingPreferences(a) return end
         milestones(a)
         return
     end
-    if page==4 then report(a) return end
+    if page==4 then M.rentals(a) return end
+    if page==5 then report(a) return end
     if page==1 and bookingOpen and shown then booking(a) return end
     if page==1 and Profiles.dev() then Dev.workspace(a) return end
     if page~=3 then dashboard(a) return end
@@ -2581,6 +2728,12 @@ local function sync()
         if active then firstGuide=false end
         switchPage(1)
         bookingOpen=active~=nil
+        -- A booking on first attachment temporarily owns both display and input.
+        if welcome and not active then
+            switchPage(5)
+            cursor,submenu=3,true
+            focus,pendingDriver=Profiles.id,Profiles.id
+        end
         nextPress = math.max(nextPress, U.clock + 0.25)
     end
 
@@ -2592,6 +2745,13 @@ end
 local function bookingSelect()
     local b = shown
     if b == Offer.peek() then
+        if b.info.clue then
+            local choice=b.taxiChoice or 0
+            if choice>0 then Offer.respond(b,"counter",5*choice)
+            elseif choice==-2 then Offer.respond(b,"keep",b.keep)
+            else Offer.respond(b,if choice<0 then "decline" else "accept") end
+            return
+        end
         if second and b.keep then
             if b.protectionFailed then return end
             Offer.respond(b,"keep",b.keep)
@@ -2601,7 +2761,7 @@ local function bookingSelect()
         end
     else
         if not second then
-            if confirm then confirm = false elseif Services.active then Ride.skipStop(b) else switchPage(4) end
+            if confirm then confirm = false elseif Services.active then Ride.skipStop(b) else switchPage(5) end
         elseif not Ride.cancelReason(b) then
             if confirm and b.phase == confirmPhase then
                 if Ride.driverCancel(b,cancellation) then
@@ -2636,16 +2796,17 @@ function M.back(): boolean
     elseif Dev.sheet>=0 then Dev.sheet=-1
     elseif Dev.review then Dev.review=false
     elseif navFocus~=BODY then navFocus=BODY
+    elseif page==4 and M.taxiGallery then M.confirmCollection=false M.taxiGallery=false cursor=1 messageUntil=0
     elseif page==1 and Profiles.dev() and not submenu and not bookingOpen and (Dev.tab~=0 or focus<2) then Dev.openTab(0)
-    elseif (welcome or (page==4 and cursor==3 and submenu and mode=="slots")) and focus==4 then focus=pendingDriver
-    elseif welcome then return false
+    elseif ((welcome and not shown) or (page==5 and cursor==3 and submenu and mode=="slots")) and focus==4 then focus=pendingDriver
+    elseif welcome and not shown then return false
     elseif confirm then confirm,second=false,false
     elseif bookingOpen then bookingOpen,second=false,false
     elseif history and detailMode==3 and cursor~=3 then detailMode=1
     elseif history and fromList then detailMode,fromList=2,false loadList()
     elseif history then history=false if cursor==1 then loadList() end
-    elseif page==4 and cursor==2 and submenu and safetyHome then switchPage(1)
-    elseif page==4 and cursor==3 and submenu then leaveProfiles()
+    elseif page==5 and cursor==2 and submenu and safetyHome then switchPage(1)
+    elseif page==5 and cursor==3 and submenu then leaveProfiles()
     elseif bookingDialog~="" then bookingDialog=""
     elseif bookingRow>0 then bookingRow=0 if cursor==6 then submenu=false end
     elseif submenu then submenu=false if page==1 then cursor=if Profiles.dev() then 5 else 2 end
@@ -2711,6 +2872,45 @@ function M.select(toggle: () -> (), ready:boolean?)
         if systemOpen then Pref.reload() elseif Help.active() then Help.select() else changeSetting(1) end
         return
     end
+    if page==4 then
+        if not M.taxiGallery then
+            M.taxiGallery=true
+            M.billingChoice=1
+            cursor=1
+            U.log("Rentals / RydeTaxi gallery opened")
+            return
+        end
+        local q=Tiers.rentalSummary()
+        if cursor==3 then
+            if not q.vehicle and not q.pending and not q.otherDriver then
+                M.cover=not M.cover
+                messageUntil=0
+            elseif q.roadside then feedback(Tiers.requestMechanic(q.repair))
+            elseif view.online or Ride.busy() or Offer.pending() or Ride.trip() or Services.active then
+                M.confirmCollection=false
+                feedback("Finish your job and go offline first.")
+            elseif q.canCall then feedback(Tiers.requestMechanic(q.repair))
+            elseif q.canTest and q.collectionFee then
+                local confirm=M.confirmCollection==true and q.confirmCollection
+                feedback(Tiers.requestCollection(confirm))
+                M.confirmCollection=not confirm and Tiers.rentalSummary().confirmCollection
+                if confirm then cursor=2 end
+            end
+            return
+        elseif cursor==1 and q.canTest then
+            feedback(Tiers.billingTest(M.billingChoice))
+            M.billingChoice=1
+        elseif cursor==1 and q.canCancel then feedback(Tiers.cancelReservation())
+        elseif cursor==2 or q.otherDriver or q.vehicle or q.preparing or #q.fleet==0 then M.routeRental()
+        elseif q.pending then Tiers.cancelRequest() feedback("Request cancelled")
+        elseif view.online or Offer.pending() or Ride.trip() or Services.active then feedback("Go offline before booking")
+        else
+            local row=q.fleet[M.rentalIndex]
+            if row then feedback(Tiers.requestRental(M.rentalIndex,row.model,M.cover==true)) end
+        end
+        cursor=1
+        return
+    end
     if page==1 then
         if bookingOpen and shown then bookingSelect()
         elseif submenu then chooseService()
@@ -2736,7 +2936,7 @@ function M.select(toggle: () -> (), ready:boolean?)
         elseif shown then
             bookingOpen,second=true,false
             shown.keep,shown.protectionFailed=nil,nil
-        elseif Career.status() then switchPage(4) cursor,submenu,safetyHome=2,true,true
+        elseif Career.status() then switchPage(5) cursor,submenu,safetyHome=2,true,true
         elseif Profiles.dev() and view.online then Dev.stopping,Dev.stopYes=true,false
         elseif Profiles.dev() and Services.active then Services.stop()
         else
@@ -2754,7 +2954,7 @@ function M.select(toggle: () -> (), ready:boolean?)
         end
         return
     end
-    if page==4 then
+    if page==5 then
         if cursor==3 then
             if submenu then chooseProfile()
             elseif locked() then feedback("Go offline and end navigation first")
@@ -2805,8 +3005,9 @@ function M.select(toggle: () -> (), ready:boolean?)
     refresh(cursor==8)
     local row = profile.rows[cursor]
     if not row then return end
+    if row.name=="RydeTaxi" and (view.online or Ride.busy()) then feedback("Go offline to change RydeTaxi") return end
     if row.name=="RydeVans" and (view.online or Ride.busy()) then feedback("Go offline to change RydeVans") return end
-    if row.why and not (row.name=="RydeVans" and row.on) then feedback(row.why) return end
+    if row.why and not ((row.name=="RydeVans" or row.name=="RydeTaxi") and row.on) then feedback(row.why) return end
     if not Tiers.toggle(row) then feedback("Could not save ride type") return end
     feedback(Config.rideName(row.name)..(if row.on then " disabled" else " enabled"))
     refresh(true)
@@ -2878,7 +3079,7 @@ local function navigate()
         elseif dx~=0 and (bookingRow==5 or bookingRow==6) then bookingRow=if dx<0 then 5 else 6 end
         return
     end
-    if welcome or (page==4 and cursor==3 and submenu and mode=="slots") then
+    if (welcome and not shown) or (page==5 and cursor==3 and submenu and mode=="slots") then
         if up or down then
             focus=(focus-1+(if up then -1 else 1))%profileCount()+1
             if focus==3 and not Pref.values.developer then focus=if up then 2 else 4 end
@@ -2909,12 +3110,31 @@ local function navigate()
             local pad=vise.input :: any
             if (prev and nextTab) or Navigation.navigationHeld(opposite)
                 or (pad.pad_is_down and pad.pad_is_down(opposite)) then return end
-            switchPage(if prev then 4 else 2)
+            switchPage(if prev then #pages else 2)
             return
         end
         if (up or down) and Ride.cancelReason(shown) then second=false return end
     end
     if mainPage() then
+        -- Home overlay sometimes consumes Select without an app event.
+        -- Direct input may only reveal the gallery, never book or pay.
+        if page==4 and not M.taxiGallery and navFocus==BODY and not shown and Guard.actionFrame then
+            local downNow=false
+            for _,group in {0,2} do
+                local ok,value=pcall(vise.native.call,"PAD::IS_CONTROL_PRESSED","i32,u32->b",group,vise.joaat("INPUT_GAME_MENU_ACCEPT"))
+                if ok and value==true then downNow=true break end
+            end
+            local edge=pressed(13,"A") or (downNow and M.rentalAcceptHeld==false)
+            M.rentalAcceptHeld=downNow
+            if edge and Guard.phoneOpen() then
+                M.taxiGallery=true
+                M.billingChoice=1
+                cursor=1
+                nextPress=U.clock+0.35
+                U.log("Rentals / direct Select opened RydeTaxi")
+                return
+            end
+        end
         -- Keep shortcuts out of confirmations, bookings, receipts and setup.
         local pad=vise.input :: any
         local lb,rb=pressed(33,"LB"),pressed(34,"RB") -- Page Up / Page Down
@@ -2937,11 +3157,15 @@ local function navigate()
         end
         -- Activity has a horizontal section selector and two vertical actions in Insights.
         local first=if page==3 then math.min(cursor,3) else 1
-        local last=if page==2 then #profile.rows elseif page==3 then (if first==3 then 4 else first) elseif page==4 then 8 else 3
+        local last=if page==2 then #profile.rows elseif page==3 then (if first==3 then 4 else first) elseif page==5 then 8 elseif page==4 then (if M.taxiGallery then 2 else 1) else 3
         local delta=if pressed(37,"DPAD_LEFT") then -1 elseif pressed(39,"DPAD_RIGHT") then 1 else 0
         if delta~=0 then
             if navFocus==UPDATES or navFocus==SETTINGS then
                 navFocus=if delta<0 then UPDATES else SETTINGS
+            elseif page==4 then
+                local q=Tiers.rentalSummary()
+                if M.taxiGallery and q.canTest and cursor==1 then M.billingChoice=(M.billingChoice-1+delta)%3+1 end
+                if M.taxiGallery and not q.vehicle and not q.pending and #q.fleet>1 then M.rentalIndex=(M.rentalIndex-1+delta)%#q.fleet+1 end
             elseif page==1 and Profiles.dev() then
                 devMove(delta,0)
             elseif page==1 and cursor>=2 then
@@ -2967,6 +3191,15 @@ local function navigate()
             if index>newest or index<=newest-PAGE_SIZE then loadList() end
             return
         end
+        if page==4 and M.taxiGallery then
+            local q=Tiers.rentalSummary()
+            if not q.canTest and not q.canCancel and (q.otherDriver or q.vehicle or q.preparing or #q.fleet==0) then cursor=1 last=1 end
+            if q.canCall or q.roadside or (not q.vehicle and not q.pending and not q.otherDriver and #q.fleet>1) then last=3 end
+            if q.canTest and q.collectionFee and not q.locate and not (q.due or (q.body and q.body<q.minimum)) then last=3 end
+            if up or down then M.confirmCollection=false end
+            if down and cursor<last then cursor+=1 return end
+            if up and cursor>1 then cursor-=1 return end
+        end
         if up and cursor==first then
             if page~=2 then navFocus=UPDATES end
             return
@@ -2982,6 +3215,13 @@ local function navigate()
         if left or rightKey or up or down then
             local b=shown
             local keep=b.preview and b.preview.declines>0
+            if b.info.clue then
+                local i=math.clamp((b.taxiChoice or 0)+(if left or up then -1 else 1),if keep then -2 else -1,3)
+                b.taxiChoice=i
+                b.keep=if i==-2 then b.preview else nil
+                b.protectionFailed=nil
+                return
+            end
             local i=if not second then 2 elseif b.keep then 1 else 0
             if left then i=math.max(0,i-1)
             elseif rightKey then i=math.min(2,i+1)
@@ -2994,8 +3234,8 @@ local function navigate()
         end
     end
     if not up and not down then return end
-    if page==4 and submenu and cursor==2 then safetyLog=down return end
-    if page==4 and submenu and cursor==7 and bookingRow==0 then achievementsOpen=down return end
+    if page==5 and submenu and cursor==2 then safetyLog=down return end
+    if page==5 and submenu and cursor==7 and bookingRow==0 then achievementsOpen=down return end
     if history then
         if detailMode==4 then return end
         local before=index
@@ -3010,10 +3250,10 @@ local function navigate()
     elseif page==1 and submenu then
         cursor=(cursor-1+(if up then -1 else 1))%4+1
         if atPump and cursor==2 then cursor=if up then 1 else 3 end
-    elseif page==4 and submenu and cursor==3 then
+    elseif page==5 and submenu and cursor==3 then
         focus=(focus-1+(if up then -1 else 1))%profileCount()+1
         notice=""
-    elseif page==4 and not submenu then
+    elseif page==5 and not submenu then
         local pos=table.find(careerOrder,cursor) or 1
         cursor=careerOrder[(pos-1+(if up then -1 else 1))%#careerOrder+1]
     elseif page==1 and not bookingOpen then
@@ -3031,6 +3271,7 @@ function M.tick()
     Phone.load()
     Phone.game_release()
     if not view.open then
+        M.confirmCollection=false
         Phone.detach()
         return
     end
