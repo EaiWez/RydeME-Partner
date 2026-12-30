@@ -13,6 +13,7 @@ const art = name => 'data:image/png;base64,' + readFileSync(join(source,'assets'
 const png = async path => 'data:image/png;base64,' + (await sharp(path).png().toBuffer()).toString('base64')
 const logo = await png(join(source,'assets','rydeme-partner-logo.webp'))
 const mark = await png('scripts/rydeme/media/branding/rdyeme_mark.png')
+const drivers = await png('tools/branding/drivers.png')
 const tiles = ['home','car','activity','career','settings','bell','star','clock','power','crown','fuel','receipt',
   'sun','chevron','check','checkCircle','lock','route','code','shield','trend','users','user','trophy',
   'pin','money','flag','wrench','help','info','back','close','play','pause','comfort','bike',...Object.keys(details)]
@@ -30,7 +31,7 @@ const svg = [`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3
 </filter>
 <clipPath id="letterClip"><path d="M476 555 H774 L784 522 H817 L807 555 H1216 V750 H476Z"/></clipPath>
 <image id="city" width="1024" height="1536" xlink:href="${art('city-sunset')}"/>
-<image id="drivers" width="1774" height="887" xlink:href="${art('drivers')}"/>
+<image id="drivers" width="1774" height="887" xlink:href="${drivers}"/>
 <image id="benefits" width="1774" height="887" xlink:href="${art('career-benefits')}"/>
 <linearGradient id="shade" x2="0" y2="1">
   <stop stop-color="#111020" stop-opacity=".65"/><stop offset=".26" stop-color="#10101d" stop-opacity=".25"/>

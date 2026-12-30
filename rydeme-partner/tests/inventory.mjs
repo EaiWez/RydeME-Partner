@@ -25,7 +25,7 @@ assert.deepEqual(pictures, new Set(shippedPictures), 'Source and manual ZIP pict
 assert.deepEqual(pictures, references, 'Picture and reference inventory differ')
 const menu = fs.readFileSync('scripts/rydeme/media/icons/rdyeme_menu.png')
 assert.equal(createHash('sha256').update(menu).digest('hex'),
-  '738f5cecc6e43dc786357a59c247da9574d59bcfc840e45c5dbabfbbf04a7743', 'Unexpected menu artwork')
+  '3e49693b02dd48c5de2205e1b1493c5b8742043fad979c6f850158665c818bff', 'Unexpected menu artwork')
 assert.deepEqual([menu.readUInt32BE(16),menu.readUInt32BE(20)], [1536,1632])
 const atlas = fs.readFileSync('scripts/rydeme/media/rdyeme_labels.png')
 assert.equal(createHash('sha256').update(atlas).digest('hex'),
