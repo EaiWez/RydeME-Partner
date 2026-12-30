@@ -20,7 +20,6 @@ sheet.push(panel(180))
 const tones = [['#b997ff','#2d263d'],['#74e8b9','#1b3631'],['#ffc46d','#382d22'],['#ff808e','#39232d']]
 tones.forEach(([edge,well],i)=>{
   sheet.push(`<g transform="translate(0 ${188+i*76})">${panel(68)}
-    <path d="M12 1 Q1 1 1 12 V56 Q1 67 12 67 Q4 65 4 56 V12 Q4 3 12 1" fill="${edge}"/>
     <rect x="15" y="18" width="32" height="32" rx="8" fill="${well}"/></g>`)
 })
 Object.values(paths).forEach((path,i)=>{
