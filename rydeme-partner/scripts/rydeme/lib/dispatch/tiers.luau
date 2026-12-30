@@ -349,16 +349,26 @@ function M.choose(profile: any): any
     return table.freeze({ name = row.name, rate = row.rate, model = profile.model })
 end
 
-function M.valid(cab: string, quote: any, current: any?, displayed:boolean?): boolean
+function M.quoteFailure(cab: string, quote: any, current: any?, displayed:boolean?): string?
     local profile = current or M.check(cab,true)
-    if not quote or profile.model ~= quote.model then return false end
-    if quote.name=="RydeVans" and not Vans.active(profile.model) then return false end
-    -- A request already on screen keeps its service even after a preference
-    -- toggle. A lock, physical restriction or changed rate still invalidates it.
-    local rows=if displayed then profile.rows else profile.enabled
-    for _, row in rows do
-        if not row.why and row.name == quote.name and row.rate == quote.rate then return true end
+    if not quote then return "quote_missing" end
+    if profile.model ~= quote.model then
+        return if profile.model == nil then "vehicle_data_unavailable" else "vehicle_model_changed"
     end
-    return false
+    if quote.name=="RydeVans" and not Vans.active(profile.model) then return "vans_inactive" end
+    -- Displayed offers retain their service through preference changes.
+    local rows=if displayed then profile.rows else profile.enabled
+    local reason="service_missing"
+    for _, row in rows do
+        if row.name == quote.name then
+            if not row.why and row.rate == quote.rate then return nil end
+            reason=if row.why then "service_restricted detail="..tostring(row.why) else "rate_changed"
+        end
+    end
+    return reason
+end
+
+function M.valid(cab: string, quote: any, current: any?, displayed:boolean?): boolean
+    return M.quoteFailure(cab,quote,current,displayed) == nil
 end
 return M
