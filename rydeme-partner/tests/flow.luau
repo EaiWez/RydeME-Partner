@@ -15,7 +15,7 @@ tabs(1) selectRow()
 check(lines["Ride Types"] and not lines["Fuel & repair"],"Ride Types has no GPS shortcut")
 back()
 check(lines["Fuel & repair"],"vehicle back home")
-tabs(-1) selectRow()
+tabs(-2) selectRow()
 check(lines["Your benefits"] and lines["Compare memberships"],"career preview")
 back() check(lines["Perks & Rewards"] and lines["YOUR MEMBERSHIP"] and lines["Career earnings"] and not lines["Fuel & repair"],"back from career preview")
 back() check(lines["Go online"],"back home")
@@ -162,7 +162,7 @@ open() selectRow() close()
 check(not Ride.busy(),"offline after surge")
 -- Exercise the full opt-in path. Repair must hold the route until health improves.
 local pref=require("rydeme/storage/preferences")
-open() tabs(-1)
+open() tabs(-2)
 check(not lines["RydePool bookings"],"outside settings")
 -- Navigate two additional rows between ticks to keep the passenger replay timing.
 keys[40]=true

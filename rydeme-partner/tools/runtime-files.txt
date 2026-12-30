@@ -16,6 +16,7 @@ lib/rydeme/driving/journey.luau
 lib/rydeme/economy/pay.luau
 lib/rydeme/economy/pump.luau
 lib/rydeme/economy/services.luau
+lib/rydeme/economy/wallet.luau
 lib/rydeme/lang/de.luau
 lib/rydeme/lang/es.luau
 lib/rydeme/lang/fr.luau

@@ -164,7 +164,7 @@ absent("Total paid","$59")
 Journal.count,Journal.read=historyCount,read
 
 -- Global booking information describes both dispatch modes.
-home() step("LB") down(3) step("select")
+home() step("LB") step("LB") down(3) step("select")
 see("Booking preferences")
 step("DPAD_UP") step("select")
 see("Group bookings","Standard 2-3 / RydeVans 4-5 riders.")
@@ -200,7 +200,7 @@ Career.safety,Career.status,Career.history=safety,status,history
 local available=Career.holdReductionAvailable
 Career.holdReductionAvailable=function() return false end
 Stats.now.rides=150
-home() step("LB") step("select") down(5)
+home() step("LB") step("LB") step("select") down(5)
 see("After wanted clearance","Reduction unavailable")
 step("select")
 see("After wanted clearance","Reduction unavailable","Safety storage could not be verified.")

@@ -1,25 +1,25 @@
--- R19: verify the complete receipt and the independent bank call count.
+-- R19: verify the complete receipt and the wallet credit for each ride.
 local stats=require("rydeme/storage/stats")
 local pay=require("rydeme/economy/pay")
 local journal=require("rydeme/notifications/journal")
+local wallet=require("rydeme/economy/wallet")
+local BANK=0x545AA73A
 stats.tick()
 pay.tip=function() return 0 end
 loaded.vise_helpers.get_wanted_level=function() return true,0 end
 local nativeCall=vise.native.call
-local calls,balance=0,100
+local bankWrites=0
 vise.native.call=function(name,sig,a,b,...)
-    if name=="VISE::_BANK_ROOM" then return 10000 end
-    if name~="VISE::_ADD_CASH" then return nativeCall(name,sig,a,b,...) end
-    if b~=0 then
-        check(a==0x545AA73A and b>0,"only credit the bank")
-        calls+=1
-        balance+=b
+    if name=="VISE::_ADD_CASH" and (a==BANK or a==nil) then
+        if b~=nil and b~=0 then bankWrites+=1 end
     end
-    return balance
+    return nativeCall(name,sig,a,b,...)
 end
 local fees=0
 local function ride(gross,late,damage,fuel,due,appliedLate,appliedDamage,appliedFuel)
-    local before,prior=balance,calls
+    local before=wallet.balance()
+    local bankBefore=vise.native.call("VISE::_ADD_CASH","u32,i64->i64",BANK,0)
+    local writesBefore=bankWrites
     local t=pay.accept(cab,{name="Economy",rate=1},2000,1,false,gross-52)
     check(t and t.gross==gross,"fixture quote")
     local s=journal.begin(t,{pickup="A",destination="B"},1000,5,1)
@@ -29,7 +29,15 @@ local function ride(gross,late,damage,fuel,due,appliedLate,appliedDamage,applied
     local result=pay.finish(t,cab,1,s)
     check(result and result.fare==due,"net fare")
     check(not pay.finish(t,cab,1,s),"no second settlement")
-    check(balance-before==due and calls-prior==(if due>0 then 1 else 0),"bank delta and call count")
+    check(wallet.balance()-before==due and bankWrites==writesBefore
+        and vise.native.call("VISE::_ADD_CASH","u32,i64->i64",BANK,0)==bankBefore,
+        "wallet delta and no direct bank credit")
+    local entries=wallet.history()
+    if due>0 then
+        local entry=entries[1]
+        check(entry and entry.kind=="ride" and entry.amount==due and entry.ref==s.row.id
+            and entry.service=="Economy" and entry.after==wallet.balance(),"wallet deposit entry")
+    end
     check(journal.finish(s,"Completed","OK",result)~=false,"archive")
     local earned=if due>0 then "You earned $"..due else "No payout"
     check(journal.messages[1].body==earned.." after $"..(gross-due).." in deductions.","net earnings in Driver updates")

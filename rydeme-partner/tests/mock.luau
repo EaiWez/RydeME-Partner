@@ -19,7 +19,8 @@ if not freshProfile then
     kv.pro_disabled={Saver=true}
     kv.rdyeme_second_services={Saver=true}
 end
-local gen, writes, credits, money, health, mode, status = 1, 0, 0, 0, 1, "bank", nil
+local gen, writes, credits, money, bank, health, mode, status = 1, 0, 0, 0, 0, 1, "bank", nil
+local walletFail = nil
 local low, high, xl = "0xE72C86983FEF4C16", "0x503D4B6178ED53FF", "0x96CED66C211414ED"
 local model, class, doors, seats, bike, blocked, dead, full = low, 1, 6, 3, false, false, false, false
 local playerModel, characterHash = "human", 0
@@ -58,16 +59,23 @@ local function native(name,sig,a,b,c,d)
     elseif name=="HUD::UI_PROMPT_SET_TEXT" then promptLabels[a]=b%0x100000000
     elseif name=="VISE::_BANK_ROOM" then
         assert(sig=="->i64")
-        return if mode=="wallet" then -1 else 999999999-money
+        return if mode=="wallet" then -1 else 999999999-bank
     elseif name=="VISE::_ADD_CASH" then
         if mode=="error" then error("unavailable") end
         if mode=="ambiguous" then return nil end
         if mode=="none" or (mode=="wallet" and a==0x545AA73A) then return -1 end
-        if b==0 then return money end
-        credits+=1
-        money+=b
+        if b==0 then return bank end
+        bank+=b
         if reenter then reenter() end
-        return money
+        return bank
+    elseif name=="VISE::_BANK_CREDIT" then
+        if mode=="error" then error("unavailable") end
+        if mode=="ambiguous" then return nil end
+        if mode=="none" then return -1 end
+        local accepted=math.min(b,999999999-bank)
+        if accepted<0 then accepted=0 end
+        bank+=accepted
+        return accepted
     elseif name=="VISE::_CREATE_PED" then spawned=true return 1
     elseif name=="MISC::_REQUEST_OUTFIT_COLLECTION" or name=="PED::GET_PED_RELATIONSHIP_GROUP_HASH" then return 1
     elseif string.find(name,"OUTFIT") then return true
@@ -113,6 +121,24 @@ loaded.vise_helpers={get_wanted_level=function() return true,0 end,player_ped=fu
     entity_exists=yes,entity_coords=function(p) return true,if p=="cab" or p=="player" then x else 100,0,0 end}
 loaded["rydeme/economy/pump"]={at=function() return false end}
 loaded["rydeme/locations/marks"]=stub()
+-- Track wallet settlements like the old fixture tracked bank payouts.
+local walletLoader=loaders["rydeme/economy/wallet"]
+loaders["rydeme/economy/wallet"]=function()
+    local wallet=walletLoader()
+    local deposit=wallet.deposit
+    wallet.deposit=function(amount,info)
+        if walletFail=="refuse" or mode=="error" or mode=="ambiguous" or mode=="none" or mode=="wallet" then
+            return false,"Wallet storage unavailable",false
+        end
+        if walletFail=="throw" then error("wallet failure") end
+        local ok,why,uncertain=deposit(amount,info)
+        if ok then credits+=1; money+=amount end
+        if walletFail=="applied-fault" then return false,"Wallet storage unavailable",true end
+        return ok,why,uncertain
+    end
+    return wallet
+end
+loaded["rydeme/economy/wallet"]=nil
 local U, Stats, Tiers, Pay, Offer, Line = require("rydeme/core/util"), require("rydeme/storage/stats"),require("rydeme/dispatch/tiers"),
     require("rydeme/economy/pay"),require("rydeme/dispatch/offer"),require("rydeme/ui/line")
 local function draw()

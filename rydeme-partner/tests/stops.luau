@@ -193,7 +193,7 @@ loaded.vise_helpers.get_wanted_level=function() return true,1 end
 frame(.6)
 loaded.vise_helpers.get_wanted_level=function() return true,0 end
 for _=1,62 do frame(1) end
-open() tabs(-1)
+open() tabs(-2)
 for _=1,6 do move(40) end
 selectRow() move(40) move(40) selectRow() selectRow()
 local P=require("rydeme/career/profiles")

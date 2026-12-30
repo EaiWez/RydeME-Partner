@@ -3,7 +3,7 @@ local P=require("rydeme/career/profiles")
 local C=require("rydeme/career/career")
 local J=require("rydeme/notifications/journal")
 local function chooser()
-    tabs(-1)
+    tabs(-2)
     for i=1,6 do move(40) end
     selectRow()
     check(lines["Select Driver"],"Career driver chooser")

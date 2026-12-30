@@ -31,7 +31,7 @@ kv.pro_settings_v1=previous
 
 open()
 Stats.now.rides=10
-tabs(-1) move(40) move(40) move(40) selectRow() move(40)
+tabs(-2) move(40) move(40) move(40) selectRow() move(40)
 check(lines["Silver Partner"] and lines["Reduced"],"Silver starts reduced")
 check(Group.draw("Economy",silver,.92)=="Group","Reduced halves Pool")
 selectRow()

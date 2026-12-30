@@ -40,7 +40,7 @@ check(lines["Go online"] and lines["Home"] and lines["Ride Types"] and lines["Ac
 move(38) move(37) selectRow()
 check(lines["Driver updates"] and lines["Back"],"bell opens driver updates")
 back()
-tabs(-1) selectRow() selectRow()
+tabs(-2) selectRow() selectRow()
 check(lines["Compare tiers"] and lines["Locked"] and lines["Current"],"compare all tiers")
 back() back() move(40) selectRow()
 check(lines["Pickup grace"] and lines["Requires a review and a 4.50 rating"],"pickup details")
@@ -116,7 +116,7 @@ for i=1,20 do frame(1) end
 check(not Ride.busy() and not Offer.pending(),"no dispatch without types")
 reopen()
 check(lines["Go offline"] and lines["Check Ride Types"] and not lines["Select Driver"],"online eligibility reason")
-tabs(-1)
+tabs(-2)
 for i=1,6 do move(40) end
 selectRow()
 check(lines["Go offline and end navigation first"] and not lines["Select Driver"],"no implicit sign-out")

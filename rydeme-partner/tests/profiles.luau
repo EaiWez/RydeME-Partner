@@ -33,7 +33,7 @@ vise.native.call=function(n,sig,a,b,c,...)
     return previousCall(n,sig,a,b,c,...)
 end
 local function profiles()
-    tabs(-1)
+    tabs(-2)
     for i=1,6 do move(40) end
     selectRow()
     check(lines["Select Driver"] and lines["Continue"] and (lines["Manage active profile"] or lines["Return to Home"]),"shared driver cards in Career")
@@ -334,7 +334,7 @@ check(credits==0 and not natives["VISE::_ADD_CASH"] and writes==count and not kv
 P.defaults()
 P.cycle(1) P.cycle(1) P.cycle(1) P.seed(Stats.now)
 check(not C.gold(Stats.now),"Bronze seed")
-open() tabs(-1) move(40) move(40) move(40) selectRow() move(40) selectRow()
+open() tabs(-2) move(40) move(40) move(40) selectRow() move(40) selectRow()
 check(not Pref.values.shared and not require("rydeme/dispatch/group").sharedAllowed(Stats.now),"test override honoured below Gold")
 selectRow() close()
 P.cycle(3) P.cycle(3) P.cycle(3)

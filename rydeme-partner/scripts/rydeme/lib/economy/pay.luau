@@ -8,6 +8,7 @@ local Journal = require("rydeme/notifications/journal")
 local Stats = require("rydeme/storage/stats")
 local Rating = require("rydeme/career/rating")
 local P=require("rydeme/career/profiles")
+local Wallet = require("rydeme/economy/wallet")
 local M = {}
 
 local fares=require("rydeme/core/config").fares
@@ -156,16 +157,8 @@ local function amounts(r: any): (number, number, number)
     return fare, damage, Rating.score(true, damage, r.t, target, r.waitTime, r.reboarded, if ticket.name=="Saver" then 0 else r.risky)
 end
 
--- The pay goes to the bank account (the shared account the pay app's income notice stands for).
-local BANK = 0x545AA73A
+-- Ride earnings stay in the RydeME Driver wallet until the player withdraws to BuckMe.
 local LIMIT = 999999999
--- Zero reads the exact stack used by the write. Combined bank balances can
--- include a different stack. A negative return can follow a successful write.
-local function balance():number?
-    local ok,n=call("VISE::_ADD_CASH","u32,i64->i64",BANK,0)
-    if ok and type(n)=="number" and n>=0 and n<=LIMIT and n%1==0 then return n end
-    return nil
-end
 
 local function finish(ticket:any,cab:string,area:number,record:any?,pairReady:boolean?,run:number?,validate:(()->boolean)?)
     local r = active
@@ -206,15 +199,11 @@ local function finish(ticket:any,cab:string,area:number,record:any?,pairReady:bo
         if not P.dev() or (validate and not validate()) then return nil end
         log("TEST MODE simulated $"..total.." / no credit")
     else
-        local before=0
         if total>0 then
-            local ok,room=call("VISE::_BANK_ROOM","->i64")
-            local n=balance()
-            if not (ok and type(room)=="number" and room%1==0 and room>=total and room<=LIMIT
-                and n and n+total<=LIMIT) then return nil,"Bank capacity unavailable" end
-            before=n
+            local okWallet,walletWhy=Wallet.canDeposit(total)
+            if not okWallet then return nil,walletWhy or "Wallet storage unavailable" end
         end
-        claim=Stats.reserve(ticket,record,total,day,incentive,"bank")
+        claim=Stats.reserve(ticket,record,total,day,incentive,"wallet")
         if not claim then return nil,"Payment records unavailable" end
         if (validate and not validate()) or (record and (record.pull or record.closed or (record.pendingDrops or 0)>0))
             or not Stats.ready(claim) then
@@ -227,10 +216,12 @@ local function finish(ticket:any,cab:string,area:number,record:any?,pairReady:bo
             return nil,reason
         end
         if total>0 then
-            local ok,result=call("VISE::_ADD_CASH","u32,i64->i64",BANK,total)
-            local after=balance()
-            local exact=ok and result==before+total and after==result
-            if not Stats.confirm(claim,if exact then total else nil,exact) then return nil end
+            local credited,walletWhy,uncertain=Wallet.deposit(total,{ref=claim.receipt,service=ticket.name})
+            if not credited then
+                if uncertain then Stats.confirm(claim,nil,false) else Stats.abort(claim) end
+                return nil,walletWhy or "Wallet storage unavailable"
+            end
+            if not Stats.confirm(claim,total,true) then return nil end
         elseif not Stats.confirm(claim,0,true) then return nil end
     end
     local saved=Stats.add(meters,total,area,stars,day,if record and record.start then U.clock-record.start else nil,claim)

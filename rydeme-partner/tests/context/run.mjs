@@ -68,7 +68,7 @@ local experiment = true
     }
     console.log(mode, files.size, 'modules compiled')
     const tests = ['modules','auto_profile','lost_close','issue10','prompt_retry','wanted','landing','vans061','flow','events','cornering','combined','journey','brand','phone','fallback','navigation04','focus04','quick_phone','launch07','combined09','system','foundation','storage051','driving','messages','rolling','bike_d2','bike_mount','bike_place','bike_block','bike_fail','hotel','economy','vans_economy','trials','edges','integration','hotel_payment','rural','retry','purpose','airport','airport_ui','matrix','core','patience','cleanup','pavement','career','notification','performance','migration04','safety34','profiles','group','party','boarding','spawn','passenger_tasks','diversity','trio','chains','stops','immersion','vehicle_names','conversation']
-    tests.push('distance_units','ui_consistency','reset061','threats','actions056','preferences056','late056','benefits056','names056','receipts056','career056hold','allowance056','usage056','settlement','last_wanted','wardrobe','placement49','stuck49')
+    tests.push('distance_units','ui_consistency','reset061','threats','actions056','preferences056','late056','benefits056','names056','receipts056','career056hold','allowance056','usage056','settlement','wallet','last_wanted','wardrobe','placement49','stuck49')
     const demandTests = ['demand070','demand_flow','demand_grid','demand_map']
     tests.push(...demandTests)
     tests.push('offer_transition','unload_receipt')

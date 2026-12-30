@@ -10,7 +10,7 @@ if P.dev() then
     check(P.value(3)=="Solo" and P.value(7)==(if hotel then "Off" else "From Central") and P.value(10)=="Instant","preset")
     open()
 else
-    open() tabs(-1)
+    open() tabs(-2)
     for i=1,6 do move(40) end
     selectRow()
     move(40) move(40) selectRow() selectRow()

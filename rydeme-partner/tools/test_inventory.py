@@ -27,6 +27,7 @@ class Inventory(unittest.TestCase):
         self.assertEqual(set(files), (set(previous) - {"lib/rydeme/locations/survey.luau"}) | {
             "lib/rydeme/career/allowance.luau",
             "lib/rydeme/career/session.luau",
+            "lib/rydeme/economy/wallet.luau",
             "lib/rydeme/core/i18n.luau",
             "lib/rydeme/lang/de.luau",
             "lib/rydeme/lang/es.luau",
@@ -55,7 +56,7 @@ class Inventory(unittest.TestCase):
             *("lib/rydeme/pilot/"+key+".luau" for key in
               ("context","selector","phase3_01","phase4_02","phase_one_69","phase_two","phase_five")),
         })
-        self.assertEqual(sum(k.startswith("lib/rydeme/") for k in files), 85)
+        self.assertEqual(sum(k.startswith("lib/rydeme/") for k in files), 86)
         # dev.11 adds four vector icons to unused cells in the existing sheet.
         # The rmd brand artwork replaces the mark, launcher icon, menu logo/header and UI fallback.
         previous["rydeme/media/branding/rdyeme_mark.png"] = "34fde20c8edc51b11c6471bbfdf003abf6cff22c3c226c173b4f06f6d142b7fa"
@@ -89,7 +90,7 @@ class Inventory(unittest.TestCase):
 
     def test_release_isolation(self):
         files = build.runtime_data()
-        self.assertEqual(len(files), 112)
+        self.assertEqual(len(files), 113)
         for name, data in files.items():
             self.assertNotRegex(name.lower(), r"coordinate|survey|teleport|diagnostic|overlay|\.data|\.json")
             if name.endswith(".luau"):

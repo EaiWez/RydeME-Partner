@@ -56,7 +56,7 @@ end
 local cursor = 0
 local Journal = require("rydeme/notifications/journal")
 local Pref = require("rydeme/storage/preferences")
-local pages={"Home","Ride Types","Activity","Career"}
+local pages={"Home","Ride Types","Activity","Career","Wallet"}
 local page=1
 local submenu=false
 local settingsOpen=false
@@ -140,7 +140,7 @@ type Consent = {
     action:string, driver:number, epoch:number, revision:number, generation:number,
     binding:number, first:boolean, painted:boolean, armed:boolean,
 }
-local Guard={pending=nil :: Consent?,shiftUntil=0,actionFrame=false,offerArmed=false}
+local Guard={pending=nil :: Consent?,shiftUntil=0,actionFrame=false,offerArmed=false,walletConfirm=false,walletChoice=2}
 
 local Benefits:any={active=false}
 local Dev={
@@ -155,6 +155,7 @@ end
 
 function Guard.invalidate()
     Guard.pending=nil
+    Guard.walletConfirm=false
     restoring=false
     if mode=="reset" or mode=="delete" then focus=1 end
     if Dev.sheet==13 then Dev.choice=2 end
@@ -210,6 +211,7 @@ end
 local function switchPage(n: number)
     Benefits.active=false
     Guard.pending=nil
+    Guard.walletConfirm=false
     Dev.homeReturn,Dev.stopping,Dev.stopYes=0,false,false
     Dev.restriction,Dev.probeAt=nil,0
     safetyHome,safetyLog,achievementsOpen=false,false,false
@@ -345,18 +347,18 @@ local function splash(a: number)
     Phone.line(mid,1140,"v"..Config.version,"medium",21,GREY,a,"center")
 end
 
-local navIcons={"home","car","activity","career"}
+local navIcons={"home","car","activity","career","money"}
 local function tabs(a: number)
     local top=1118
     Phone.rect(0,top,690,1206-top,CARD,a)
     Phone.rect(0,top,690,2,PILL,a)
     for i,name in pages do
-        local x=math.floor(20+162.5*(i-0.5)+0.5)
+        local x=math.floor(138*(i-0.5)+0.5)
         local color=if i==page then PURPLE else GREY
-        if i==page then Phone.round_rect(x-51,top,102,5,2,PURPLE,a) end
-        glyph(navIcons[i],x,top+30,38,color,a)
-        Phone.line(x,1183,name,"semibold",Phone.fit(name,"semibold",23,150),color,a,"center","tabs")
-        if i==1 and shown and not bookingOpen then Phone.circle(x+22,top+21,6,PINK,a) end
+        if i==page then Phone.round_rect(x-43,top,86,5,2,PURPLE,a) end
+        glyph(navIcons[i],x,top+30,36,color,a)
+        Phone.line(x,1183,name,"semibold",Phone.fit(name,"semibold",23,128),color,a,"center","tabs")
+        if i==1 and shown and not bookingOpen then Phone.circle(x+21,top+21,6,PINK,a) end
     end
 end
 
@@ -1592,6 +1594,91 @@ local function historyPage(a: number)
     else glyph("chevron",614,1080,24,LILAC,a) end
 end
 
+function M.walletPage(a:number)
+    local Wallet=require("rydeme/economy/wallet")
+    local balance,status,count=Wallet.balance(),Wallet.status(),Wallet.count()
+    local canWithdraw=status=="ok" and balance>0 and not Profiles.dev()
+    label(LEFT,174,"Wallet",45,610,WHITE,a)
+    Phone.round_rect(LEFT,224,610,220,29,MINT,a)
+    Phone.circle(594,282,28,PILL,a)
+    glyph("money",594,282,32,if canWithdraw then GREEN else GREY,a)
+    label(68,274,"Available balance",23,330,GREY,a)
+    local balanceWords=Text.money(balance)
+    Phone.line(LEFT,343,balanceWords,"bold",Phone.fit(balanceWords,"bold",64,554),WHITE,a)
+    label(65,397,"Withdrawals go to BuckMe",21,540,GREY,a)
+    local focused=cursor==1
+    Phone.round_rect(LEFT,468,610,84,22,if focused then SELECTED else CARD,a)
+    Phone.circle(92,510,26,if focused and canWithdraw then FOCUS else PILL,a)
+    glyph("money",92,510,30,if canWithdraw then (if focused then WHITE else GREEN) else GREY,a)
+    label(134,510,"Withdraw to BuckMe",27,352,if canWithdraw then WHITE else GREY,a)
+    glyph("chevron",614,510,26,if focused then WHITE else GREY,a)
+    local hint=if U.clock<messageUntil then inline
+        elseif status=="storage" then "Wallet storage unavailable"
+        elseif status=="pending" then "Withdrawal pending review"
+        elseif Profiles.dev() then "No real game money"
+        elseif balance<=0 then "No funds to withdraw yet."
+        else "Select to transfer your full wallet balance to BuckMe."
+    label(LEFT,580,hint,22,610,if status=="storage" or status=="pending" then PINK else GREY,a)
+    label(LEFT,642,"Transaction history",27,420,WHITE,a)
+    if count==0 then
+        Phone.round_rect(LEFT,674,610,210,22,INK,a)
+        Phone.circle(345,744,34,PILL,a)
+        glyph("receipt",345,744,36,LILAC,a)
+        Phone.line(345,812,"No transactions yet","semibold",Phone.fit("No transactions yet","semibold",28,610),WHITE,a,"center")
+        local empty="Ride payments and withdrawals will appear here."
+        Phone.line(345,856,empty,"regular",Phone.fit(empty,"regular",21,560),GREY,a,"center")
+    else
+        local focus=math.clamp(cursor-1,0,count)
+        local first=if focus<=4 then 1 else focus-3
+        for j=0,3 do
+            local rank=first+j
+            if rank>count then break end
+            local entry=Wallet.entry(count-rank+1)
+            if entry then
+                local y=674+j*96
+                local on=cursor==rank+1
+                Phone.round_rect(LEFT,y,610,88,20,if on then SELECTED else INK,a)
+                local incoming=entry.kind=="ride"
+                Phone.circle(88,y+44,23,PILL,a)
+                glyph(if incoming then "car" else "receipt",88,y+44,27,if incoming then GREEN else LILAC,a)
+                local title=if incoming then I18n.t(Config.rideName(entry.service)) else "Withdrawal to BuckMe"
+                label(125,y+30,title,24,300,WHITE,a)
+                local sub=if incoming then I18n.f("Ride #{1}  /  {2}",entry.ref or entry.id,entry.date)
+                    else I18n.f("BuckMe  /  {1}",entry.date)
+                label(125,y+64,sub,19,300,GREY,a)
+                local amount=(if incoming then "+" else "-")..Text.money(entry.amount)
+                Phone.line(622,y+30,amount,"bold",Phone.fit(amount,"bold",24,180),if incoming then GREEN else WHITE,a,"right")
+                local afterWords=Text.money(entry.after)
+                Phone.line(622,y+64,afterWords,"medium",Phone.fit(afterWords,"medium",18,180),GREY,a,"right")
+            end
+        end
+        if count>4 then
+            local track,thumb=384,math.max(40,math.floor(384*4/count))
+            local progress=math.clamp((first-1)/(count-4),0,1)
+            Phone.round_rect(663,676,6,track,3,PILL,a)
+            Phone.round_rect(663,676+math.floor((track-thumb)*progress+0.5),6,thumb,3,FOCUS,a)
+        end
+    end
+    if Guard.walletConfirm then
+        Phone.rect(0,0,690,1206,BG,a*0.82)
+        Phone.round_rect(66,330,558,460,30,INK,a)
+        Phone.round_rect(69,333,552,454,27,PLUM,a)
+        Phone.circle(345,392,32,PILL,a)
+        glyph("money",345,392,36,GREEN,a)
+        local prompt=I18n.t("Withdraw to BuckMe?")
+        Phone.line(345,456,prompt,"bold",Phone.fit(prompt,"bold",30,500),WHITE,a,"center")
+        local amountWords=Text.money(balance)
+        Phone.line(345,522,amountWords,"bold",Phone.fit(amountWords,"bold",44,470),GREEN,a,"center")
+        local body="Send your wallet balance to BuckMe."
+        Phone.line(345,574,body,"regular",Phone.fit(body,"regular",21,470),GREY,a,"center")
+        local withdrawChosen=Guard.walletChoice==1
+        Phone.round_rect(76,620,538,64,18,if withdrawChosen then SELECTED else CARD,a)
+        Phone.line(345,652,"Withdraw","semibold",25,if withdrawChosen then WHITE else GREY,a,"center")
+        Phone.round_rect(76,700,538,64,18,if not withdrawChosen then SELECTED else CARD,a)
+        Phone.line(345,732,"Cancel","semibold",25,if not withdrawChosen then WHITE else GREY,a,"center")
+    end
+end
+
 -- Profile controls have their own focus. Changing rows never changes a driver.
 -- Home tab 0 is Overview. Configuration rows keep their persisted tool IDs.
 -- Focus 0 is Review, 1 is the tab strip. Sheets own all navigation until closed.
@@ -2262,7 +2349,7 @@ local function milestones(a:number)
             label(65,742,"Goal bonus included",24,298,WHITE,a)
             right(742,if review.bonus then Text.money(review.bonus) else "Unknown",25,249,GOLD,a)
             label(65,811,"Paid trips and goals are paused.",24,554,WHITE,a)
-            label(65,865,"Check your bank and receipt. Do not retry.",23,554,GREY,a)
+            label(65,865,"Check your wallet, bank and receipt. Do not retry.",23,554,GREY,a)
             return
         end
         label(LEFT,599,"Ride goals",31,340,WHITE,a)
@@ -2442,7 +2529,7 @@ local function bookingPreferences(a:number)
 end
 
 local function mainPage():boolean
-    return not (Lang.open or Benefits.active or Dev.stopping or Dev.review or Dev.sheet>=0 or welcome or settingsOpen or updatesOpen or bookingOpen or history or submenu or firstGuide)
+    return not (Lang.open or Benefits.active or Dev.stopping or Dev.review or Dev.sheet>=0 or welcome or settingsOpen or updatesOpen or bookingOpen or history or submenu or firstGuide or Guard.walletConfirm)
 end
 
 local function app(a: number)
@@ -2531,6 +2618,7 @@ local function app(a: number)
         milestones(a)
         return
     end
+    if page==5 then M.walletPage(a) return end
     if page==4 then report(a) return end
     if page==1 and bookingOpen and shown then booking(a) return end
     if page==1 and Profiles.dev() then Dev.workspace(a) return end
@@ -2724,6 +2812,7 @@ function M.back(): boolean
     end
     if Benefits.active then Benefits.back() nextPress=U.clock+0.2 return true end
     Guard.pending=nil
+    if Guard.walletConfirm then Guard.walletConfirm=false nextPress=U.clock+0.2 return true end
     if firstGuide and not welcome and not shown and not settingsOpen then
         skipGuide,confirmSkip=not skipGuide,false
     elseif Dev.stopping then Dev.stopping,Dev.stopYes=false,false
@@ -2874,6 +2963,37 @@ function M.select(toggle: () -> (), ready:boolean?)
             if repeatShift then return end
             toggle()
             Dev.probeAt=0
+        end
+        return
+    end
+    if page==5 then
+        local Wallet=require("rydeme/economy/wallet")
+        if Guard.walletConfirm then
+            local choice=Guard.walletChoice
+            Guard.walletConfirm=false
+            if choice==1 then
+                local ok,result=Wallet.withdraw()
+                if ok then
+                    feedback(I18n.f("Withdrew {1} to BuckMe",Text.money(result)))
+                elseif result=="pending" then feedback("Withdrawal pending review")
+                elseif result=="full" then feedback("BuckMe account is full")
+                elseif result=="unavailable" then feedback("Bank capacity unavailable")
+                elseif result=="empty" or result=="amount" then feedback("No funds to withdraw yet.")
+                elseif result=="test" then feedback("No real game money")
+                else feedback("Wallet storage unavailable") end
+            end
+            return
+        end
+        if cursor==1 then
+            local status=Wallet.status()
+            if Profiles.dev() then feedback("No real game money")
+            elseif status=="storage" then feedback("Wallet storage unavailable")
+            elseif status=="pending" then feedback("Withdrawal pending review")
+            elseif Wallet.balance()<=0 then feedback("No funds to withdraw yet.")
+            else
+                Guard.walletConfirm=true
+                Guard.walletChoice=2
+            end
         end
         return
     end
@@ -3046,6 +3166,12 @@ local function navigate()
         end
         if (up or down) and Ride.cancelReason(shown) then second=false return end
     end
+    if page==5 and Guard.walletConfirm then
+        if up or down or pressed(37,"DPAD_LEFT") or pressed(39,"DPAD_RIGHT") then
+            Guard.walletChoice=3-Guard.walletChoice
+        end
+        return
+    end
     if mainPage() then
         -- Keep shortcuts out of confirmations, bookings, receipts and setup.
         local pad=vise.input :: any
@@ -3092,6 +3218,17 @@ local function navigate()
         end
         if page==1 and Profiles.dev() then
             if up or down then devMove(0,if up then -1 else 1) end
+            return
+        end
+        if page==5 then
+            local Wallet=require("rydeme/economy/wallet")
+            local max=Wallet.count()+1
+            cursor=math.clamp(cursor,1,max)
+            if up then
+                if cursor<=1 then navFocus=UPDATES else cursor-=1 end
+            elseif down and cursor<max then
+                cursor+=1
+            end
             return
         end
         if page==3 and cursor==1 and Journal.count>0 and (down or (up and index<Journal.count)) then

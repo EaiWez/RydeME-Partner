@@ -26,7 +26,7 @@ local standard,priority=premiumCount(74),premiumCount(75)
 check(standard>425 and standard<575 and priority>675 and priority<825,"Platinum priority within enabled services")
 open()
 Stats.now.rides=30 Stats.now.stars=3 Stats.now.reviews=3
-tabs(-1)
+tabs(-2)
 -- Navigate two additional rows between ticks to keep the passenger replay timing.
 keys[40]=true
 for _=1,2 do require("rydeme/ui/screen").tick() end

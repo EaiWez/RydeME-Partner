@@ -26,11 +26,27 @@ local function cstr(text)
     buffer.writestring(b,0,text)
     return b
 end
-local function banner(title,body)
+local function fallback_notice(body)
+    local gameui=(vise :: any).gameui
+    if gameui and gameui.notice then
+        local ok,id=pcall(gameui.notice,"card","BuckMe",I18n.t(body),0,4)
+        if ok and type(id)=="number" and id>0 then return id end
+    end
+    return false
+end
+local function banner(title,body,bank)
     if supported==nil then
         local ok,hash=pcall(vise.native.resolve,nativeName)
         supported=ok and type(hash)=="string" and hash~=""
         if not supported then U.log("Native messages unavailable, using Driver updates") end
+    end
+    if bank then
+        if supported then
+            local result=vise.native.call(nativeName,"u32,buf,buf,buf,u32,u64,u32->u32",
+                vise.joaat("buckme"),cstr("BuckMe"),cstr(I18n.t(title)),cstr(I18n.t(body)),0,0,4000)
+            if type(result)=="number" and result>0 then return result end
+        end
+        return fallback_notice(body)
     end
     if not supported then return false end
     local result=vise.native.call(nativeName,"u32,buf,buf,buf,u32,u64,u32->u32",
@@ -85,6 +101,14 @@ function J.booking(body)
 end
 function J.message(title,body,rider)
     record(title,body,false,rider)
+end
+-- A BuckMe deposit is also queued for the game's native phone notification.
+function J.bankPayment(amount:number,balance:number?)
+    local body=I18n.f("You withdrew {1} to your BuckMe account.","$"..tostring(amount))
+    record("Withdrawal sent to BuckMe",body,false,nil)
+    if pending then pending.bank=true end
+    U.log(string.format("BuckMe payment / $%d / wallet %s",amount,if balance then "$"..balance else "unknown"))
+    return true
 end
 -- The short native banner has one heading and two body lines. Keep the same
 -- words in Driver updates. Use whole characters even without the utf8 library.
@@ -162,7 +186,7 @@ function J.tickBanner(appOpen,job)
         pending=nil return
     end
     if (b.rider and (job~=b.rider or job.phase~="wait"))
-        or U.clock-b.at>15 then
+        or (not b.bank and U.clock-b.at>15) then
         pending=nil
         U.log("Banner stale / "..b.title)
         return
@@ -190,7 +214,7 @@ function J.tickBanner(appOpen,job)
     pending=nil
     -- Keep the full advice on Home and in Driver updates. The native heading is narrower.
     local heading=if b.title==pickupTitle then "No reachable pickups" else b.title
-    local ok,id=pcall(banner,heading,b.body)
+    local ok,id=pcall(banner,heading,b.body,b.bank)
     if not ok then supported=false end
     U.log(string.format("Banner %s / %s / delay=%.1fs",if ok and id then "queued id="..tostring(id)
         else "unavailable",b.title,U.clock-b.at))

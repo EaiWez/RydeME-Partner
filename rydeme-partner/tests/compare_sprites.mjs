@@ -19,13 +19,13 @@ const glyph = 'rdyeme_glyphs', label = 'rdyeme_labels'
 // Two changed atlas captions use glyph fallback. Existing peaks and equivalence gates stay intact.
 const optimized = {
   // Demand map and Dispatcher alerts change the scrollbar in Configuration (37).
-  // V0.8.0 changes the version captions on phone screens; HUD and Developer captures keep the same glyph stream.
-  phone: '8128707ca120d40d417e1dc23052881fa8c70ae92f494e74b853c61b57a29e18',
+  // V0.8.0 adds the Wallet tab and changes the version captions on phone screens.
+  phone: '751f0375cbdd14f53d63767d5c2775cd2e9353a0bb5dd5c1fd966c0a6c234a17',
   hud: 'ff6e38df47967bae27d0313917d44c7cafdc844d83782f46d48d825017da1410'
 }
 const reference = {
-  phone: { captures: 50, sprites: 16173, glyphs: 13101, peak: 465,
-    hash: '14a1b3066fab13a58303b3594714be9bb8c6f200017c9404ed48b2a2273f77b3' },
+  phone: { captures: 50, sprites: 16557, glyphs: 13381, peak: 477,
+    hash: '5bad19f309cfcea18a6f704fc12c70740fbe9cf1774cafca43658f1acdf86b42' },
   hud: { captures: 59, sprites: 3948, glyphs: 3613, peak: 153,
     hash: '9dbc93037953c352613b5c951f48e56ea040f27d2cdbc3eae86f29538fb51cb1' }
 }
@@ -89,8 +89,8 @@ for (const mode of Object.keys(reference)) {
     ? capture(mode, ['--no-labels','--reference-geometry']) : original
   const expected = { ...reference[mode] }
   if (!baseline && mode==='phone') Object.assign(expected, {
-    sprites: 16314, glyphs: 13147, peak: 470,
-    hash: 'db84288de6301742ecba3b0d0522b6653b3cecf7d1944c2f99a5291431fcde11'
+    sprites: 16587, glyphs: 13381, peak: 477,
+    hash: 'a379c7e0094576cfec16c3859d78fef89083240cb3273283f650a7c631757800'
   })
   if (!baseline && mode==='hud') Object.assign(expected, {
     sprites: 3950, glyphs: 3615,
@@ -122,13 +122,14 @@ for (const mode of Object.keys(reference)) {
     if (mode === 'phone') {
       const tabs = []
       b.rows.forEach(({ line }, i) => {
-        const match = line.match(/^TEXT \d+ \S+ 1183 .* semibold center (Home|Ride Types|Activity|Career)$/)
+        const match = line.match(/^TEXT \d+ \S+ 1183 .* semibold center (Home|Ride Types|Activity|Career|Wallet)$/)
         if (!match) return
         tabs.push(match[1])
-        assert.equal(b.rows[i-1]?.texture, baseline ? glyph : label, tag+' navigation '+match[1])
+        const expectedTexture=match[1]==='Wallet' ? glyph : (baseline ? glyph : label)
+        assert.equal(b.rows[i-1]?.texture, expectedTexture, tag+' navigation '+match[1])
       })
       if (tabs.length) {
-        assert.deepEqual(tabs, ['Home', 'Ride Types', 'Activity', 'Career'])
+        assert.deepEqual(tabs, ['Home', 'Ride Types', 'Activity', 'Career', 'Wallet'])
         bars++
       }
     }
@@ -159,10 +160,10 @@ if (!baseline) {
   const tools = capture('phone', ['--developer-sprites'])
   assert.deepEqual([...tools.frames.keys()], Array.from({length:25}, (_,i)=>String(i+52)))
   assert.deepEqual([...plain.frames.keys()], [...tools.frames.keys()])
-  assert.equal(plain.summary.hash, '6758c9325eea18e416888f3bcf60498be8ada5c7b472077678416dadca02c3ff')
-  assert.equal(tools.summary.hash, '2da8c642514093ed01dbf13ee9a10b74c3c46f2d70c2908c4fb1425b89852e95')
+  assert.equal(plain.summary.hash, '84381b321367349247fc9fe7953a30b14300369fd64197fef828be5ccd15750c')
+  assert.equal(tools.summary.hash, 'd99b853037af04d781bc5bfe90511c5fb88595fcfd3f2243d227ca0f142987d5')
   const missing = capture('phone', ['--developer-sprites','--no-labels','--missing-menu'])
-  assert.equal(missing.summary.hash, '7e2090a44b84c0a5a3705dee1ac2ca8aec67491614ea2790b021c106190d8841')
+  assert.equal(missing.summary.hash, '2725ffb04d8b533e09cc73d42a69f8922bf805e9b8676a5c2afab24c44f15ad1')
   assert.ok(!missing.counts.rdyeme_menu && !missing.counts[label] && missing.summary.peak < 480)
   const text = frame => frame.rows.filter(r=>!r.texture).map(r=>r.line)
   for (const [tag, frame] of tools.frames) {
@@ -181,9 +182,9 @@ if (!baseline) {
 if (!baseline) {
   const home = (...options) => capture('phone', ['--landing-sprites', ...options])
   const rendered = home(), plain = home('--no-labels'), missing = home('--no-labels','--missing-menu')
-  assert.equal(rendered.summary.hash, 'a82bcd4b7d4db903e02430da6ab326ee3f284e8cf41d320a079ccf2c66cb63b4')
-  assert.equal(plain.summary.hash, 'ea0ee43cedbe956fd9e348d987cd266b3d262e45521fc95be39b6e8207e30fb6')
-  assert.equal(missing.summary.hash, '0fc8253dd8d387f42a59521ee0198728a1fe7d1df58770fab8789b6d6fb99b9e')
+  assert.equal(rendered.summary.hash, 'fe14389b84884d1de08155ea2177220a467757d1add5271462ae61d1bf2f46bd')
+  assert.equal(plain.summary.hash, '999f30e3bcf0a3087ae2c94259589873b50bd4d88297d652c68f63f10f7e4de1')
+  assert.equal(missing.summary.hash, 'dc8f669c5e4d1796a0636d1a0b432aa715cba4a798cbdd8f19dcd16921d7d2f4')
   assert.ok(!missing.counts.rdyeme_menu && !missing.counts[label])
   const words = frame => frame.rows.filter(r=>!r.texture).map(r=>r.line.split(' ').slice(12).join(' '))
   for (const [name, data] of [['optimized',rendered], ['fallback',plain], ['missing',missing]]) {
@@ -212,7 +213,7 @@ if (!baseline) {
     assert.ok(words(data.frames.get('110')).includes('Drive to Very long city boulevard'))
     for (const frame of data.frames.values()) {
       const captions = words(frame)
-      for (const tab of ['Overview','Scenario','Driver','Runtime','Home','Ride Types','Activity','Career'])
+      for (const tab of ['Overview','Scenario','Driver','Runtime','Home','Ride Types','Activity','Career','Wallet'])
         assert.ok(captions.includes(tab), name+' missing tab '+tab)
       assert.ok(!captions.includes('Developer tools'))
     }

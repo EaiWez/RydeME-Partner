@@ -11,7 +11,7 @@ vise.input.pad_is_down=vise.input.is_down
 local main=Stats.now
 local money=main.money
 check(not lines["RydeVans only"],"normal profile")
-tabs(-1)
+tabs(-2)
 for i=1,6 do move(40) end
 selectRow() move(40) move("DPAD_DOWN") selectRow() selectRow()
 see("RydeVans only")
@@ -1209,7 +1209,8 @@ local function commercial(id)
         local n=card.info.pax
         check((n==4 or n==5) and card.info.rideId=="RydeVans" and not card.info.test
             and card.info.kind=="Group" and card.pickup.slot~=previous,"fresh commercial Group")
-        local before,paid,oldCount=credits,driverStats.money,journal.count
+        local Wallet=require("rydeme/economy/wallet")
+        local before,paid,oldCount,walletBefore=credits,driverStats.money,journal.count,Wallet.balance()
         local bank=vise.native.call("VISE::_ADD_CASH","u32,i64->i64",0x545AA73A,0)
         Offer.respond(card,"accept")
         frame(.1)
@@ -1237,14 +1238,16 @@ local function commercial(id)
         check(j.record.closed and row.status=="Completed" and row.service=="RydeVans" and row.riders==n and row.total>0
             and journal.count==oldCount+1 and driverStats.money==paid+row.total,"profile receipt")
         check(driverStats.rides==rides+trial and driverStats.reviews==reviews+trial,"membership and review progress")
-        check(not Pay.finish(j.ticket,cab,0,j.record,true) and credits==before+1,"one real bank call")
+        check(not Pay.finish(j.ticket,cab,0,j.record,true) and credits==before+1
+            and Wallet.balance()==walletBefore+row.total,"one wallet credit")
         local claim=kv["rdyeme_settlement_v1_"..id]
         local saved=loaders["rydeme/notifications/journal"]().read(row.id)
         check(claim and claim.owner==id and claim.phase=="done" and claim.receipt==row.id
             and claim.due==row.total and claim.accepted==row.total,"Shuttle terminal payment marker")
         check(saved and saved.total==row.total and saved.gross==card.info.gross
-            and vise.native.call("VISE::_ADD_CASH","u32,i64->i64",0x545AA73A,0)-bank==row.total,
-            "Shuttle quote, durable receipt and bank delta agree")
+            and Wallet.balance()==walletBefore+row.total
+            and vise.native.call("VISE::_ADD_CASH","u32,i64->i64",0x545AA73A,0)==bank,
+            "Shuttle quote, durable receipt and wallet credit agree")
         for _,ped in roster do check(exits[ped]==1,"commercial unload") end
         released()
     end

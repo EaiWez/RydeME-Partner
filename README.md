@@ -63,7 +63,7 @@ Open **Career → Perks & Rewards** to see your tier, what you've unlocked and h
 - **Optional conversation.** Go offline and open **Settings → Configuration → Passenger conversation**. It starts off.
 - **Driver controls.** Developer Home brings Overview, Scenario, Driver and Runtime together. Developer earnings remain simulated. Profile resets require a fresh confirmation for the same driver and save.
 - **Multi-stop rides.** Group and RydePool check who has left and who remains seated before continuing. Wanted status is checked again before payment.
-- **Payment safeguards.** Paid rides use a single bank submission with no wallet retry. An unavailable or full bank can prevent payment. If you see **Unconfirmed**, stop paid driving, preserve your saves and check your balance, receipt and earnings. An unresolved payment can block new paid jobs and resets for that driver.
+- **Wallet and BuckMe withdrawals.** Completed rides now pay into the in-app **Wallet** tab. Withdraw to BuckMe only when you choose; withdrawals wait for confirmation, record money in and out in the transaction history and notify BuckMe through game notifications. If you see **Unconfirmed** or **Withdrawal pending review**, stop paid driving, preserve your saves and check your wallet, bank, receipt and earnings. An unresolved payment can block new paid jobs and resets for that driver.
 
 ## Bookings and bonuses
 

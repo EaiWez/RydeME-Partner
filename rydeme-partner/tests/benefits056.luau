@@ -69,7 +69,7 @@ Stats.tick()
 screen.show(true,false)
 step() U.clock+=3 step()
 step("select") step("select")
-step("LB")
+step("LB") step("LB")
 local s=Stats.now
 s.rides=9 step() see("Silver at 10. Rating may limit ride types.")
 s.rides,s.stars,s.reviews=42,485,100
