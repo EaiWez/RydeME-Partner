@@ -19,6 +19,7 @@ end
 local gen, writes, credits, money, health, mode, status = 1, 0, 0, 0, 1, "bank", nil
 local low, high, xl = "0xE72C86983FEF4C16", "0x503D4B6178ED53FF", "0x96CED66C211414ED"
 local model, class, doors, seats, bike, blocked, dead, full = low, 1, 6, 3, false, false, false, false
+local playerDead=false
 local passengerSeat=false
 local cab, x, seated, spawned, phone, paused, warp = "cab", 0, false, false, false, false, false
 local action, opened, pending, outcome, tick, unload, reenter, failedWrites
@@ -38,7 +39,7 @@ local function native(name,sig,a,b,c,d)
     elseif name=="VEHICLE::_IS_LAW_ENFORCEMENT_VEHICLE" then return blocked
     elseif name=="VEHICLE::IS_SEAT_WARP_ONLY" then return warp
     elseif name=="VEHICLE::IS_VEHICLE_SEAT_FREE" then return not full
-    elseif name=="ENTITY::IS_ENTITY_DEAD" then return dead
+    elseif name=="ENTITY::IS_ENTITY_DEAD" then return if a=="player" then playerDead else dead
     elseif name=="VEHICLE::GET_PED_IN_VEHICLE_SEAT" then return if b==-1 and not passengerSeat then "player" else "rider"
     elseif name=="PED::IS_PED_SITTING_IN_VEHICLE" or name=="PED::IS_PED_IN_VEHICLE" then return a=="player" or seated
     elseif name=="TASK::TASK_ENTER_VEHICLE" then seated=true

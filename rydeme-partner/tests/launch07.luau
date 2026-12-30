@@ -70,7 +70,7 @@ check(next(lines)==nil,"no stale registration on reopen")
 api.home_apps=function() return rows end
 focus(14) launch()
 check(lines["No vehicle"],"open before death")
-dead=true frame(.3) dead=false
+playerDead=true frame(.3) playerDead=false
 table.clear(lines)
 focus(12) launch()
 check(next(lines)==nil,"death releases the borrowed phone without a close event")

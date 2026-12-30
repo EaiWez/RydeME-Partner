@@ -753,8 +753,25 @@ do
     end
     local hail=stand(north,"Street")
     check(hail.distanceEstimated and hail.dest.length and not hail.dest.result.home,"hail survives allocation outage")
+    -- A catalogue coordinate alone isn't a road node. Let only destination
+    -- queries succeed, keeping the origin and its search ring unavailable.
+    local nodes=vise.native.call
+    vise.native.call=function(k,s,x,y,z,...)
+        if k=="PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING"
+            and math.abs(x-north.x)<60 and math.abs(y-north.y)<60 then return false end
+        return nodes(k,s,x,y,z,...)
+    end
+    local noOrigin=stand(north,"Street")
+    check(noOrigin.reason and not noOrigin.distanceEstimated,"no street estimate without an origin road")
     vise.native.call=api
     restore()
+    local reset=Pick.isolate()
+    fault="timeout"
+    local delayed=stand(north,"Stand")
+    check(delayed.reason and not delayed.distanceEstimated,"granted handles timed out")
+    local paused=stand(north,"Stand")
+    check(paused.reason and not paused.distanceEstimated,"timeout cooldown is not allocation refusal")
+    reset()
     vise.time=saved
 end
 print("taxi vehicle and routing",checks,"checks")

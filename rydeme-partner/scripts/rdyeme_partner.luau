@@ -1,5 +1,5 @@
 --!strict
--- Phone input hotfix: handle current offers and trip controls on a freshly submitted phone display.
+-- Phone input: ui/app maps the borrowed Settings rows to the guarded screen controls.
 -- RydeME Partner: drive fares in any road vehicle; the phone app signs the driver in and out.
 
 local Services = require("rydeme/economy/services")

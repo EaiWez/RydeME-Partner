@@ -73,8 +73,11 @@ do
     local function noop() end
     D.on_screen=function(_,_,draw) draw(1920,1080) return true end
     D.hudArt,D.rect,D.menu=noop,noop,noop
-    local badges=0
-    D.taxiBadge=function(_,_,size) check(size==24,"original offer icon size") badges+=1 end
+    local badges,panels=0,0
+    D.taxiBadge=function(_,_,size)
+        if size==24 then badges+=1
+        else check(size==28,"taxi status icon size") panels+=1 end
+    end
     D.fit=function(_,_,size) return size end
     D.width=function(text) return #text*7 end
     D.line=function(_,_,text,_,_,colour) lines[text]=colour end
@@ -87,6 +90,7 @@ do
     table.clear(J.queue)
     P.values.hud=true
     N.events(ride)
+    check(panels==1 and badges==0,"meter uses the status icon")
     check(yellow("Metered fare") and yellow("$62") and lines["Waiting fee +$2 of $6"],"taxi meter banner")
     ride.info.fixed=true
     N.events(ride)
@@ -104,6 +108,7 @@ do
     check(lines["Service stop reached"] and not yellow("Service stop reached"),"unrelated notification independent")
     local info={height=180,heading="RydeTaxi",rideId="RydeTaxi",riders="1 rider",amount="$62",label="Solo",eta="ETA",rows={{y=115,lines={"Hotel"},km=""}}}
     N.draw({info=info,aspect=16/9},18,30)
+    check(badges==1,"taxi offer uses the 24px icon")
     check(yellow("RydeTaxi") and yellow("18s"),"taxi offer")
     info.heading,info.rideId="RydeGo","Economy"
     N.draw({info=info,aspect=16/9},18,30)

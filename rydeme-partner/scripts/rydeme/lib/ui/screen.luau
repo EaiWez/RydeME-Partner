@@ -1644,7 +1644,7 @@ function Dev.dispatchCard(y:number,a:number)
             local target=if shown.phase=="ride" then info.destination elseif shown.phase=="pickup" then
                 (if shown.third and info.via3 then info.via3 elseif shown.first and info.via then info.via else info.pickup) else nil
             if target and #target<=24 and Phone.supports(target,"semibold") then
-                detail=(if shown.phase=="ride" then "Drive to " else "Pickup Â· ")..target
+                detail=(if shown.phase=="ride" then "Drive to " else "Pickup · ")..target
             end
         end
     elseif Career.status() then
@@ -1702,9 +1702,9 @@ function Dev.summary(a:number)
     label(461,696,if busy then "Locked" elseif vans then "View filters" else "Edit scenario",20,139,if busy then GOLD else soft,a)
     glyph("chevron",615,696,24,soft,a)
     label(63,738,if vans then "Airport / hotel" else toolValue(Profiles.value(4)).." · "..Profiles.value(5),21,230,TYPE_MUTED,a)
-    right(738,if vans then "1 pickup / 1 drop" else Profiles.value(8).." Â· "..Profiles.value(7),21,326,WHITE,a)
+    right(738,if vans then "1 pickup / 1 drop" else Profiles.value(8).." · "..Profiles.value(7),21,326,WHITE,a)
     label(63,777,"Timing / policy",20,245,TYPE_MUTED,a)
-    right(777,Profiles.value(10).." Â· "..Profiles.value(12),21,310,WHITE,a)
+    right(777,Profiles.value(10).." · "..Profiles.value(12),21,310,WHITE,a)
 end
 function Dev.session(a:number)
     for i,name in {"Session activity","Diagnostics","Fuel & repair","RydeVans only"} do
@@ -1713,7 +1713,7 @@ function Dev.session(a:number)
         Dev.box(LEFT,y,610,55,if on then Dev.selected else Dev.button,a)
         if on then Phone.rect(43,y+8,5,39,lilac,a) end
         glyph(if i==1 then "activity" elseif i==2 then "code" elseif i==3 then "fuel" else "users",80,y+27,29,soft,a)
-        local sub=if i==2 then Profiles.value(11).." Â· Runtime" elseif i==4 then (if Dev.vans.enabled() then "On" else "Off") else nil
+        local sub=if i==2 then Profiles.value(11).." · Runtime" elseif i==4 then (if Dev.vans.enabled() then "On" else "Off") else nil
         label(111,y+27,name,23,261,WHITE,a,"action")
         if sub then label(378,y+27,sub,18,210,TYPE_MUTED,a) end
         glyph("chevron",615,y+27,24,TYPE_MUTED,a)

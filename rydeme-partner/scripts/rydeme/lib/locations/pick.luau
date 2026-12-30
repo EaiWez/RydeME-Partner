@@ -366,9 +366,12 @@ local SAMPLES = 24
 local live: { [number]: boolean } = {}
 local sim_works = false
 local sim_misses = 0
+-- Only an uninterrupted series of explicit -1 replies permits curb estimates.
+local allocationOnly = true
 local SIM_GIVE_UP = 6
 local retryAt = 0
-local function routeMiss()
+local function routeMiss(refused: boolean?)
+    if not refused then allocationOnly=false end
     sim_misses += 1
     if not sim_works and sim_misses == SIM_GIVE_UP then
         retryAt = vise.time.clock() + 5
@@ -407,7 +410,7 @@ local function sim_point(id: number, t: number): Point?
 end
 
 type Probe = { p: Place, id: number?, t: number, state: string, len: number, eta: number, end_gap: number,
-    loaded_at: number?, recheck: number?, node: Point?, first: Point?, last: Point? }
+    refused: boolean?, loaded_at: number?, recheck: number?, node: Point?, first: Point?, last: Point? }
 
 -- The "ETA" is the route's length in metres. The route ends at the gates: the lanes to the stops are added.
 local function measure(pr: Probe, from: Point, beyond: number)
@@ -463,6 +466,7 @@ export type Options = {
 }
 
 export type Choice = {
+    allocationCooldown: boolean?,
     allocationDelay: number?,
     allocationFailures: number?,
     checkedStops: {{result: Place, length: number}}?,
@@ -700,9 +704,9 @@ function M.choose_tick(c: Choice, dt: number)
     -- Drain outstanding probes. A temporary native outage must not disable the shift.
     if not sim_works and sim_misses >= SIM_GIVE_UP and #c.probes == 0 then
         if vise.time.clock() >= retryAt then
-            sim_misses = 0
+            sim_misses,allocationOnly = 0,true
         elseif c.attempts then
-            c.plannerPaused=true
+            c.allocationCooldown=allocationOnly
             finish(c,nil,nil,"Contextual planner unavailable")
             return
         else
@@ -748,7 +752,7 @@ function M.choose_tick(c: Choice, dt: number)
                 log(string.format("%s route creation returned -1, pending=%d",c.what,#c.probes))
             end
         end
-        table.insert(c.probes, { p = p, node = node, id = pid, t = 0, state = if pid ~= nil then "wait" else "none", len = 0,
+        table.insert(c.probes, { p = p, node = node, id = pid, refused = ok and id == -1, t = 0, state = if pid ~= nil then "wait" else "none", len = 0,
             eta = -1, end_gap = -1 })
     end
     for _, pr in c.probes do
@@ -786,7 +790,7 @@ function M.choose_tick(c: Choice, dt: number)
             sim_delete(pr.id :: number)
         end
         if pr.state == "none" and pr.id == nil then
-            routeMiss()
+            routeMiss(pr.refused)
         end
         if pr.state == "ok" and pr.len > 0 and not c.start_ok then
             c.start_ok = true
@@ -838,10 +842,10 @@ end
 
 -- A read-only survey cannot mark stops dead or disable the planner for a later shift.
 function M.isolate()
-    local saved,works,misses,retry = dead,sim_works,sim_misses,retryAt
-    dead,sim_works,sim_misses = {},false,0
+    local saved,works,misses,retry,only = dead,sim_works,sim_misses,retryAt,allocationOnly
+    dead,sim_works,sim_misses,allocationOnly = {},false,0,true
     return function()
-        dead,sim_works,sim_misses,retryAt = saved,works,misses,retry
+        dead,sim_works,sim_misses,retryAt,allocationOnly = saved,works,misses,retry,only
     end
 end
 

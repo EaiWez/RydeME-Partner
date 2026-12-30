@@ -821,7 +821,7 @@ local function standRoad(p,c)
     end
     -- Only allocation failures, never override a measured rejection or a pending route.
     if #c.probes>0 or (c.attempts or 0)~=(c.allocationFailures or 0)
-        or (not c.plannerPaused and (c.allocationFailures or 0)<2) then return end
+        or (not c.allocationCooldown and (c.allocationFailures or 0)<2) then return end
     for i,r in roads do
         if r[2]<p.floor or r[2]>p.limit or r[1]==p.previousDrop
             or math.abs(a.x-r[5])+math.abs(a.y-r[6])+math.abs(a.z-r[7])>0.2 then continue end
@@ -842,7 +842,8 @@ local function standRoad(p,c)
     p.distanceTried=true
     local start=c.start
     local origin=a.gate or a
-    if not start or Pick.distance(origin,start)>45 or math.abs(origin.z-start.z)>=2 then return end
+    -- start_nodes returns the original table when no road node was found.
+    if not start or start==origin or Pick.distance(origin,start)>45 or math.abs(origin.z-start.z)>=2 then return end
     local checked=0
     for _,b in p.publicDrops or c.list do
         if b.home or b.pickup_only or b.no_way_in or b.slot==p.previousDrop then continue end

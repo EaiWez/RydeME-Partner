@@ -42,6 +42,9 @@ end
 local APP_KEY = "RdyeMe"
 -- Observed in 1.0.2.1 Settings clone row 0 (UIEVENTS action parameter).
 local ACTION_SELECT = 0xE4985CC2
+-- Native PAD can move the borrowed Settings list beneath the custom screen.
+-- Build 1.0.2.1 reports a distinct Select action for each underlying row.
+local ROW_SELECT = {[1]=0x9493EF99, [3]=0x6323FD41}
 local APP_ICON = "rydeme/media/icons/rdyeme_icon.png"
 -- VISE caches both the name and the file path for the game session.
 local PARTNER_LOGO = "rydeme/media/icons/rdyeme_partnerlogo.png"
@@ -496,8 +499,9 @@ local function phone_tick()
         -- A press in our screen: taken from the queue, so the Settings script does not act on it.
         call("UIEVENTS::EVENTS_UI_POP_MESSAGE", "u32->", PHONE_CHANNEL)
         log(string.format("our screen: press on row %d (%08X)", our_row, arg))
-        -- drawn into the phone (rdyeme_screen) the screen has one button: any press is it
-        if arg == ACTION_SELECT or (our_row == ROW_STATUS and not Screen.available()) then
+        -- Route only matched row events through the normal screen guards.
+        if arg == ACTION_SELECT or (Screen.available() and ROW_SELECT[our_row] == arg)
+            or (our_row == ROW_STATUS and not Screen.available()) then
             local before = hooks.ready()
             if Screen.available() then
                 -- A guard may have ended the shift before this input tick.

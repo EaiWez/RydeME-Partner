@@ -117,7 +117,34 @@ table.clear(lines)
 tabs(1)
 check(lines["Choose the types of rides you want to accept."] and not lines["Fuel & repair"],"catalogue copy")
 check(lines["RydeGo"] and lines["RydeLite"] and not lines["Economy"] and not lines["Comfort"],"labels")
-move(40) selectRow() move(40) selectRow()
+move(40)
+-- The borrowed Settings list can move under the catalogue on native PAD.
+local originalCall=vise.native.call
+local function focusRow(row)
+    vise.native.call=function(name,sig,a,b,...)
+        if name=="UIEVENTS::EVENTS_UI_PEEK_MESSAGE" then
+            buffer.writeu32(b,0,0x984750E7)
+            buffer.writeu32(b,4,row)
+            buffer.writeu32(b,8,0)
+            pending=false
+            return true
+        end
+        return originalCall(name,sig,a,b,...)
+    end
+    event(0)
+    vise.native.call=originalCall
+end
+focusRow(1)
+event(0x6323FD41)
+check(#Tiers.check(cab).enabled==2,"ignore status Select on another row")
+event(0x9493EF99)
+check(#Tiers.check(cab).enabled==1,"native row 1 Select reaches the catalogue")
+move(40)
+focusRow(3)
+event(0x12345678)
+check(#Tiers.check(cab).enabled==1,"ignore unknown status event")
+event(0x6323FD41)
+check(#Tiers.check(cab).enabled==0,"native row 3 Select toggles the focused ride type")
 check(#Tiers.check(cab).enabled==0,"disable both choices")
 back() selectRow() close()
 for i=1,20 do frame(1) end

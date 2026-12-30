@@ -47,8 +47,10 @@ class Inventory(unittest.TestCase):
             "rydeme/media/rentals/granger.png",
             "rydeme/media/rentals/sojourn.png",
             "rydeme/media/rentals/stanier.png",
+            "rydeme/media/rentals/vivanite.png",
             "rydeme/media/icons/rydeme_hub.png",
             "rydeme/media/icons/rydeme_taxi.png",
+            "rydeme/media/icons/rydeme_taxi_sms.png",
             "rydeme/media/icons/rydeme_transport.png",
             "rydeme/media/icons/rydeme_demand.png",
             "rydeme/media/icons/rydeme_nightlife.png",
@@ -60,6 +62,10 @@ class Inventory(unittest.TestCase):
         # dev.11 adds four vector icons to unused cells in the existing sheet.
         previous["rydeme/media/icons/rdyeme_menu.png"] = "8828dc0675727418af82730ccef2ce8056c27eff5c317449d3a281ce123ef77e"
         previous["rydeme/media/icons/rdyeme_icon.png"] = "c887a893fc915b01f27e0a76aaf0b07e3fe1bb37e15e0eeef95e55e6987fc606"
+        # Session 196 artwork, verified against the installed runtime.
+        previous["rydeme/media/branding/rdyeme_mark.png"] = "30e8513fd15543cf5b3822784da0f56888784a4864e5b4021e7e07e951c224ae"
+        previous["rydeme/media/icons/rydeme_taxi_sms.png"] = "809ccd31e66ac4b7ceeaae500af6787fbb52eaeb30e5dc083b94061616de1307"
+        previous["rydeme/media/rentals/vivanite.png"] = "e8401d08ba6cbbf91aa3b8d0b80f8614730e72a8b949adb18644beb95dc9af70"
         self.assertEqual(files["rydeme/media/icons/rdyeme_partnerlogo.png"], files["rydeme/media/icons/rdyeme_icon.png"])
         for name, digest in previous.items():
             if not name.endswith(".luau"):
@@ -86,7 +92,7 @@ class Inventory(unittest.TestCase):
 
     def test_release_isolation(self):
         files = build.runtime_data()
-        self.assertEqual(len(files), 113)
+        self.assertEqual(len(files), 115)
         for name, data in files.items():
             self.assertNotRegex(name.lower(), r"coordinate|survey|teleport|diagnostic|overlay|\.data|\.json")
             if name.endswith(".luau"):
