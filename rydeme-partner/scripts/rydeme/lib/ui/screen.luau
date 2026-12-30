@@ -140,7 +140,7 @@ type Consent = {
     action:string, driver:number, epoch:number, revision:number, generation:number,
     binding:number, first:boolean, painted:boolean, armed:boolean,
 }
-local Guard={pending=nil :: Consent?,shiftUntil=0,actionFrame=false,offerArmed=false,walletConfirm=false,walletChoice=2}
+local Guard={pending=nil :: Consent?,shiftUntil=0,actionFrame=false,offerArmed=false,walletConfirm=false,walletChoice=2,walletAmount=0}
 
 local Benefits:any={active=false}
 local Dev={
@@ -156,6 +156,7 @@ end
 function Guard.invalidate()
     Guard.pending=nil
     Guard.walletConfirm=false
+    Guard.walletAmount=0
     restoring=false
     if mode=="reset" or mode=="delete" then focus=1 end
     if Dev.sheet==13 then Dev.choice=2 end
@@ -212,6 +213,7 @@ local function switchPage(n: number)
     Benefits.active=false
     Guard.pending=nil
     Guard.walletConfirm=false
+    Guard.walletAmount=0
     Dev.homeReturn,Dev.stopping,Dev.stopYes=0,false,false
     Dev.restriction,Dev.probeAt=nil,0
     safetyHome,safetyLog,achievementsOpen=false,false,false
@@ -1594,6 +1596,14 @@ local function historyPage(a: number)
     else glyph("chevron",614,1080,24,LILAC,a) end
 end
 
+function M.walletStep(balance:number):number
+    if balance>=10000 then return 100
+    elseif balance>=1000 then return 50
+    elseif balance>=100 then return 10
+    elseif balance>=20 then return 5 end
+    return 1
+end
+
 function M.walletPage(a:number)
     local Wallet=require("rydeme/economy/wallet")
     local balance,status,count=Wallet.balance(),Wallet.status(),Wallet.count()
@@ -1602,9 +1612,9 @@ function M.walletPage(a:number)
     Phone.round_rect(LEFT,224,610,220,29,MINT,a)
     Phone.circle(594,282,28,PILL,a)
     glyph("money",594,282,32,if canWithdraw then GREEN else GREY,a)
-    label(68,274,"Available balance",23,330,GREY,a)
+    label(65,274,"Available balance",23,330,GREY,a)
     local balanceWords=Text.money(balance)
-    Phone.line(LEFT,343,balanceWords,"bold",Phone.fit(balanceWords,"bold",64,554),WHITE,a)
+    Phone.line(65,343,balanceWords,"bold",Phone.fit(balanceWords,"bold",64,554),WHITE,a)
     label(65,397,"Withdrawals go to BuckMe",21,540,GREY,a)
     local focused=cursor==1
     Phone.round_rect(LEFT,468,610,84,22,if focused then SELECTED else CARD,a)
@@ -1617,9 +1627,10 @@ function M.walletPage(a:number)
         elseif status=="pending" then "Withdrawal pending review"
         elseif Profiles.dev() then "No real game money"
         elseif balance<=0 then "No funds to withdraw yet."
-        else "Select to transfer your full wallet balance to BuckMe."
+        else "Select to withdraw to BuckMe and choose an amount."
     label(LEFT,580,hint,22,610,if status=="storage" or status=="pending" then PINK else GREY,a)
     label(LEFT,642,"Transaction history",27,420,WHITE,a)
+    Phone.rect(0,662,690,456,BG,a)
     if count==0 then
         Phone.round_rect(LEFT,674,610,210,22,INK,a)
         Phone.circle(345,744,34,PILL,a)
@@ -1629,8 +1640,8 @@ function M.walletPage(a:number)
         Phone.line(345,856,empty,"regular",Phone.fit(empty,"regular",21,560),GREY,a,"center")
     else
         local focus=math.clamp(cursor-1,0,count)
-        local first=if focus<=4 then 1 else focus-3
-        for j=0,3 do
+        local first=if focus<=3 then 1 else focus-2
+        for j=0,2 do
             local rank=first+j
             if rank>count then break end
             local entry=Wallet.entry(count-rank+1)
@@ -1652,9 +1663,9 @@ function M.walletPage(a:number)
                 Phone.line(622,y+64,afterWords,"medium",Phone.fit(afterWords,"medium",18,180),GREY,a,"right")
             end
         end
-        if count>4 then
-            local track,thumb=384,math.max(40,math.floor(384*4/count))
-            local progress=math.clamp((first-1)/(count-4),0,1)
+        if count>3 then
+            local track,thumb=280,math.max(40,math.floor(280*3/count))
+            local progress=math.clamp((first-1)/(count-3),0,1)
             Phone.round_rect(663,676,6,track,3,PILL,a)
             Phone.round_rect(663,676+math.floor((track-thumb)*progress+0.5),6,thumb,3,FOCUS,a)
         end
@@ -1667,9 +1678,10 @@ function M.walletPage(a:number)
         glyph("money",345,392,36,GREEN,a)
         local prompt=I18n.t("Withdraw to BuckMe?")
         Phone.line(345,456,prompt,"bold",Phone.fit(prompt,"bold",30,500),WHITE,a,"center")
-        local amountWords=Text.money(balance)
+        local withdrawal=math.clamp(Guard.walletAmount>0 and Guard.walletAmount or balance,1,math.max(1,balance))
+        local amountWords=Text.money(withdrawal)
         Phone.line(345,522,amountWords,"bold",Phone.fit(amountWords,"bold",44,470),GREEN,a,"center")
-        local body="Send your wallet balance to BuckMe."
+        local body="Left / Right   Change amount"
         Phone.line(345,574,body,"regular",Phone.fit(body,"regular",21,470),GREY,a,"center")
         local withdrawChosen=Guard.walletChoice==1
         Phone.round_rect(76,620,538,64,18,if withdrawChosen then SELECTED else CARD,a)
@@ -2970,9 +2982,11 @@ function M.select(toggle: () -> (), ready:boolean?)
         local Wallet=require("rydeme/economy/wallet")
         if Guard.walletConfirm then
             local choice=Guard.walletChoice
+            local amount=Guard.walletAmount
             Guard.walletConfirm=false
+            Guard.walletAmount=0
             if choice==1 then
-                local ok,result=Wallet.withdraw()
+                local ok,result=Wallet.withdraw(amount)
                 if ok then
                     feedback(I18n.f("Withdrew {1} to BuckMe",Text.money(result)))
                 elseif result=="pending" then feedback("Withdrawal pending review")
@@ -2993,6 +3007,7 @@ function M.select(toggle: () -> (), ready:boolean?)
             else
                 Guard.walletConfirm=true
                 Guard.walletChoice=2
+                Guard.walletAmount=Wallet.balance()
             end
         end
         return
@@ -3167,8 +3182,26 @@ local function navigate()
         if (up or down) and Ride.cancelReason(shown) then second=false return end
     end
     if page==5 and Guard.walletConfirm then
-        if up or down or pressed(37,"DPAD_LEFT") or pressed(39,"DPAD_RIGHT") then
+        local Wallet=require("rydeme/economy/wallet")
+        local balance=Wallet.balance()
+        Guard.walletAmount=math.clamp(Guard.walletAmount>0 and Guard.walletAmount or balance,1,math.max(1,balance))
+        if up or down then
             Guard.walletChoice=3-Guard.walletChoice
+        elseif pressed(37,"DPAD_LEFT") or pressed(39,"DPAD_RIGHT") then
+            local step=M.walletStep(balance)
+            local amount=Guard.walletAmount
+            if pressed(39,"DPAD_RIGHT") then
+                amount=math.min(balance,amount+step)
+            else
+                if amount>=balance then
+                    local rounded=math.floor(balance/step)*step
+                    amount=if rounded<balance then rounded else balance-step
+                else
+                    amount-=step
+                end
+                amount=math.max(1,amount)
+            end
+            Guard.walletAmount=math.clamp(amount,1,math.max(1,balance))
         end
         return
     end

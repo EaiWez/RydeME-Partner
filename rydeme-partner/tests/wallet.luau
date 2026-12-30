@@ -98,7 +98,7 @@ vise.native.call=nativeCall
 vise.native.resolve=nil
 
 -- UI: empty state, history, confirmation and withdrawal.
-local words={}
+local words,xs,rows={},{},{}
 vise.gameui.picture_load=function(_,name) return name end
 local phoneUI=require("rydeme/ui/phone")
 phoneUI.frame=function(_,paint) paint() return true end
@@ -106,7 +106,13 @@ phoneUI.game_image,phoneUI.game_ready=function() return false end,function() ret
 local drawLine=phoneUI.line
 phoneUI.line=function(x,y,text,...)
     words[text]=true
+    if xs[text]==nil then xs[text]=x end
     return drawLine(x,y,text,...)
+end
+local drawRound=phoneUI.round_rect
+phoneUI.round_rect=function(x,y,w,h,...)
+    if x==40 and w==610 and h==88 then table.insert(rows,y) end
+    return drawRound(x,y,w,h,...)
 end
 local screen=require("rydeme/ui/screen")
 local function step(key)
@@ -114,7 +120,7 @@ local function step(key)
     if key=="select" then screen.select(noop)
     elseif key=="back" then check(screen.back(),"Back consumed")
     elseif key then keys[key]=true end
-    table.clear(words)
+    table.clear(words) table.clear(xs) table.clear(rows)
     screen.tick()
     table.clear(keys)
 end
@@ -134,6 +140,8 @@ Wallet.deposit(40,{ref=1,service="Economy"})
 Wallet.deposit(35,{ref=2,service="Premium"})
 step()
 see("$75","+$35","+$40","RydeGo","RydePlus","Transaction history")
+check(xs["Available balance"]==xs["$75"] and xs["Withdrawals go to BuckMe"]==xs["$75"],
+    "balance aligns with card labels")
 check(not words["No transactions yet"],"history replaces empty state")
 local rides={}
 for text in words do
@@ -143,12 +151,27 @@ local rideRows=0
 for _ in rides do rideRows+=1 end
 check(rideRows==2,"both ride dates rendered")
 step("select")
-see("Withdraw to BuckMe?","Send your wallet balance to BuckMe.","Withdraw","Cancel")
+see("Withdraw to BuckMe?","Left / Right   Change amount","Withdraw","Cancel")
 step("select")
 check(Wallet.balance()==75 and bank==75,"cancel leaves wallet unchanged")
-step("select") step("DPAD_UP") step("select")
-check(Wallet.balance()==0 and bank==150 and Wallet.status()=="ok","UI withdraws all to BuckMe")
-see("Withdrew $75 to BuckMe","Withdrawal to BuckMe")
+-- Partial withdrawal with the amount adjusted by Left/Right.
+step("select")
+step("DPAD_LEFT")
+see("$70")
+step("DPAD_UP")
+step("select")
+check(Wallet.balance()==5 and bank==145 and Wallet.status()=="ok","partial UI withdrawal")
+local h=Wallet.history()[1]
+check(h.kind=="withdrawal" and h.amount==70 and h.after==5,"partial withdrawal history")
+see("Withdrew $70 to BuckMe","Withdrawal to BuckMe","-$70","$5")
+-- Withdraw the remainder; the fourth entry still keeps only three rows.
+step("select")
+see("Withdraw to BuckMe?","$5")
+step("DPAD_UP")
+step("select")
+check(Wallet.balance()==0 and bank==150 and Wallet.status()=="ok","remainder withdrawal")
+see("Withdrew $5 to BuckMe")
+check(#rows==3 and rows[1]==674 and rows[2]==770 and rows[3]==866,"three visible rows; no fourth slot")
 step("select")
 see("No funds to withdraw yet.")
 check(not words["Withdraw to BuckMe?"],"empty wallet does not open confirmation")

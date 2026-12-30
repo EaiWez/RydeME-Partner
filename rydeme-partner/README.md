@@ -22,9 +22,9 @@ Normal play follows the protagonist currently controlled in the game: Lucia or J
 
 ## Wallet and BuckMe withdrawals
 
-Completed ride fares, tips and bonuses are credited to the in-app **Wallet** tab instead of being sent straight to the bank. Open **Wallet** to see the available balance and a history of money in (ride payments) and out (withdrawals). Select **Withdraw to BuckMe**, confirm, and the balance is sent to the game's BuckMe account. BuckMe withdrawals use the game notification path so a payment notice appears after the phone closes.
+Completed ride fares, tips and bonuses are credited to the in-app **Wallet** tab instead of being sent straight to the bank. Open **Wallet** to see the available balance and a history of money in (ride payments) and out (withdrawals). Select **Withdraw to BuckMe**, choose a partial or full amount, confirm, and the selected amount is sent to the game's BuckMe account. BuckMe withdrawals use the game notification path so a payment notice appears after the phone closes.
 
-The withdrawal is recorded in the wallet history with the resulting balance. If BuckMe accepts only part of the amount, the accepted part is withdrawn and the remainder stays in the wallet. A refused or unavailable bank leaves the balance untouched; an ambiguous bank response marks the withdrawal as pending review and locks further wallet changes until resolved. Reset or profile deletion starts the new profile revision with a fresh empty wallet.
+The withdrawal is recorded in the wallet history with the resulting balance. Use Left and Right in the withdrawal dialog to change the amount; it starts at the full balance and steps down in whole amounts such as $10, $50 or $100 depending on the balance. If BuckMe accepts only part of the requested amount, the accepted part is withdrawn and the remainder stays in the wallet. A refused or unavailable bank leaves the balance untouched; an ambiguous bank response marks the withdrawal as pending review and locks further wallet changes until resolved. Reset or profile deletion starts the new profile revision with a fresh empty wallet.
 
 ## Passenger selection
 

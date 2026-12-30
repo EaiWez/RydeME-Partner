@@ -6,7 +6,7 @@
 - Driver profile now follows the active protagonist (Lucia or Jason) automatically; Test mode moved to Settings and activates the Developer profile.
 - Replaced app logo, launcher/notification icons, demand-map icon, splash/header branding and legacy fallback with the new rmd identity.
 - Replaced the Lucia and Jason profile portraits with artwork from the new character key art.
-- Added an in-app **Wallet** tab. Fares, tips and bonuses stay in the wallet until the player withdraws to BuckMe; transactions appear in a history of money in and out. Withdrawals wait for confirmation, notify BuckMe through VISE game notifications and keep a partial remainder when the bank has limited room.
+- Added an in-app **Wallet** tab. Fares, tips and bonuses stay in the wallet until the player withdraws to BuckMe; transactions appear in a history of money in and out. Withdrawals wait for confirmation, allow partial or full amounts, notify BuckMe through VISE game notifications and keep a partial remainder when the bank has limited room.
 - Added dedicated Wallet tab artwork/translations across the 7 languages (1,599 keys each).
 
 ## v0.7.1 booking diagnostics
