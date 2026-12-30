@@ -2495,6 +2495,8 @@ function M.rentals(a:number)
         elseif q.roadside then "Stay parked until the mechanic finishes."
         elseif q.canCall then "Park offline. Pay only after the repair."
         elseif repair then "Park offline at a garage or a taxi bay."
+        elseif q.inReturnBay then "Close phone and select Return taxi for free."
+        elseif collect and M.confirmCollection then M.collectionPrompt
         elseif collect and cursor==3 then "Park offline. Return at any hub for free."
         else "Go offline and park in the return bay."
     label(LEFT,if extra then 820 else 830,if U.clock<messageUntil then inline else hint,24,605,WHITE,a)
@@ -2887,8 +2889,11 @@ function M.select(toggle: () -> (), ready:boolean?)
             elseif q.canCall then feedback(Tiers.requestMechanic(q.repair))
             elseif q.canTest and q.collectionFee then
                 local confirm=M.confirmCollection==true and q.confirmCollection
-                feedback(Tiers.requestCollection(confirm))
+                local response=Tiers.requestCollection(confirm)
                 M.confirmCollection=not confirm and Tiers.rentalSummary().confirmCollection
+                -- Keep a price quote attached to its action, never in the
+                -- timed feedback slot after the cab enters a free bay.
+                if M.confirmCollection then M.collectionPrompt=response messageUntil=0 else feedback(response) end
                 if confirm then cursor=2 end
             end
             return

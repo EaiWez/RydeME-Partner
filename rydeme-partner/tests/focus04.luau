@@ -177,6 +177,27 @@ for _,arrows in {{37,38,39,40},{"DPAD_LEFT","DPAD_UP","DPAD_RIGHT","DPAD_DOWN"}}
         q.collectionFee,q.body=100,100
         press(down,"Route to return bay")
         press(down,"Return here  $100")
+        local request=tiers.requestCollection
+        local requests=0
+        tiers.requestCollection=function(confirm)
+            requests+=1
+            check(not confirm,"no stale collection consent")
+            q.confirmCollection=true
+            return "Return here for $100? Free at any hub."
+        end
+        q.waiver=true
+        press("select","Confirm collection  $100")
+        q.inReturnBay,q.collectionFee,q.confirmCollection=true,nil,false
+        press(down,"Close phone and select Return taxi for free.")
+        check(styles[958]=="primary" and not lines["Return here  $100"] and not lines["Confirm collection  $100"]
+            and not lines["Return here for $100? Free at any hub."],"bay hides paid actions and resets focus")
+        q.inReturnBay,q.collectionFee=false,100
+        press(right,"Return here  $100")
+        check(styles[934]=="primary" and requests==1,"leaving bay keeps route focus")
+        press(down,"Return here  $100")
+        press("select","Confirm collection  $100")
+        tiers.requestCollection=request
+        q.waiver,q.confirmCollection=false,false
         press(up,"Route to return bay")
         q.locate=true
         press(right,"Route to taxi")

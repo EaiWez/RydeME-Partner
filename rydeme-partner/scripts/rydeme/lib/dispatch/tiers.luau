@@ -1173,9 +1173,9 @@ function M.cancelReservation():string
     return "Reservation cancelled. You were not charged."
 end
 
-local function insideBay(pos:any):boolean
+local function insideBay(pos:any):(boolean,any)
     local _,bay=require("rydeme/dispatch/context").nearestTaxiHub(pos)
-    return pos~=nil and math.abs(pos.z-bay.z)<=1.6 and (pos.x-bay.x)^2+(pos.y-bay.y)^2<=8^2
+    return pos~=nil and math.abs(pos.z-bay.z)<=1.6 and (pos.x-bay.x)^2+(pos.y-bay.y)^2<=8^2,bay
 end
 
 -- Confirm against this lease only. The game tick checks shift, seat and
@@ -1185,8 +1185,11 @@ function M.requestCollection(confirm:boolean):string
     if not r or not r.started or r.driver~=Profiles.id or r.exiting or r.collectRequested
         or r.uncertain or r.paying or r.settling or r.bill>0 then return "Collection unavailable" end
     local pos=U.position(r.cab)
-    if not pos or not r.atWheel or U.speed(r.cab)>=0.5 then return "Park your rental and stay in the driver's seat." end
-    if insideBay(pos) then return "Use the free return prompt in this bay." end
+    if not pos or not r.atWheel or U.speed(r.cab)>=0.5 then
+        r.confirmUntil=nil
+        return "Park your rental and stay in the driver's seat."
+    end
+    if insideBay(pos) then r.confirmUntil=nil return "Use the free return prompt in this bay." end
     local _,body=Condition.inspect(r.cab)
     if not body or body<RENTAL_MIN_BODY or r.invoice then return "Repair your taxi first." end
     if not confirm or U.clock>=(r.confirmUntil or 0) then
@@ -1389,6 +1392,11 @@ local function hubTick(dt:number,offline:boolean,busy:boolean)
             U.log("Rental ignition / "..r.name.." / running="..tostring(ok and running))
         end
         r.atWheel=driving
+        -- Entering a free bay also invalidates a quote with the phone closed.
+        if r.confirmUntil then
+            local pos=U.position(r.cab)
+            if not driving or U.clock>=r.confirmUntil or not pos or insideBay(pos) then r.confirmUntil=nil end
+        end
         if not driving and U.clock>=(r.keysAt or 0) then
             r.keysAt=U.clock+1
             local ok,empty=U.call("VEHICLE::IS_VEHICLE_SEAT_FREE","h,i32->b",r.cab,-1)
@@ -1508,8 +1516,6 @@ function M.rentalSummary():any
     spec.reserved=not r.started
     spec.canCancel=not r.started and not r.entered
     spec.canTest=r.started and not r.verifying and not r.exiting and r.bill==0 and not r.uncertain
-    spec.collectionFee=COLLECTION_FEE
-    spec.confirmCollection=U.clock<(r.confirmUntil or 0)
     spec.fast=r.testSeconds~=nil
     spec.remaining=math.max(0,math.ceil(if r.started then math.min(r.testSeconds or Hub.period,Hub.period-r.seconds) else r.untilAt-U.clock))
     spec.bill=r.bill
@@ -1532,10 +1538,17 @@ function M.rentalSummary():any
         spec.destination=repairPoint(r,U.position(r.cab))
         spec.location=spec.destination.name or "VCIA repair bay"
     elseif r.started then
-        local _,target=context.nearestTaxiHub(U.position(r.cab))
+        local pos=U.position(r.cab)
+        local free,target=insideBay(pos)
+        if spec.canTest and pos then
+            spec.inReturnBay=free
+            if not free then spec.collectionFee=COLLECTION_FEE end
+        end
         spec.destination=target
         spec.location="return bay"
     end
+    if not spec.collectionFee then r.confirmUntil=nil end
+    spec.confirmCollection=U.clock<(r.confirmUntil or 0)
     return spec
 end
 

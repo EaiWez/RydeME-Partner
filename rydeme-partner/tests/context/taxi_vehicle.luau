@@ -215,6 +215,22 @@ do
     check(not hotwire and starts==1,"ignition ready once on driver entry")
     check(not Tiers.rentalSummary().canCancel and Tiers.cancelReservation()=="Reservation no longer available","no cancel after entry")
     check(not marker and prompt and prompt.text=="Return taxi","driver within 8m sees return only, never rent")
+    for _,bay in {C.officeBay,C.gellhornBay,C.taxiReturn} do
+        local outside={x=bay.x+8.01,y=bay.y,z=bay.z}
+        park=outside
+        check(Tiers.rentalSummary().collectionFee==100 and Tiers.requestCollection(false):find("$100",1,true),"paid pickup outside return bay")
+        check(Tiers.rentalSummary().confirmCollection,"outside confirmation active")
+        park={x=bay.x+8,y=bay.y,z=bay.z}
+        local q=Tiers.rentalSummary()
+        check(q.inReturnBay and not q.collectionFee and not q.confirmCollection,"free return at 8 m, discard paid confirmation")
+        park=outside
+        check(not Tiers.rentalSummary().confirmCollection and Tiers.requestCollection(true):find("$100",1,true),"crossing out requires fresh confirmation")
+        park=bay
+        press(0)
+        check(prompt and prompt.text=="Return taxi","free world prompt inside bay")
+        park=outside
+        check(not Tiers.rentalSummary().confirmCollection,"bay entry invalidates confirmation with phone closed")
+    end
     park={x=C.taxiReturn.x+8.01,y=C.taxiReturn.y,z=C.taxiReturn.z}
     press(0)
     check(not prompt,"no return outside bay")
