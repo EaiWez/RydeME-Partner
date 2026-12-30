@@ -11,9 +11,9 @@ const [, , source, out] = process.argv
 const {icon} = await import(pathToFileURL(resolve(source, 'icons.mjs')))
 const art = name => 'data:image/png;base64,' + readFileSync(join(source,'assets',name+'.png')).toString('base64')
 const png = async path => 'data:image/png;base64,' + (await sharp(path).png().toBuffer()).toString('base64')
-const logo = await png(join(source,'assets','rydeme-partner-logo.webp'))
 const mark = await png('scripts/rydeme/media/branding/rdyeme_mark.png')
 const drivers = await png('tools/branding/drivers.png')
+const driver = await png('tools/branding/driver.png')
 const tiles = ['home','car','activity','career','settings','bell','star','clock','power','crown','fuel','receipt',
   'sun','chevron','check','checkCircle','lock','route','code','shield','trend','users','user','trophy',
   'pin','money','flag','wrench','help','info','back','close','play','pause','comfort','bike',...Object.keys(details)]
@@ -23,13 +23,6 @@ const gradients = [
 ]
 const svg = [`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1536" height="1632" viewBox="0 0 1536 1632">
 <defs>
-<image id="wordArt" width="1672" height="941" xlink:href="${logo}"/>
-<!-- The navy field has very little red. Use the red channel as coverage
-     for both pink and white ink in the header, preserving the full splash. -->
-<filter id="headerInk" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
-  <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1.25 0 0 0 -.12"/>
-</filter>
-<clipPath id="letterClip"><path d="M476 555 H774 L784 522 H817 L807 555 H1216 V750 H476Z"/></clipPath>
 <image id="city" width="1024" height="1536" xlink:href="${art('city-sunset')}"/>
 <image id="drivers" width="1774" height="887" xlink:href="${drivers}"/>
 <image id="benefits" width="1774" height="887" xlink:href="${art('career-benefits')}"/>
@@ -44,7 +37,7 @@ const svg = [`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3
 </defs>
 <image x="3" y="1220" width="392" height="392" xlink:href="${mark}"/>
 <image x="1160" y="1480" width="128" height="128" xlink:href="${mark}"/>
-<g transform="translate(177 997) scale(.5)" clip-path="url(#letterClip)"><use xlink:href="#wordArt" filter="url(#headerInk)"/></g>
+<image x="415" y="1257" width="370" height="115" xlink:href="${driver}"/>
 <rect x="407" y="1456" width="605" height="168" rx="24" fill="#1a1720" stroke="#332c3b" stroke-width="2"/>
 <rect x="809" y="1280" width="605" height="168" rx="24" fill="#241b2d" stroke="#a36bcd" stroke-width="2"/>
 <rect id="background" x="1050" y="1490" width="40" height="60" fill="#0e0e19"/>

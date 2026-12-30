@@ -59,7 +59,7 @@ class Inventory(unittest.TestCase):
         # dev.11 adds four vector icons to unused cells in the existing sheet.
         # The rmd brand artwork replaces the mark, launcher icon, menu logo/header and UI fallback.
         previous["rydeme/media/branding/rdyeme_mark.png"] = "34fde20c8edc51b11c6471bbfdf003abf6cff22c3c226c173b4f06f6d142b7fa"
-        previous["rydeme/media/icons/rdyeme_menu.png"] = "3e49693b02dd48c5de2205e1b1493c5b8742043fad979c6f850158665c818bff"
+        previous["rydeme/media/icons/rdyeme_menu.png"] = "1aa1edb15f15ce8f095db6665302cf6778898ba8bc7be34fccc9f70e3c25b07c"
         previous["rydeme/media/icons/rdyeme_icon.png"] = "9abc221bf499921d778e6a421a6e1043f2b5a79a7d0a8bef8cdb4773fcfb41d2"
         previous["rydeme/media/icons/rdyeme_ui.png"] = "276da450908d18fe616aa37143eeb38abdba0a58dd3ca5a9d9223c99bfcf4060"
         # HUD status panels no longer carry their colored left-edge accent bars.
