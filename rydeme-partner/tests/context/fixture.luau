@@ -2,6 +2,7 @@
 -- Exercise the staged ride lifecycle around that same boundary.
 local fixtureContext=loaders["rydeme/dispatch/context"]()
 loaded["rydeme/dispatch/context"]={
+    nearestTaxiHub=fixtureContext.nearestTaxiHub,
     recovery=fixtureContext.recovery,
     clusterWeight=fixtureContext.clusterWeight,
     limits=function(_,limit) return limit,nil end,

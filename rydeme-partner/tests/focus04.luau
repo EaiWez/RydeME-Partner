@@ -172,14 +172,12 @@ for _,arrows in {{37,38,39,40},{"DPAD_LEFT","DPAD_UP","DPAD_RIGHT","DPAD_DOWN"}}
         press(right,"Repair required")
         check(lines.Allander and lines["Auto-pay in"],"active rental stays selected")
         q.canTest=true
-        press(right,"UAT  < 60 seconds >")
-        press(right,"UAT  < Bill now >")
-        press(right,"UAT  < Standard timer >")
+        press(right,"Route to repair")
+        check(not lines["UAT  < Standard timer >"] and not lines["UAT  < 60 seconds >"],"no billing test controls")
         q.collectionFee,q.body=100,100
         press(down,"Route to return bay")
         press(down,"Return here  $100")
         press(up,"Route to return bay")
-        press(up,"UAT  < Standard timer >")
         q.locate=true
         press(right,"Route to taxi")
         q.locate,q.body=nil,80
@@ -196,7 +194,7 @@ for _,arrows in {{37,38,39,40},{"DPAD_LEFT","DPAD_UP","DPAD_RIGHT","DPAD_DOWN"}}
         check(lines["Route to hub"],"hub remains accessible")
         tiers.rentalSummary=summary
         press(up,"Sojourn")
-        press(right,"Sojourn")
+        press(right,"Granger")
         press(left,"Sojourn")
         press(down,"Route to hub")
         press("back","RydeME (WIP)")
