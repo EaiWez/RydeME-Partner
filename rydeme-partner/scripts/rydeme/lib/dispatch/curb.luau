@@ -113,6 +113,9 @@ function M.tick(sh,dt)
     local speed=velocity(sh.cab)
     if not sh.curb then
         sh.scanAt=now+0.75
+        -- Give a stopped stand driver a scan on the first eligible tick.
+        -- Otherwise the App search can claim that tick after every expiry.
+        if now<(sh.offer_at or 0) then sh.scanAt=math.min(sh.scanAt,sh.offer_at) end
         local slot,d=nearest(at)
         local point,source
         -- One bounded first look per dispatch cycle. Do not reset on every scan.

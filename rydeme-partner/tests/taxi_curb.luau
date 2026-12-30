@@ -67,6 +67,27 @@ C.curb=function(_,_,slot) return if slot then bay else street end
 M.second=function(at) marker=at end
 Line.leg=function() end
 Line.off=function() end
+-- At Banner Hotel a missed App offer can leave the stopped driver waiting
+-- through repeated App searches. Dispatch starts one on the first free tick.
+do
+    local saved=U.clock
+    for _,hz in {30,60,144} do
+        local dt=1/hz
+        U.clock=100
+        local shift={cab="cab",offer_at=103}
+        for i=1,3*hz-1 do
+            U.clock=100+i*dt
+            assert(not Curb.tick(shift,dt) and not shift.curb,"stand waits for cooldown")
+        end
+        U.clock=103
+        assert(Curb.tick(shift,dt) and shift.curb.source=="Stand","stand must precede the next App search")
+        here.y=20
+        U.clock+=dt
+        assert(not Curb.tick(shift,dt) and not shift.curb,"leaving still releases the stand")
+        here.y=0
+    end
+    U.clock=saved
+end
 local sh={cab="cab"}
 local function tick()
     U.clock+=0.25
