@@ -1,5 +1,6 @@
 --!nonstrict
 -- Contextual bookings. Standard uses the same checked planner as every other purpose.
+local I18n = require("rydeme/core/i18n")
 local Pick = require("rydeme/locations/pick")
 local Demand = require("rydeme/dispatch/demand")
 local G = require("rydeme/core/config").groups
@@ -318,7 +319,7 @@ function M.cancel(p,why)
     if p.airport then
         p.help=if p.blocked and p.blocked>0 then "Drive near pedestrians and retry"
             elseif p.leg=="pick" and p.gap then
-                string.format("%dm / %s",math.floor(p.gap),if not p.citywide and p.gap>5000 then "Too far from pickup" else "No pickup route")
+                I18n.f("{1}m / {2}",math.floor(p.gap),I18n.t(if not p.citywide and p.gap>5000 then "Too far from pickup" else "No pickup route"))
             else "Airport route unavailable"
     end
 end

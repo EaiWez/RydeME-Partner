@@ -3,6 +3,7 @@ local Profiles=require("rydeme/career/profiles")
 -- Group jobs use only the seats the existing door/path planner can reach.
 local Cabs=require("rydeme/vehicles/cabs")
 local U=require("rydeme/core/util")
+local I18n=require("rydeme/core/i18n")
 local config=require("rydeme/core/config").groups
 local M={}
 
@@ -153,10 +154,12 @@ function M.watch(j,keep)
     local missing=false
     for i=1,if j.extras then 2+#j.extras elseif j.third then 2 else 1 do
         local a=if i==1 then j.first elseif i==2 then j.third else j.extras[i-2]
-        local rider=if j.info and j.info.kind=="Shared" then "RydePool passenger" elseif i==1 then "First rider" elseif i==2 then "Third rider" else "Rider "..(i+1)
-        if not U.exists(a) then return rider.." missing" end
+        local rider=if j.info and j.info.kind=="Shared" then I18n.t("RydePool passenger")
+            elseif i==1 then I18n.t("First rider") elseif i==2 then I18n.t("Third rider")
+            else I18n.f("Rider {1}",i+1)
+        if not U.exists(a) then return I18n.f("{1} missing",rider) end
         local ok,dead=U.call("PED::IS_PED_DEAD_OR_DYING","h,b->b",a,true)
-        if ok and dead then return rider.." lost" end
+        if ok and dead then return I18n.f("{1} lost",rider) end
         if seated(j.cab,a) then keep(a) else missing=true end
     end
     if missing then

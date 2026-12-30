@@ -7,6 +7,7 @@ local Demand = require("rydeme/dispatch/demand")
 local H = require("vise_helpers")
 local GameUI = require("game_ui")
 local U = require("rydeme/core/util")
+local I18n = require("rydeme/core/i18n")
 local Text = require("rydeme/ui/text")
 local Tiers = require("rydeme/dispatch/tiers")
 local Pick = require("rydeme/locations/pick")
@@ -152,7 +153,7 @@ local function seat_tick(dt: number)
     local at, car = if ped ~= nil then U.position(ped) else nil, if cab ~= nil then U.position(cab) else nil
     local far = if at ~= nil and car ~= nil then U.distance(at, car) else 0
     if Seat.out > seconds or far > metres then
-        local why = string.format("%.0f s out of the car, %.0f m from it", Seat.out, far)
+        local why = I18n.f("{1} s out of the car, {2} m from it", string.format("%.0f", Seat.out), string.format("%.0f", far))
         if Ride.on_ride() and far <= Ride.WAITS_METRES then
             log("ride lost: " .. why)
             Seat.out = 0

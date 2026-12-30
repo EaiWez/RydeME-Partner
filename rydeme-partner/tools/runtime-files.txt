@@ -3,6 +3,7 @@ lib/rydeme/career/career.luau
 lib/rydeme/career/profiles.luau
 lib/rydeme/career/rating.luau
 lib/rydeme/core/config.luau
+lib/rydeme/core/i18n.luau
 lib/rydeme/core/util.luau
 lib/rydeme/dispatch/context.luau
 lib/rydeme/dispatch/demand.luau
@@ -14,6 +15,13 @@ lib/rydeme/driving/journey.luau
 lib/rydeme/economy/pay.luau
 lib/rydeme/economy/pump.luau
 lib/rydeme/economy/services.luau
+lib/rydeme/lang/de.luau
+lib/rydeme/lang/es.luau
+lib/rydeme/lang/fr.luau
+lib/rydeme/lang/it.luau
+lib/rydeme/lang/pl.luau
+lib/rydeme/lang/pt_br.luau
+lib/rydeme/lang/ru.luau
 lib/rydeme/locations/demand_map.luau
 lib/rydeme/locations/doors.luau
 lib/rydeme/locations/drops.luau

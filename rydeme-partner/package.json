@@ -7,6 +7,7 @@
   "private": true,
   "scripts": {
     "test": "node tests/context/run.mjs",
+    "test:language": "node tests/run.mjs --language-test",
     "preview:svg": "node tools/export_phone.mjs",
     "preview:art": "node tools/menu_art.mjs ../docs/ui-preview/v0.4/dist dist"
   },

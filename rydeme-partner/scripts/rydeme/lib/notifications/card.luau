@@ -2,6 +2,7 @@
 -- One sprite pass for the supplied notification design. Offer owns the
 -- deadline and input. This renderer never takes a prompt or settles a fare.
 local Config = require("rydeme/core/config")
+local I18n = require("rydeme/core/i18n")
 local Draw = require("rydeme/ui/phone")
 local U = require("rydeme/core/util")
 local Pref = require("rydeme/storage/preferences")
@@ -47,7 +48,7 @@ end
 local function wrap(name:string,room:number,budget:number):{string}
     local text=name
     if not Draw.supports(text,"semibold") then text=text:gsub("[^ -~]","") end
-    if text=="" then text="Stop" end
+    if text=="" then text=I18n.t("Stop") end
 
     local lines={}
     for row=1,2 do
@@ -89,28 +90,34 @@ function M.prepare(info:any): any
     if not Draw.supports(c.heading,"bold") then return nil end
     local count=if info.drops then #info.drops else 1
     local pickups=if info.via3 then 3 elseif info.via then 2 else 1
-    c.riders=if (info.pax or 1)>1 then info.pax.." riders" else "1 rider"
+    c.riders=if (info.pax or 1)>1 then I18n.f("{1} riders",info.pax) else I18n.t("1 rider")
     local kind=if info.via then "RydePool" elseif info.kind=="Group" or (info.pax or 1)>1 then "Group" else "Solo"
-    c.label=if info.party then info.party..(if info.displayPurpose=="Hotel transfer" then " / Hotel" elseif info.context.arriving then " / Arrival" else " / Departure")
-        else kind.." / "..count..(if count==1 then " drop" else " drops")
-    c.eta=if info.minutes then "ETA "..info.minutes.." min" else "ETA --"
-    c.badge=if info.surge and info.surge>1 then string.format("Surge %.2fx  +$%d",info.surge,info.bonus) else nil
+    if info.party then
+        if info.displayPurpose=="Hotel transfer" then c.label=I18n.f("{1} / Hotel",I18n.t(info.party))
+        elseif info.context.arriving then c.label=I18n.f("{1} / Arrival",I18n.t(info.party))
+        else c.label=I18n.f("{1} / Departure",I18n.t(info.party)) end
+    else
+        c.label=I18n.f("{1} / {2} {3}",I18n.t(kind),count,I18n.t(if count==1 then "drop" else "drops"))
+    end
+    c.eta=if info.minutes then I18n.f("ETA {1} min",info.minutes) else I18n.t("ETA --")
+    c.badge=if info.surge and info.surge>1 then I18n.f("Surge {1}x  +${2}",string.format("%.2f",info.surge),string.format("%d",info.bonus)) else nil
     local notes={}
-    if info.test then table.insert(notes,"No payout") end
-    if (info.extra or 0)>0 then table.insert(notes,(if info.test then "+" else "Stop +")..info.extra.."s") end
-    if (info.distanceBonus or 0)>0 then table.insert(notes,"Dist max $"..info.distanceBonus) end
-    c.note=if #notes>0 then table.concat(notes," / ") else nil
+    if info.test then table.insert(notes,I18n.t("No payout")) end
+    if (info.extra or 0)>0 then table.insert(notes,if info.test then I18n.f("+{1}s",info.extra) else I18n.f("Stop +{1}s",info.extra)) end
+    if (info.distanceBonus or 0)>0 then table.insert(notes,I18n.f("Dist max ${1}",info.distanceBonus)) end
+    c.note=nil
+    for _,part in notes do c.note=if c.note==nil then part else I18n.f("{1} / {2}",c.note,part) end
 
     -- Always budget the original heading glyphs, even with a mask. Reserve the fixed art,
     -- countdown, quote and distances before allocating the route's share.
     local remaining=153-(if c.note then 13 else 11)-ink(c.heading)-ink(c.riders)-ink(c.amount or "--")-ink(c.label)
-        -ink(c.eta)-ink(c.badge or "")-ink(c.note or "")-ink(info.near)-ink(info.far)-ink("Est.")
+        -ink(c.eta)-ink(c.badge or "")-ink(c.note or "")-ink(info.near)-ink(info.far)-ink(I18n.t("Est."))
     local rows:any={}
     local function add(name,km,drop,muted)
         table.insert(rows,{name=name,km=km,drop=drop,muted=muted})
     end
     add(info.pickup,info.near,false)
-    if info.via3 then add("+ 2 pickups","",false,true)
+    if info.via3 then add(I18n.t("+ 2 pickups"),"",false,true)
     elseif info.via then add(info.via,if info.drops then "" else info.leg or "",false) end
     if info.drops then
         for i,d in info.drops do add(d.name,if i==count then info.far else "",true) end
@@ -121,23 +128,25 @@ function M.prepare(info:any): any
         if i>1 and i<#rows then need+=ink(r.km) end
     end
     if need>remaining and c.badge then
-        local short=string.format("%.2fx +$%d",info.surge,info.bonus)
+        local short=I18n.f("{1}x +${2}",string.format("%.2f",info.surge),string.format("%d",info.bonus))
         remaining+=ink(c.badge)-ink(short)
         c.badge=short
     end
     if need>remaining and info.minutes then
         remaining+=3
-        c.eta=info.minutes.." min"
+        c.eta=I18n.f("{1} min",info.minutes)
     end
     if need>remaining and #rows>2 then
         local middle={}
-        if pickups>1 then table.insert(middle,"+ "..(pickups-1)..(if pickups==2 then " pickup" else " pickups")) end
-        if count>1 then table.insert(middle,(count-1)..(if count==2 then " earlier drop" else " earlier drops")) end
+        if pickups>1 then table.insert(middle,I18n.f(if pickups==2 then "+ {1} pickup" else "+ {1} pickups",pickups-1)) end
+        if count>1 then table.insert(middle,I18n.f(if count==2 then "{1} earlier drop" else "{1} earlier drops",count-1)) end
         local first,last=rows[1],rows[#rows]
         rows={first}
-        local summary=table.concat(middle," / ")
+        local summary=if #middle>1 then I18n.f("{1} / {2}",middle[1],middle[2]) else middle[1] or ""
         if pickups>1 and count>1 and ink(first.name)+ink(summary)+ink(last.name)+3>remaining then
-            summary="+"..(pickups-1)..(if pickups==2 then " pickup" else " pickups").."   +"..(count-1)..(if count==2 then " drop" else " drops")
+            local pickupText=I18n.f(if pickups==2 then "+{1} pickup" else "+{1} pickups",pickups-1)
+            local dropText=I18n.f(if count==2 then "+{1} drop" else "+{1} drops",count-1)
+            summary=I18n.f("{1}   {2}",pickupText,dropText)
         end
         add(summary,"",false,true)
         table.insert(rows,last)
@@ -267,7 +276,7 @@ end
 local function boarding(j:any): (boolean,string)
     local p=j.party
     if p and p.pending and p.pending>1 then
-        return true,"Wait for "..p.pending.." passengers to enter."
+        return true,I18n.f("Wait for {1} passengers to enter.",p.pending)
     end
     if not j.dest and not j.reduced then
         if j.info.kind=="Shared" then
@@ -331,7 +340,7 @@ function M.events(j:any,offer:any?)
         elseif fuel then
             local rule=Config.fuel.rules[s.row.service] or Config.fuel.rules.Economy
             local limit=if s.fuelFee then Config.fuel.overtime else rule[1]
-            panel(x,y,if s.fuelFee then "Leave pump  -"..s.fuelFee.."%" else "Fuel stop",
+            panel(x,y,if s.fuelFee then I18n.f("Leave pump  -{1}%",s.fuelFee) else "Fuel stop",
                 if s.fuelFee then "Cancellation in" else "Fare penalty in",icons.fuel,
                 if s.fuelFee then RED else AMBER,clockText(s.fuelLeft),s.fuelLeft/limit)
         elseif timing then
@@ -341,11 +350,11 @@ function M.events(j:any,offer:any?)
             local title,detail,icon,tone="Head to pickup",at,icons.pin,PURPLE
             local limit=s.row.limit
             if s.timerMode=="late" then
-                title,detail,icon,tone,limit="Late pickup","-"..s.late.."% fare, cancellation in",icons.warn,RED,s.cancelTime
+                title,detail,icon,tone,limit="Late pickup",I18n.f("-{1}% fare, cancellation in",s.late),icons.warn,RED,s.cancelTime
             elseif s.timerMode=="grace" then
                 title,detail,icon,tone,limit="Pickup grace period","Reach pickup to avoid a fee",icons.clock,AMBER,s.graceTime
             elseif s.left<=30 then title,icon,tone="Pickup due soon",icons.clock,AMBER
-            elseif stop then detail=if stop.waiting then "Awaiting repair" else stop.point.kind.." stop first"
+            elseif stop then detail=if stop.waiting then "Awaiting repair" else I18n.f("{1} stop first",I18n.t(stop.point.kind))
             elseif s.row.via then title=if s.thirdPickup then "Third pickup" elseif s.pickupStart then "Second pickup" else "First pickup" end
             panel(x,y,title,detail,icon,tone,s.timerValue,s.timerSecond/math.max(1,limit))
         elseif tracker then
@@ -353,7 +362,7 @@ function M.events(j:any,offer:any?)
             if j.exiting or j.phase=="leave" then
                 panel(x,y,"Drop-off",j.tracker or (if pair then "Passengers exiting" else "Passenger exiting"),icons.users,PURPLE)
             elseif j.party and j.party.holds then
-                panel(x,y,string.format("Spawned %d/%d",j.party.spawned or 0,j.info.pax),
+                panel(x,y,I18n.f("Spawned {1}/{2}",j.party.spawned or 0,j.info.pax),
                     j.tracker or "0 approaching / 0 seated",icons.users,PURPLE)
             elseif j.phase=="board" or (j.party and j.party.started) then
                 local both,instruction=boarding(j)
@@ -367,9 +376,9 @@ function M.events(j:any,offer:any?)
             local detail=if Pref.values.hitDetails and s.hitDetail and U.clock<(s.hitUntil or 0) then s.hitDetail
                 elseif s.feedback and U.clock<(s.feedbackUntil or 0) then s.feedback
                 elseif n<50 then "Drive smoothly to recover"
-                else Config.rideName(s.row.service).."  /  "..Pref.feeling(n)
+                else I18n.f("{1}  /  {2}",Config.rideName(s.row.service),I18n.t(Pref.feeling(n)))
             panel(x,y,"Passenger comfort",detail,icons.seat,if n>=85 then GREEN elseif n>=25 then AMBER else RED,
-                math.floor(n).."%",n/100)
+                I18n.f("{1}%",math.floor(n)),n/100)
         elseif journey then
             local onTime=s.journey.status=="On time" or s.journey.status=="Ahead of schedule"
             panel(x,y,s.journey.status,if s.journey.traffic>=1 then "Adjusted for traffic" else "Journey performance",
@@ -383,10 +392,12 @@ function M.events(j:any,offer:any?)
     end
     if not ok and U.clock>=fallbackTick then
         fallbackTick=U.clock+3
-        local msg=if pull then "Pull over safely" elseif fuel then "Fuel stop "..clockText(s.fuelLeft)
-            elseif timing then Journal.timer(s) elseif tracker then j.tracker or "Waiting for riders"
-            elseif comfort then "Comfort "..math.floor(s.comfort).."%" elseif journey then s.journey.status else ""
-        if event then msg..="  "..event.title.."  "..event.detail.."  "..(event.value or "") end
+        local msg=if pull then I18n.t("Pull over safely") elseif fuel then I18n.f("Fuel stop {1}",clockText(s.fuelLeft))
+            elseif timing then Journal.timer(s) elseif tracker then I18n.t(j.tracker or "Waiting for riders")
+            elseif comfort then I18n.f("Comfort {1}%",math.floor(s.comfort)) elseif journey then I18n.t(s.journey.status) else ""
+        if event then
+            msg=I18n.f("{1}  {2}  {3}  {4}",msg,I18n.t(event.title),I18n.t(event.detail or ""),I18n.t(event.value or ""))
+        end
         U.hud(6,msg,3)
     end
 end

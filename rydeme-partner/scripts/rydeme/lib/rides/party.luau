@@ -1,6 +1,7 @@
 --!nonstrict
 -- One group at one stop. Only the parent job owns a ticket, quote and receipt.
 local U=require("rydeme/core/util")
+local I18n=require("rydeme/core/i18n")
 local C=require("rydeme/core/config").groups
 local Group=require("rydeme/dispatch/group")
 local Cabs=require("rydeme/vehicles/cabs")
@@ -324,8 +325,10 @@ end
 
 -- Usually both walks start together. If the only remaining spot belongs
 -- to the first rider, let them board while the second seat stays reserved.
+local TRACK_WORD={Seated="seated",Delayed="delayed",Approaching="approaching",Boarding="boarding"}
+
 local function waiting(p)
-    return string.format("Waiting for rider 2, %ds left",math.ceil(Spawn.limit(p)-p.waited))
+    return I18n.f("Waiting for rider 2, {1}s left",math.ceil(Spawn.limit(p)-p.waited))
 end
 
 local function lateBoard(j,p,a)
@@ -519,7 +522,7 @@ local function progress(j,p)
         if r.confirmed~=nil then seated+=1
         elseif r.walking or r.path or (r.seat~=nil and not r.delayed) then approaching+=1 end
     end
-    j.tracker=string.format("%d approaching / %d seated",approaching,seated)
+    j.tracker=I18n.f("{1} approaching / {2} seated",approaching,seated)
 end
 
 function Party.tick(j,at,inCab,dt,make,find,keep)
@@ -628,7 +631,7 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
             j.tracker=if third.fare then "3 riders waiting" else "Waiting for rider 3"
             if large then
                 local ready=#p.members-(if last.fare then 0 else 1)
-                j.tracker=string.format("%d / %d riders waiting",ready,j.info.pax)
+                j.tracker=I18n.f("{1} / {2} riders waiting",ready,j.info.pax)
             end
             if not last.fare then
                 -- Only the original-point fallback needs the lead to move.
@@ -703,7 +706,7 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
             end
         end
         j.tracker=if j.path or p.path then "Riders approaching" elseif p.seat then nil else "Second rider delayed"
-        if third then j.tracker=#p.members.." riders boarding"
+        if third then j.tracker=I18n.f("{1} riders boarding",#p.members)
         elseif p.failed then j.tracker="One rider boarding"
         elseif not p.fare then j.tracker=waiting(p) end
         return "start"
@@ -795,15 +798,16 @@ function Party.tick(j,at,inCab,dt,make,find,keep)
         return if seated then "Seated" elseif r.delayed or not r.seat then "Delayed" elseif r.path then "Approaching" else "Boarding"
     end
     local first,second=label(j,a),label(p,b)
-    j.tracker=if first=="Boarding" and second=="Boarding" then nil elseif first==second then "Both riders "..string.lower(first)
-        elseif a or b then "One seated, one "..string.lower(if a then second else first)
-        else "One "..string.lower(first)..", one "..string.lower(second)
+    j.tracker=if first=="Boarding" and second=="Boarding" then nil
+        elseif first==second then I18n.f("Both riders {1}",I18n.t(TRACK_WORD[first]))
+        elseif a or b then I18n.f("One seated, one {1}",I18n.t(TRACK_WORD[if a then second else first]))
+        else I18n.f("One {1}, one {2}",I18n.t(TRACK_WORD[first]),I18n.t(TRACK_WORD[second]))
     if third then
         p.pending=#p.members-count
         local state="Boarding"
         for _,r in p.members do if r.delayed then state="Delayed" break end end
-        j.tracker=string.format("%d of %d seated / %s",count,#p.members,state)
-    elseif p.failed then j.tracker="One rider "..string.lower(first)
+        j.tracker=I18n.f("{1} of {2} seated / {3}",count,#p.members,I18n.t(state))
+    elseif p.failed then j.tracker=I18n.f("One rider {1}",I18n.t(TRACK_WORD[first]))
     elseif not p.fare then j.tracker=waiting(p) end
     if parked and count>0 and elapsed>=NO_ROUTE_WAIT and elapsed<C.recover then
         -- Keep the full window if any rider is progressing, entering, still

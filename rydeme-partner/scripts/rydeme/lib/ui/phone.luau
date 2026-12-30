@@ -8,6 +8,7 @@
 -- x, y, w, h in parts of the surface, turn, r, g, b, a 0..255, u1, v1, u2, v2).
 
 local U = require("rydeme/core/util")
+local I18n = require("rydeme/core/i18n")
 local Glyphs = require("rydeme/ui/glyphs")
 local Cjk = require("rydeme/ui/cjk")
 
@@ -584,6 +585,7 @@ local function cjk_glyph(face: string, code: number): { number }?
 end
 
 local function layout(s: string, face: string): Run
+    s = I18n.t(s)
     local cache = runs[face]
     if cache and cache[s] then return cache[s] end
     local f = FACES[face]
@@ -665,6 +667,9 @@ local CAP = 0.727 -- the height of Inter's capitals, in parts of the size
 -- Text whose capitals have their middle at `cy`.
 function M.line(x: number, cy: number, s: string, face: string, size: number, c: Colour, a: number?,
     align: string?, group: string?): number
+    -- Translate once at the render boundary. English keeps the pre-rendered
+    -- label atlas; other languages take the full glyph path.
+    s = I18n.t(s)
     -- Opt in at static call sites only. A different fit, face, alignment or translation
     -- takes the full glyph path. Keep the measured advance independent of the ink box.
     if group and pics.rdyeme_labels then

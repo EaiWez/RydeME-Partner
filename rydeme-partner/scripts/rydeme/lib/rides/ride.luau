@@ -40,6 +40,7 @@ local Vans=require("rydeme/vans/control")
 local Offer = require("rydeme/dispatch/offer")
 local Exit = require("rydeme/passengers/exit")
 local U = require("rydeme/core/util")
+local I18n = require("rydeme/core/i18n")
 local Behaviour = require("rydeme/passengers/behaviour")
 local Passenger = require("rydeme/passengers/manager")
 local Pilot = require("rydeme/passengers/pilot")
@@ -262,7 +263,7 @@ local function end_job(text: string?, failed: boolean?, fled: boolean?, dragged:
         local review = if Stats.now.reviews > previousReviews then 1 else nil
         local reason = if failed then "Ride interrupted" else "Shift interrupted"
         if unsafe then
-            Journal.finish(j.record,"Pickup cancelled","Unsafe area / "..unsafe,nil,review,Stats.rating())
+            Journal.finish(j.record,"Pickup cancelled",I18n.f("Unsafe area / {1}", I18n.t(unsafe)),nil,review,Stats.rating())
         else
             Journal.finish(j.record,"Interrupted",j.record.reason or dismissed or reason,nil,review,Stats.rating())
         end
@@ -530,7 +531,7 @@ local function start_ride(cab: string, p: Plan)
     log(string.format("ride at %.1f %.1f, pickup %s at %.1f %.1f %.1f", here.x, here.y, pickup.name, pickup.x,
         pickup.y, pickup.z))
     if not Services.active then Marks.target(Marks.STYLE_PLACE, pickup, nil, Marks.NAME_PICKUP) end
-    Line.leg(if Services.active then "Service stop / "..Services.active.point.name elseif p.info.via then Text.pickupLine(pickup,p.info.pickup,"first") else Text.go_to(pickup, here))
+    Line.leg(if Services.active then I18n.f("Service stop / {1}", Services.active.point.name) elseif p.info.via then Text.pickupLine(pickup,p.info.pickup,I18n.t("first")) else Text.go_to(pickup, here))
 end
 
 local function begin_pickup(sh: Shift, from: Point)
@@ -643,7 +644,7 @@ local function offer(sh: Shift, p: Plan)
         Pick.mark(via)
         local _,stop=Text.offer(via,p.via.length,d,length :: number)
         card.via,card.leg,card.legMeters=stop.pickup,stop.near,p.via.length
-        route="1. "..card.pickup.." "..card.near.."~n~2. "..card.via.." "..card.leg.."~n~"..card.destination.." "..card.far
+        route=I18n.f("1. {1} {2}~n~2. {3} {4}~n~{5} {6}", card.pickup, card.near, card.via, card.leg, card.destination, card.far)
         log(string.format("group pickup 2 at %.1f %.1f / %.0f m to pickup 2 / %.0f m combined",via.x,via.y,card.legMeters,length))
     end
     if p.via3 then
@@ -651,18 +652,18 @@ local function offer(sh: Shift, p: Plan)
         Pick.mark(third)
         local _,stop=Text.offer(third,p.via3.length,d,length :: number)
         card.via3,card.leg3,card.leg3Meters=stop.pickup,stop.near,p.via3.length
-        route="1. "..card.pickup.."~n~2. "..card.via.."~n~3. "..card.via3.."~n~"..card.destination.." "..card.far
+        route=I18n.f("1. {1}~n~2. {2}~n~3. {3}~n~{4} {5}", card.pickup, card.via, card.via3, card.destination, card.far)
     end
     if p.chain then
         card.drops={}
-        route="Pickup "..card.pickup.." "..card.near
-        if card.via then route..="~n~Pickup 2 "..card.via.." "..card.leg end
-        if card.via3 then route..="~n~Pickup 3 "..card.via3.." "..card.leg3 end
+        route=I18n.f("Pickup {1} {2}", card.pickup, card.near)
+        if card.via then route..="~n~"..I18n.f("Pickup 2 {1} {2}", card.via, card.leg) end
+        if card.via3 then route..="~n~"..I18n.f("Pickup 3 {1} {2}", card.via3, card.leg3) end
         for i,leg in p.chain do
             if i>1 then Pick.mark(leg.result) end
             local _,detail=Text.offer(q,nil,leg.result,leg.length)
             table.insert(card.drops,{name=detail.destination,km=detail.far})
-            route..="~n~Drop "..i.." "..detail.destination.." "..detail.far
+            route..="~n~"..I18n.f("Drop {1} {2} {3}", i, detail.destination, detail.far)
         end
         d=p.chain[#p.chain].result
     end
@@ -673,10 +674,16 @@ local function offer(sh: Shift, p: Plan)
     card.rideId = quote.name
     card.surge,card.bonus,card.demand,card.extra=demand.rate,price-base,demand.reason,extra
     card.distanceBonus=Pay.distanceBonus(length,quote.rate,1)
-    local note=if demand.rate>1 then string.format("Surge %.2fx +$%d",demand.rate,price-base) else ""
-    if card.distanceBonus>0 then note..=(if note=="" then "" else " / ").."Distance up to +$"..card.distanceBonus end
-    if extra>0 then note=note..(if note=="" then "" else " / ").."Stop +"..extra.."s" end
-    if Profiles.dev() then note="TEST / No payout"..(if note~="" then " / "..note else "") end
+    local note=if demand.rate>1 then I18n.f("Surge {1}x +${2}", string.format("%.2f", demand.rate), string.format("%d", price-base)) else ""
+    if card.distanceBonus>0 then
+        local part=I18n.f("Distance up to +${1}", string.format("%d", card.distanceBonus))
+        note=if note=="" then part else I18n.f("{1} / {2}", note, part)
+    end
+    if extra>0 then
+        local part=I18n.f("Stop +{1}s", extra)
+        note=if note=="" then part else I18n.f("{1} / {2}", note, part)
+    end
+    if Profiles.dev() then note=if note=="" then I18n.f("TEST / No payout") else I18n.f("TEST / No payout / {1}", note) end
     if note~="" then
         card.note=note
         route=route.."~n~"..note
@@ -693,14 +700,19 @@ local function offer(sh: Shift, p: Plan)
         card.returnKind=if not p.completed or q.slot~=p.completed.to then "other"
             elseif d.slot==p.completed.from then "reverse" else "curb"
     end
-    card.heading=(if sh.survey then "Survey / " else "")..rideName(quote.name).." / "..card.displayPurpose
-    card.title=card.heading.."  $"..price
+    local displayPurpose=I18n.t(card.displayPurpose)
+    card.heading=if sh.survey then I18n.f("Survey / {1} / {2}", rideName(quote.name), displayPurpose)
+        else I18n.f("{1} / {2}", rideName(quote.name), displayPurpose)
+    card.title=I18n.f("{1}  ${2}", card.heading, price)
     card.test=Profiles.dev()
     card.minutes=math.max(1,math.ceil(Journey.estimate(length,demand)/60))
     card.amount="$"..price
-    card.footer=rideName(card.kind).."  /  "..(if card.via then pickups.." pickups" else "1 pickup")
-    if card.drops then card.footer=rideName(card.kind).."  /  "..#card.drops.." drops" end
-    route=(if card.pax==1 then "1 rider" else card.pax.." riders").." / "..(card.party or rideName(card.kind)).."~n~"..route
+    local load=if card.drops then I18n.f("{1} drops", #card.drops)
+        elseif card.via then I18n.f("{1} pickups", pickups) else I18n.t("1 pickup")
+    card.footer=I18n.f("{1}  /  {2}", rideName(card.kind), load)
+    local riders=if card.pax==1 then I18n.t("1 rider") else I18n.f("{1} riders", card.pax)
+    local party=if card.party then I18n.t(card.party) else rideName(card.kind)
+    route=I18n.f("{1} / {2}~n~{3}", riders, party, route)
     sh.lastPurpose,sh.lastPickup,sh.lastDrop=p.id,q.slot,d.slot
     p.info = card
     if sh.sample then Journal.sampleOffer(sh.sample,card) end
@@ -885,7 +897,7 @@ local function start_shift()
         local kind=Profiles.booking()
         if kind=="Group" or kind=="Shared" then
             if not Group.allowed(kind,Stats.now) then
-                dismissed=rideName(kind).." off / Check preferences"
+                dismissed=I18n.f("{1} off / Check preferences", rideName(kind))
                 return
             end
             local range=Profiles.dropRange()
@@ -896,12 +908,12 @@ local function start_shift()
                 local w=Groups.weights[row.name]
                 if (requested=="Any" or requested==row.name) and w and w[if kind=="Shared" then 3 else 2]>0 then eligible=true break end
             end
-            if not eligible then dismissed="No enabled ride type for "..rideName(kind) return end
+            if not eligible then dismissed=I18n.f("No enabled ride type for {1}", rideName(kind)) return end
         end
         if requested~="Any" then
             local found=false
             for _,row in check.enabled do if row.name==requested then found=true break end end
-            if not found then dismissed=rideName(requested).." unavailable / Check Ride Types" return end
+            if not found then dismissed=I18n.f("{1} unavailable / Check Ride Types", rideName(requested)) return end
         end
     end
     local vans,premium=Vans.active(check.model),Tiers.premiumOnly(check)
@@ -940,7 +952,7 @@ local function cab_lost(cab: string): boolean
     -- Not read while paused: said once.
     if dismissed == nil then
         log("cab " .. (why :: string) .. ": shift ends")
-        dismissed = "the cab is " .. (why :: string)
+        dismissed = I18n.f("the cab is {1}", I18n.t(why :: string))
     end
     return true
 end
@@ -1055,20 +1067,21 @@ local function leg_line(j: Job)
         return
     end
     local here = position(j.cab)
-    if Services.active then Line.leg("Service stop / "..Services.active.point.name)
+    if Services.active then Line.leg(I18n.f("Service stop / {1}", Services.active.point.name))
     elseif j.phase == "ride" then
         if j.stopIndex or j.info.via then
             local i=j.stopIndex or 1
             local last=not j.chain or i==#j.chain
             local count=j.record.row.riders or 1
-            local who=if not last or i==count then "passenger "..i
-                elseif i==1 then "all "..count.." passengers" else "passengers "..i.." and "..count
-            Line.leg("Drop off ~o~"..who.."~s~ at ~o~"..j.info.destination.."~s~.")
+            local who=if not last or i==count then I18n.f("passenger {1}", i)
+                elseif i==1 then I18n.f("all {1} passengers", count)
+                else I18n.f("passengers {1} and {2}", i, count)
+            Line.leg(I18n.f("Drop off ~o~{1}~s~ at ~o~{2}~s~.", who, j.info.destination))
         else Line.leg(Text.ride_to(j.dest :: Place,here)) end
     elseif j.phase == "pickup" or j.phase == "find" or j.phase == "wait" then
         if j.info.via then
             local name=if j.third then j.info.via3 elseif j.first then j.info.via else j.info.pickup
-            Line.leg(Text.pickupLine(j.pickup,name,if j.third then "third" elseif j.first then "second" else "first"))
+            Line.leg(Text.pickupLine(j.pickup,name,I18n.t(if j.third then "third" elseif j.first then "second" else "first")))
         else Line.leg(Text.go_to(j.pickup,here)) end
     end
 end
@@ -1214,7 +1227,7 @@ local function advanceStop(j,at,velocity,inCab)
     if shift then shift.stop=j.dest end
     Marks.target(Marks.STYLE_PLACE,j.dest,nil,Marks.NAME_DEST)
     leg_line(j)
-    Journal.notify("Drop "..j.stopIndex.."/"..#j.chain,"Drive to "..j.info.destination)
+    Journal.notify(I18n.f("Drop {1}/{2}", j.stopIndex, #j.chain), I18n.f("Drive to {1}", j.info.destination))
     log(string.format("booking #%d exit confirmed, heading to stop %d/%d",j.ticket.id,j.stopIndex,#j.chain))
 end
 
@@ -1688,7 +1701,9 @@ local function step(j: Job, dt: number)
             end
             j.choice = c
             Condition.start(j.record,cab)
-            Journal.notify(if j.third then (3+(if j.extras then #j.extras else 0)).." riders aboard" elseif j.both then "Both riders aboard" else "Passenger onboard","Drive to "..j.info.destination)
+            local aboard=if j.third then tostring(3+(if j.extras then #j.extras else 0)).." riders aboard"
+                elseif j.both then "Both riders aboard" else "Passenger onboard"
+            Journal.notify(aboard, I18n.f("Drive to {1}", j.info.destination))
             j.boarded = true
             j.phase = "choose_dest"
             j.timer = 0
@@ -2015,7 +2030,7 @@ local function step(j: Job, dt: number)
                 j.exitSeat,j.remainingSeat,j.otherSeat=seats[j.first],seats[fare],seats[j.third]
                 j.exiting=j.first
                 j.exitAt=U.clock
-                j.tracker="Drop "..j.stopIndex.."/"..#j.chain.." / Rider exiting"
+                j.tracker=I18n.f("Drop {1}/{2} / Rider exiting", j.stopIndex, #j.chain)
                 Exit.start(j.exiting,cab,nil,dest.traffic)
                 return
             end
@@ -2107,7 +2122,7 @@ local function step(j: Job, dt: number)
                 end
             end
         end
-        j.tracker=if remaining>1 then remaining.." riders exiting" else "Passenger exiting"
+        j.tracker=if remaining>1 then I18n.f("{1} riders exiting", remaining) else "Passenger exiting"
         if remaining==0 then
             for _,ped in Group.roster(j) do
                 if not Pilot.outside(ped) then remaining+=1 end
@@ -2204,7 +2219,7 @@ function M.driverCancel(j:any,expected:any?):boolean
         if c.covered then "No review" elseif j.boarded then "After boarding" else "Before boarding",nil,c.stars,Stats.rating())
     -- Pay.cancel in end_job is a no-op for the already consumed ticket.
     if shift then (shift :: Shift).stop = nil end
-    end_job("Ride cancelled. No payout. Rating "..Stats.ratingText()..".", true)
+    end_job(I18n.f("Ride cancelled. No payout. Rating {1}.", Stats.ratingText()), true)
     return true
 end
 

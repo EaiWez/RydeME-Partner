@@ -1,4 +1,5 @@
 --!nonstrict
+local I18n=require("rydeme/core/i18n")
 local Career=require("rydeme/career/career")
 local Profiles=require("rydeme/career/profiles")
 -- Presentation changes immediately. Driving policy is copied into each job.
@@ -434,7 +435,7 @@ function P.refresh(now,busy)
             if current==pair.old or current==pair.value or current==prior then
                 changes[key]=pair.value
             else
-                P.status="Conflict: "..key
+                P.status=I18n.f("Conflict: {1}",key)
                 return
             end
         end
@@ -452,6 +453,6 @@ function P.refresh(now,busy)
     applyRules()
     P.messages=data.messages
     P.status="Companion loaded"
-    P.lastReload=math.floor(now).."s into session"
+    P.lastReload=I18n.f("{1}s into session",math.floor(now))
 end
 return P

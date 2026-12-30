@@ -1,5 +1,6 @@
 --!nonstrict
 -- Pure progression rules plus persistent dispatch holds. No money natives here.
+local I18n=require("rydeme/core/i18n")
 local U=require("rydeme/core/util")
 local H=require("vise_helpers")
 local C=require("rydeme/core/config").career
@@ -36,7 +37,11 @@ function M.platinum(s) return M.benefits(s).secondDraw end
 function M.membership(s)
     local tier=M.benefits(s)
     local left=if tier.nextMinimum then tier.nextMinimum-s.rides else 0
-    local goal=if left>0 then string.format("%d more %s to %s",left,if left==1 then "trip" else "trips",tier.nextName) else "Top membership reached"
+    local goal
+    if left>0 then
+        local name=I18n.t(tier.nextName)
+        goal=if left==1 then I18n.f("{1} more trip to {2}",left,name) else I18n.f("{1} more trips to {2}",left,name)
+    else goal="Top membership reached" end
     return tier.name,goal,tier.discount
 end
 
@@ -173,7 +178,7 @@ function M.status()
     if not readable then return "Safety records unavailable" end
     local state,left=M.safety()
     if state=="wanted" then return "Suspended  /  Lose wanted level" end
-    if untilAt>U.clock then return string.format("Suspended  /  %02d:%02d",math.floor(left/60),left%60) end
+    if untilAt>U.clock then return I18n.f("Suspended  /  {1}",string.format("%02d:%02d",math.floor(left/60),left%60)) end
     return nil
 end
 function M.reason() return if P.dev() then "Dispatch" elseif wanted then "Wanted level" else reason end

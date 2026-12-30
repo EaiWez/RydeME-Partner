@@ -2,6 +2,7 @@
 -- RydeME Partner's phone app: a tile that opens a borrowed Settings screen with RydeME Partner's words.
 
 local U = require("rydeme/core/util")
+local I18n = require("rydeme/core/i18n")
 local Text = require("rydeme/ui/text")
 local Stats = require("rydeme/storage/stats")
 local Pref = require("rydeme/storage/preferences")
@@ -157,7 +158,7 @@ local function today_words(): string
     return block(Text.get(Text.TODAY), {
         line(Text.JOBS_DONE, tostring(rides)),
         line(Text.EARNINGS, Text.money(money)),
-        "Rating " .. Stats.ratingText(),
+        I18n.f("Rating {1}", Stats.ratingText()),
     })
 end
 
@@ -559,7 +560,7 @@ function M.tick()
         page_labels_tried = true
         -- Reuse two loaded labels only after the custom surface covers the
         -- stock rows. Screen teardown restores both for the Settings app.
-        page_labels_ready = set_words(LBL_ROW0, "Previous page") and set_words(LBL_ROW1, "Next page")
+        page_labels_ready = set_words(LBL_ROW0, I18n.t("Previous page")) and set_words(LBL_ROW1, I18n.t("Next page"))
         if not page_labels_ready then log("phone page labels unavailable") end
     end
     Prompt.pages(can_page and page_labels_ready, LBL_ROW0, LBL_ROW1)

@@ -1,6 +1,7 @@
 --!nonstrict
 -- Shares the ride marker. Only one service stop can precede a pickup.
 local U=require("rydeme/core/util")
+local I18n=require("rydeme/core/i18n")
 local Config=require("rydeme/core/config")
 local C=Config.stops
 local Marks=require("rydeme/locations/marks")
@@ -32,7 +33,7 @@ function M.start(cab,p)
     end
     checkAt=U.clock+1
     Marks.target(Marks.STYLE_PLACE,p,nil,nil)
-    J.notify("Going to "..string.lower(p.kind),p.name)
+    J.notify(if p.kind=="Repair" then "Going to repair" else "Going to fuel",p.name)
     U.log(string.format("service %s at %.1f %.1f mode=%s",p.kind,p.x,p.y,M.modes[M.mode]))
     return true
 end
@@ -79,7 +80,8 @@ function M.tick(cab,here)
         end
         if not a.waiting and U.speed(cab)<4 then
             a.waiting=true
-            J.notify("Awaiting repair",(if health then "Repair here or skip in " else "No reading / Skip in ")..Config.title)
+            J.notify("Awaiting repair",if health then I18n.f("Repair here or skip in {1}",Config.title)
+                else I18n.f("No reading / Skip in {1}",Config.title))
         end
         return false
     end

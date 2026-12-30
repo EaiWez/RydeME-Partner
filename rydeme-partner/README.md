@@ -8,6 +8,12 @@ Go online to see high-demand areas and suggestions between rides. **Demand map**
 
 Use **GTA VI 1.0.2.1 on Windows** with the full [VISE 1.2.1 runner](https://github.com/letilav0/VISE/releases/tag/v1.2.1). Install VISE separately. Partner depends on the shared helpers supplied with the runner.
 
+## Languages
+
+The first time the RydeME Partner phone opens, it asks for your language. Choose with the D-pad or arrow keys and press Select. Available languages: English, Português (Brasil), Español, Français, Deutsch, Italiano, Русский and Polski. The choice is saved in VISE storage (`rdyeme_language_v1`) and applies immediately to the phone UI, HUD booking card, objective line and Driver updates. Change it later in **Settings > Language**; Back cancels the language sheet.
+
+Game-supplied place, district and vehicle names still follow the game language. English remains the source key space: `scripts/rydeme/lib/core/i18n.luau` translates static text at the phone text renderer (`ui/phone.luau`) and exposes `I18n.f(template, ...)` for dynamic lines; the catalogues live in `scripts/rydeme/lib/lang/`. Run `node tests/run.mjs --language-test` and `node tests/run.mjs --phone-sprites --lang=pt-BR` to check the picker and a translated render; `--miss-scan` lists untranslated words.
+
 ## Passenger selection
 
 Lucia and Jason choose riders from 745 looks across 521 models. Trip purpose influences the choice, and each profile rotates recent faces separately. The game can supply a nearby passenger when a catalogue pickup fails. Developer starts with **Strict** and offers **Unrestricted** in Runtime for comparison.

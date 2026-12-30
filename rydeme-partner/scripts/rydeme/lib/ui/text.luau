@@ -3,6 +3,7 @@
 -- ~1~ is filled here). Without that native the English words stand in.
 
 local U = require("rydeme/core/util")
+local I18n = require("rydeme/core/i18n")
 local Drops = require("rydeme/locations/drops")
 local call, log = U.call, U.log
 
@@ -65,14 +66,24 @@ function M.words_of(hash: number): string?
 end
 
 function M.get(l: Label): string
+    local words = I18n.t(l.en)
+    if words ~= l.en then
+        return words
+    end
+    if I18n.active() == "en" then
+        return l.en
+    end
     return M.words_of(l.hash) or l.en
 end
 
 -- The word on the button that starts a shift. Where the game's "Start" is not that very word, it is said of an engine
 -- in some languages (Russian, Portuguese, Korean); its "Begin" is right in all of them.
 function M.start(): string
-    local words = M.get(M.START)
-    return if words == "Start" then words else M.get(M.BEGIN)
+    if I18n.active() == "en" then
+        local words = M.get(M.START)
+        return if words == "Start" then words else M.get(M.BEGIN)
+    end
+    return M.get(M.BEGIN)
 end
 
 -- Which of the Noto Sans faces the game's language needs, told by its word for "Begin"; nil where Inter has it all.
@@ -136,12 +147,12 @@ end
 function M.income(fare: number, tip: number, cash: boolean?): string
     local amount = M.money(fare)
     if tip > 0 then
-        amount ..= string.format(" + %s %s", M.money(tip), M.get(M.TIP))
+        amount ..= I18n.f(" + {1} {2}", M.money(tip), M.get(M.TIP))
     end
     local template = M.get(if cash then M.INCOME_CASH else M.INCOME)
     local at = string.find(template, "~1$~", 1, true)
     if at == nil then
-        return "+ " .. amount
+        return I18n.f("+ {1}", amount)
     end
     return string.sub(template, 1, at - 1) .. amount .. string.sub(template, at + 4)
 end
@@ -211,7 +222,9 @@ end
 
 -- Reuse the offer label even when the driver is already in the area.
 function M.pickupLine(p: Where, name: string, ordinal: string): string
-    return "Pick up the ~o~"..ordinal.." passenger~s~ "..(if place_name(p) then "at" else "in").." ~o~"..name.."~s~."
+    local template = if place_name(p) then "Pick up the ~o~{1} passenger~s~ at ~o~{2}~s~."
+        else "Pick up the ~o~{1} passenger~s~ in ~o~{2}~s~."
+    return I18n.f(template, ordinal, name)
 end
 
 -- Resolve labels only once. Retain native formatting for objective fallback.

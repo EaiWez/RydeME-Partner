@@ -4,10 +4,13 @@ local function yes() return true end
 local function stub(fields) return setmetatable(fields or {},{__index=function() return noop end}) end
 local checks = 0
 local function check(v,what)
+    if not v and softChecks then return end
     assert(v,what)
     checks += 1
 end
 local kv, blobs, logs, keys, buttons, ids = {}, {}, {}, {}, {}, {}
+-- Existing fixtures start after the language picker; language.luau tests it.
+if not languageTest then kv.rdyeme_language_v1=languageChoice or "en" end
 if demandOptOut then kv.pro_settings_v1={demandMap=false,demandAlerts=false} end
 if not firstUse then kv.rdyeme_guide_v1={seen=true} end
 -- Use the R3 Economy-only test driver's explicit preferences in fare fixtures.

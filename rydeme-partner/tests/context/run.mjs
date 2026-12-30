@@ -188,7 +188,7 @@ Group.capacity=function(car) return math.min(2,capacity(car)) end
       }
       const cpu=process.cpuUsage()
       // VISE omits the utf8 library. Shadow it before defining the module loaders.
-      const hostScope=(test==='demand_map' ? 'local utf8=nil\n' : '')+(optOut?'local demandOptOut=true\n':'')
+      const hostScope=(test==='demand_map' ? 'local utf8=nil\n' : '')+(optOut?'local demandOptOut=true\n':'')+(process.env.RYDE_LANG?'local languageChoice='+JSON.stringify(process.env.RYDE_LANG)+'\n':'')
       try { const result=await vm.loadstring(hostScope+bundle+setup+'local firstUse='+(test==='navigation04')+'\nlocal freshProfile='+(['ui_consistency','benefits056','phone','migration04','navigation04','focus04','quick_phone','launch07','combined09'].includes(test))+'\n'+read('tests/mock.luau')+'\n'+fixture+'\n'+source,test,true)()
         if (trace) {
           const rows = result[0]

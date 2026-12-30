@@ -2,6 +2,7 @@
 -- Native translation of rydeme-help-centre-v2.html. Keep text in the phone font atlas.
 local Phone=require("rydeme/ui/phone")
 local Config=require("rydeme/core/config")
+local I18n=require("rydeme/core/i18n")
 local H={}
 -- Keep each short example tied to its catalogue model. Live checks still apply.
 H.exampleModels={
@@ -13,11 +14,13 @@ H.exampleModels={
     ["Premium XL"]={model="0x96CED66C211414ED",label="Aleutian"}, -- vise-validate: model-hash
     Executive={model="0xFC18BB001EEEAB2F",label="Schafter S"}, -- vise-validate: model-hash
 }
-H.vehicleExamples={}
-for name,example in H.exampleModels do H.vehicleExamples[name]="e.g. "..example.label end
+H.vehicleExamples=setmetatable({},{__index=function(_,name)
+    local example=H.exampleModels[name]
+    return if example then I18n.f("e.g. {1}",example.label) else nil
+end})
 function H.fareLabel(rate)
     local amount=string.format("%.2f",rate):gsub("0$","")
-    return amount.."x fare"
+    return I18n.f("{1}x fare",amount)
 end
 H.descriptions={
     RydeVans="Vapid Shuttle only",
@@ -28,9 +31,9 @@ H.descriptions={
 H.pool="2 or 3 pickups, up to 3 destinations."
 local services={}
 for _,service in Config.services do
-    table.insert(services,Config.rideName(service.name).." / "..H.descriptions[service.name])
+    table.insert(services,{name=Config.rideName(service.name),description=H.descriptions[service.name]})
 end
-table.insert(services,"RydeVans / "..H.descriptions.RydeVans)
+table.insert(services,{name="RydeVans",description=H.descriptions.RydeVans})
 local topics={
     {title="Getting started",icon="power",
         {"How do I start receiving rides?","Enter an eligible vehicle, select your preferred ride types and go online. We'll notify you when a booking becomes available."},
@@ -38,7 +41,7 @@ local topics={
     },
     {title="Rides and vehicles",icon="car",
         {"Why are some ride types locked?","Your vehicle, its condition and your rating affect access. Enable a lower ride type to rebuild your rating."},
-        {"Can I accept multiple passengers?","XL means a larger vehicle. Ordinary Group has 2 or 3 passengers; RydeVans has 4 or 5. RydePool has "..H.pool.." Passenger counts exclude the driver."},
+        {"Can I accept multiple passengers?","XL means a larger vehicle. Ordinary Group has 2 or 3 passengers; RydeVans has 4 or 5. RydePool has {1} Passenger counts exclude the driver."},
         {"What do the ride types mean?",lines=services},
     },
     {title="Earnings and payments",icon="money",
@@ -118,8 +121,23 @@ local function wrap(text,width,size)
     table.insert(lines,line)
     return lines
 end
-for i,t in topics do
-    for _,q in ipairs(t) do q.lines=q.lines or wrap(q[2],552,25) end
+-- Translate and wrap at draw time so a language change updates immediately.
+local wrapped,wrappedLang={},nil
+local function displayLines(q)
+    local lang=I18n.active()
+    if wrappedLang~=lang then table.clear(wrapped) wrappedLang=lang end
+    local hit=wrapped[q]
+    if hit then return hit end
+    local lines={}
+    if q.lines then
+        for _,entry in q.lines do
+            table.insert(lines,I18n.f("{1} / {2}",entry.name,I18n.t(entry.description)))
+        end
+    else
+        lines=wrap(I18n.f(q[2],I18n.t(H.pool)),552,25)
+    end
+    wrapped[q]=lines
+    return lines
 end
 function H.draw(a,label,glyph)
     local function box(x,y,w,h,on,fill)
@@ -135,15 +153,15 @@ function H.draw(a,label,glyph)
     end
     Phone.round_rect(40,131,58,58,16,card,a)
     glyph("back",69,160,33,white,a)
-    label(117,160,"Help Centre",40,520,white,a)
+    label(117,160,I18n.t("Help Centre"),40,520,white,a)
     if guide then
         local g=guide[service]
         local item=g.models[vehicle]
         local page=math.ceil(vehicle/5)
-        label(40,236,"Vehicle Eligibility Guide",34,608,white,a)
+        label(40,236,I18n.t("Vehicle Eligibility Guide"),34,608,white,a)
         box(40,284,610,103,false,accent)
-        label(63,335,"<   "..Config.rideName(g.name).."   >",31,356,purple,a)
-        Phone.line(626,335,service.." / "..#guide,"medium",23,muted,a,"right")
+        label(63,335,I18n.f("<   {1}   >",Config.rideName(g.name)),31,356,purple,a)
+        Phone.line(626,335,I18n.f("{1} / {2}",service,#guide),"medium",23,muted,a,"right")
         for i=1,5 do
             local n=(page-1)*5+i
             local entry=g.models[n]
@@ -152,31 +170,31 @@ function H.draw(a,label,glyph)
             box(40,y,610,72,n==vehicle)
             label(65,y+36,entry.name,25,553,if n==vehicle then white else muted,a)
         end
-        label(42,850,"Potential Ride Types",23,360,muted,a)
-        Phone.line(647,850,"Page "..page.." / "..math.ceil(#g.models/5),"medium",21,muted,a,"right")
+        label(42,850,I18n.t("Potential Ride Types"),23,360,muted,a)
+        Phone.line(647,850,I18n.f("Page {1} / {2}",page,math.ceil(#g.models/5)),"medium",21,muted,a,"right")
         label(42,895,table.concat(item.types," / "),25,605,white,a)
         if item.capacity>0 then
-            label(42,946,"Shuttle / "..item.capacity.." verified passenger seats",23,605,purple,a)
-            label(42,987,"Enable Group and select RydeVans while offline.",22,605,white,a)
+            label(42,946,I18n.f("Shuttle / {1} verified passenger seats",item.capacity),23,605,purple,a)
+            label(42,987,I18n.t("Enable Group and select RydeVans while offline."),22,605,white,a)
         else
             local note=if g.name=="Economy XL" or g.name=="Premium XL"
                 then "Larger SUV/MPV; up to 3 passengers, excluding driver."
                 else "Catalogue classes; seats and live checks still apply."
-            label(42,946,note,22,605,white,a)
-            label(42,987,"Unlisted cars may qualify for RydeLite or RydeGo.",22,605,muted,a)
+            label(42,946,I18n.t(note),22,605,white,a)
+            label(42,987,I18n.t("Unlisted cars may qualify for RydeLite or RydeGo."),22,605,muted,a)
         end
-        label(42,1031,"Ride Types checks doors, free seats, condition and rating.",21,605,muted,a)
-        label(42,1084,"Left / right service    Up / down model    Select next page",20,605,purple,a)
+        label(42,1031,I18n.t("Ride Types checks doors, free seats, condition and rating."),21,605,muted,a)
+        label(42,1084,I18n.t("Left / right service    Up / down model    Select next page"),20,605,purple,a)
         return
     end
     if row==0 then
         box(40,222,610,171,false,accent)
         icon("help",566,250)
-        label(68,269,"How can we help?",35,466,white,a)
-        Phone.line(68,320,"Everything you need to know about","regular",24,muted,a)
-        Phone.line(68,353,"driving with RydeME.","regular",24,muted,a)
-        label(40,443,"Browse by topic",30,430,white,a)
-        Phone.line(650,443,"7 topics","medium",23,muted,a,"right")
+        label(68,269,I18n.t("How can we help?"),35,466,white,a)
+        Phone.line(68,320,I18n.t("Everything you need to know about"),"regular",24,muted,a)
+        Phone.line(68,353,I18n.t("driving with RydeME."),"regular",24,muted,a)
+        label(40,443,I18n.t("Browse by topic"),30,430,white,a)
+        Phone.line(650,443,I18n.t("7 topics"),"medium",23,muted,a,"right")
         for i,t in topics do
             local x,y=40+(i-1)%2*313,485+math.floor((i-1)/2)*181
             local wide=i==7
@@ -185,32 +203,33 @@ function H.draw(a,label,glyph)
             icon(t.icon,x+18,y+(if wide then 26 else 16))
             glyph("chevron",x+w-32,y+(if wide then 52 else 42),27,muted,a)
             local tx,ty=x+(if wide then 90 else 17),y+(if wide then 36 else 98)
-            label(tx,ty,t.title,24,if wide then 435 else 264,white,a)
-            Phone.line(tx,ty+35,#t.." questions","regular",21,muted,a,nil,"topics")
+            label(tx,ty,I18n.t(t.title),24,if wide then 435 else 264,white,a)
+            Phone.line(tx,ty+35,I18n.f("{1} questions",#t),"regular",21,muted,a,nil,"topics")
         end
         return
     end
     local t=topics[tile]
     box(40,224,610,137,false,if tile==6 then {20,4,9} else accent)
     icon(t.icon,62,266)
-    label(140,269,t.title,33,482,white,a)
-    if tile==2 then label(140,316,"Right  /  Vehicle Eligibility Guide  >",23,485,purple,a)
-    else Phone.line(140,316,#t.." questions  /  Choose a question","regular",23,muted,a) end
+    label(140,269,I18n.t(t.title),33,482,white,a)
+    if tile==2 then label(140,316,I18n.t("Right  /  Vehicle Eligibility Guide  >"),23,485,purple,a)
+    else Phone.line(140,316,I18n.f("{1} questions  /  Choose a question",#t),"regular",23,muted,a) end
     local y=if tile==2 then 380 else 395
     for i=1,#t do
         local q=t[i]
-        local h=if expanded==i then 120+35*#q.lines elseif tile==2 then 84 else 100
+        local lines=if expanded==i then displayLines(q) else nil
+        local h=if expanded==i then 120+35*#lines elseif tile==2 then 84 else 100
         box(40,y,610,h,row==i)
-        label(66,y+50,q[1],26,510,white,a)
+        label(66,y+50,I18n.t(q[1]),26,510,white,a)
         Phone.rect(595,y+48,24,4,purple,a)
         if expanded~=i then Phone.rect(605,y+38,4,24,purple,a)
         else
-            for j,line in q.lines do Phone.line(66,y+75+35*j,line,"regular",Phone.fit(line,"regular",25,552),muted,a) end
+            for j,line in lines do Phone.line(66,y+75+35*j,line,"regular",Phone.fit(line,"regular",25,552),muted,a) end
         end
         y+=h+(if tile==2 then 10 else 20)
     end
     box(40,y,610,84,row==#t+1)
     glyph("back",84,y+42,30,purple,a)
-    label(115,y+42,"All topics",26,460,white,a)
+    label(115,y+42,I18n.t("All topics"),26,460,white,a)
 end
 return H

@@ -5,6 +5,7 @@ local U=require("rydeme/core/util")
 local C=require("rydeme/core/config").demand
 local index=require("rydeme/locations/index")
 local Drops=require("rydeme/locations/drops")
+local I18n=require("rydeme/core/i18n")
 local M={}
 local cached,expires=nil,0
 
@@ -39,7 +40,8 @@ function M.quote(h,m,rain)
     end
     local rate=math.clamp(math.floor((1+bonus+wet)*100+0.5)/100,1,C.cap)
     local band=bandFor(if valid then h else nil,rate)
-    return table.freeze({hour=if valid then h else nil,rate=rate,wet=wet,peak=valid and ((h>=6 and h<10) or (h>=17 and h<21)),reason=phase.." / "..weather,level=band[4],low=band[2],high=band[3]})
+    local reason=I18n.f("{1} / {2}",I18n.t(phase),I18n.t(weather))
+    return table.freeze({hour=if valid then h else nil,rate=rate,wet=wet,peak=valid and ((h>=6 and h<10) or (h>=17 and h<21)),reason=reason,level=band[4],low=band[2],high=band[3]})
 end
 
 function M.reset() cached=nil end
@@ -112,9 +114,10 @@ function M.at(q,where)
     local band=bandFor(q.hour,rate)
     local out=table.clone(q)
     out.rate,out.level,out.low,out.high=rate,band[4],band[2],band[3]
-    local prefix=zone[2].." / "
+    local zoneName=I18n.t(zone[2])
     out.zone=zone[2]
-    out.reason=if string.sub(q.reason,1,#prefix)==prefix then q.reason else prefix..q.reason
+    local already=q.zone==zone[2] or string.sub(q.reason,1,#zoneName)==zoneName
+    out.reason=if already then q.reason else I18n.f("{1} / {2}",zoneName,q.reason)
     return table.freeze(out)
 end
 
@@ -367,14 +370,14 @@ end
 
 local terminals={[2399358804]="VCIA Central",[10771277]="VCIA North",[3708159973]="VCIA South"}
 local function location(row,zone)
-    if not row then return zone end
+    if not row then return I18n.f(zone) end
     local label=row[10] or 0
     local words=require("rydeme/ui/text").words_of
     local name=terminals[label] or (label~=0 and words(label))
     if name and name~="" then return name end
     local area=Drops.area_label(row[9] or 0)
     local district=if area~=0 then words(area) else nil
-    return if district and district~="" then district else zone
+    return if district and district~="" then district else I18n.f(zone)
 end
 
 -- No random draw, route probe or shift mutation. Only score reachable,
@@ -405,7 +408,7 @@ function M.recommend(q,from,donor,previous,options)
             local score=weights[tag]/(1+(d/C.edgeRadius)^2)
             if score<=best then continue end
             local text=if tag==1 then zones[1][3] elseif tag==3 then zones[2][3] else "Nearby high demand"
-            winner={zone=zone.zone,text=text,point=table.freeze(place),slot=slot,mapSlot=zone.slot,
+            winner={zone=zone.zone,text=I18n.f(text),point=table.freeze(place),slot=slot,mapSlot=zone.slot,
                 rate=quote.rate,level=quote.level,distance=d,score=score,wet=q.wet,
                 bonus=math.round((quote.rate-q.rate)*100)/100}
             best=score

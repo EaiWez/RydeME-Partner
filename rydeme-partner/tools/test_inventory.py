@@ -26,6 +26,14 @@ class Inventory(unittest.TestCase):
         previous = receipt("0.5.4")
         self.assertEqual(set(files), (set(previous) - {"lib/rydeme/locations/survey.luau"}) | {
             "lib/rydeme/career/allowance.luau",
+            "lib/rydeme/core/i18n.luau",
+            "lib/rydeme/lang/de.luau",
+            "lib/rydeme/lang/es.luau",
+            "lib/rydeme/lang/fr.luau",
+            "lib/rydeme/lang/it.luau",
+            "lib/rydeme/lang/pl.luau",
+            "lib/rydeme/lang/pt_br.luau",
+            "lib/rydeme/lang/ru.luau",
             "lib/rydeme/locations/demand_map.luau",
             "lib/rydeme/vans/control.luau",
             "lib/rydeme/passengers/pilot.luau",
@@ -46,7 +54,7 @@ class Inventory(unittest.TestCase):
             *("lib/rydeme/pilot/"+key+".luau" for key in
               ("context","selector","phase3_01","phase4_02","phase_one_69","phase_two","phase_five")),
         })
-        self.assertEqual(sum(k.startswith("lib/rydeme/") for k in files), 76)
+        self.assertEqual(sum(k.startswith("lib/rydeme/") for k in files), 84)
         # dev.11 adds four vector icons to unused cells in the existing sheet.
         previous["rydeme/media/icons/rdyeme_menu.png"] = "8828dc0675727418af82730ccef2ce8056c27eff5c317449d3a281ce123ef77e"
         previous["rydeme/media/icons/rdyeme_icon.png"] = "c887a893fc915b01f27e0a76aaf0b07e3fe1bb37e15e0eeef95e55e6987fc606"
@@ -75,7 +83,7 @@ class Inventory(unittest.TestCase):
 
     def test_release_isolation(self):
         files = build.runtime_data()
-        self.assertEqual(len(files), 103)
+        self.assertEqual(len(files), 111)
         for name, data in files.items():
             self.assertNotRegex(name.lower(), r"coordinate|survey|teleport|diagnostic|overlay|\.data|\.json")
             if name.endswith(".luau"):

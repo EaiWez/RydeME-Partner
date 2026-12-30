@@ -2,6 +2,7 @@
 -- The line at the bottom, one owner for all of RydeME Partner's words there: each part puts up and takes off only its own.
 
 local U = require("rydeme/core/util")
+local I18n = require("rydeme/core/i18n")
 local call, log = U.call, U.log
 
 local M = {}
@@ -69,7 +70,7 @@ local function take_off()
 end
 
 local function put(text: string): number
-    local ok, id = call("VISE::_SHOW_OBJECTIVE", "str,i32->u32", text, 0)
+    local ok, id = call("VISE::_SHOW_OBJECTIVE", "str,i32->u32", I18n.t(text), 0)
     return if ok and type(id) == "number" then id else 0
 end
 

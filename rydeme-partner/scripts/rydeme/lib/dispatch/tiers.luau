@@ -1,4 +1,5 @@
 --!strict
+local I18n=require("rydeme/core/i18n")
 local Vans=require("rydeme/vans/control")
 local Profiles=require("rydeme/career/profiles")
 local Cabs = require("rydeme/vehicles/cabs")
@@ -243,7 +244,7 @@ local function band(percent: number): string
     snapshot.condition = percent
     local profile = M.classify(snapshot)
     if profile.rank == "Unavailable" then return "Repair required" end
-    return "Up to " .. Config.rideName(profile.rank)
+    return I18n.f("Up to {1}",Config.rideName(profile.rank))
 end
 
 function M.monitor(cab: string?)

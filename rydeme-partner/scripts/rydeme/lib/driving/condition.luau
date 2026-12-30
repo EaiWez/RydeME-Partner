@@ -2,6 +2,7 @@
 -- Unsupported readings cannot create penalties. Never infer
 -- cosmetic damage. Compare the same sensor at boarding and during travel.
 local U=require("rydeme/core/util")
+local I18n=require("rydeme/core/i18n")
 local J=require("rydeme/notifications/journal")
 local C=require("rydeme/core/config").condition
 local M={}
@@ -35,7 +36,7 @@ local function changed(s,before,reason)
     if reason=="Impact" or reason=="Damage" then
         s.hitUntil=U.clock+3
     elseif U.clock<(s.hitUntil or 0) then return end
-    s.feedback=string.format("-%d%%  %s",delta,reason)
+    s.feedback=I18n.f("-{1}%  {2}",string.format("%d",delta),I18n.t(reason))
     s.feedbackUntil=U.clock+3
     s.meterUntil=U.clock+7
 end
@@ -167,7 +168,7 @@ function M.restrict(percent,service)
     if (service=="Executive" and percent<C.executive)
         or ((service=="Premium" or service=="Premium XL") and percent<C.premium)
         or (service=="Comfort" and percent<C.comfort) then
-        return "Repair for "..require("rydeme/core/config").rideName(service)
+        return I18n.f("Repair for {1}",require("rydeme/core/config").rideName(service))
     end
     return nil
 end
@@ -214,13 +215,13 @@ function M.fuel(s,cab,eligible)
         local before=s.comfort
         s.comfort=math.max(0,before-rule[2])
         changed(s,before,"Fuel stop")
-        J.notify("Fuel stop","Comfort  -"..rule[2].." points",true)
+        J.notify("Fuel stop",I18n.f("Comfort  -{1} points",rule[2]),true)
         U.log("pump stop confirmed / allowance "..rule[1].."s")
     end
     local left=rule[1]-s.fuelSeconds
     if left<=0 and not s.fuelFee then
         s.fuelFee=cfg.fee
-        J.notify("Fuel stop overdue","-"..cfg.fee.."% fare / Leave now",true)
+        J.notify("Fuel stop overdue",I18n.f("-{1}% fare / Leave now",cfg.fee),true)
     end
     s.fuelLeft=math.max(0,math.ceil(left+(if s.fuelFee then cfg.overtime else 0)))
     if left<=-cfg.overtime then
@@ -268,7 +269,7 @@ function M.tick(s,cab,force)
             U.log(string.format("collision %d/%d %s %.2f points",s.majors,limit,service,burst))
         end
         if Pref.values.hitDetails and p.damage then
-            s.hitDetail=string.format("Impact  /  %.1f pts total damage",loss)
+            s.hitDetail=I18n.f("Impact  /  {1} pts total damage",string.format("%.1f",loss))
             s.hitUntil=U.clock+3
             s.meterUntil=U.clock+7
         end
@@ -298,15 +299,18 @@ function M.tick(s,cab,force)
             s.pull,s.comfortExit=true,true
             return true
         end
-        local fee=if s.damage>0 then " / -"..s.damage.."% fare" else ""
-        if not strike then J.notify("Vehicle damaged","Comfort cap "..s.ceiling.."%"..fee,true) end
+        if not strike then
+            local detail=if s.damage>0 then I18n.f("Comfort cap {1}% / -{2}% fare",s.ceiling,s.damage)
+                else I18n.f("Comfort cap {1}%",s.ceiling)
+            J.notify("Vehicle damaged",detail,true)
+        end
     elseif p.damage and fresh then
         lose(s,math.clamp(math.ceil(step*3),2,9),"Impact")
     elseif s.movingPhase then sampleMotion(s,cab)
     else s.sampleAt=U.clock s.velocity=nil s.heading=nil end
     if strike then
-        local detail=if p.damage then "-"..s.damage.."% fare" else "Safety limit applies"
-        J.notify("Collision "..s.majors.." of "..limit,detail.." / "..(limit-s.majors).." left",true)
+        local detail=if p.damage then I18n.f("-{1}% fare",s.damage) else I18n.t("Safety limit applies")
+        J.notify(I18n.f("Collision {1} of {2}",s.majors,limit),I18n.f("{1} / {2} left",detail,limit-s.majors),true)
     end
     return s.pull==true
 end

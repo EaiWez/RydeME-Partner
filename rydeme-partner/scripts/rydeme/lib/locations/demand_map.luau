@@ -3,6 +3,7 @@
 local D=require("rydeme/dispatch/demand")
 local Drops=require("rydeme/locations/drops")
 local C=require("rydeme/core/config").demand
+local I18n=require("rydeme/core/i18n")
 local M={}
 local owned,styles={},{}
 local row=nil
@@ -80,18 +81,18 @@ end
 -- Use only the catalog district, never the venue, long name or coordinates.
 -- VISE has no utf8 library. Drop an unsafe prefix rather than split a glyph.
 local function label(point)
-    local suffix=point.zone.." | "..point.level.." demand"
+    local suffix=I18n.f("{1} | {2} demand",I18n.t(point.zone),I18n.t(point.level))
     local row=require("rydeme/dispatch/context").resolve(point.slot)
     local area=row and Drops.area_label(row[9] or 0) or 0
     local district=if area~=0 then require("rydeme/ui/text").words_of(area) else nil
     if not district or district=="" or district:find("[|~%c]") or #district+#suffix+3>64 then return suffix end
-    return district.." | "..suffix
+    return I18n.f("{1} | {2}",district,suffix)
 end
 local function add(point)
     local icon=ICONS[point.zone]
     if not icon then return false end
     if not row then
-        local id=call(map.row,ROW,{label="RydeME Demand",image=ROW_ICON})
+        local id=call(map.row,ROW,{label=I18n.t("RydeME Demand"),image=ROW_ICON})
         if not valid(id) then return false end
         row=id
     end

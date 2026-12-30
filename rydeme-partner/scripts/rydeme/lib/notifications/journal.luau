@@ -2,6 +2,7 @@
 -- Activity archive. Each row is a separate flat storage value, independent of
 -- the limited story blob. Receipt IDs are never payable trip tickets.
 local U = require("rydeme/core/util")
+local I18n = require("rydeme/core/i18n")
 local C = require("rydeme/core/config").pickup
 local rideName = require("rydeme/core/config").rideName
 local Pref=require("rydeme/storage/preferences")
@@ -33,7 +34,7 @@ local function banner(title,body)
     end
     if not supported then return false end
     local result=vise.native.call(nativeName,"u32,buf,buf,buf,u32,u64,u32->u32",
-        vise.joaat("rydeme_partner"),cstr("RydeME Partner"),cstr(title),cstr(body),0,icon,4000)
+        vise.joaat("rydeme_partner"),cstr("RydeME Partner"),cstr(I18n.t(title)),cstr(I18n.t(body)),0,icon,4000)
     return if type(result)=="number" and result>0 then result else nil
 end
 
@@ -88,14 +89,19 @@ end
 -- The short native banner has one heading and two body lines. Keep the same
 -- words in Driver updates. Use whole characters even without the utf8 library.
 local function advisoryCopy(sample,tip,rain)
-    local heading=sample.level.." demand"
-    local fare=string.format("Fares could reach %.2fx.",sample.rate)
-    if not tip then return heading.." citywide",rain..fare end
+    local heading=I18n.f("{1} demand",I18n.t(sample.level))
+    local fare=I18n.f("Fares could reach {1}x.",string.format("%.2f",sample.rate))
+    if not tip then
+        local body=if rain=="" then fare else I18n.f("{1} {2}",rain,fare)
+        return I18n.f("{1} citywide",heading),body
+    end
     local width=require("rydeme/ui/phone").width
-    local distance=string.format("%d m away.",math.round(tip.distance))
-    local near=heading.." near "..tip.name
+    local distance=I18n.f("{1} m away.",string.format("%d",math.round(tip.distance)))
+    local near=I18n.f("{1} near {2}",heading,tip.name)
     if width(near,"semibold",28)<=325 and #near<=30 then
-        return near,rain..(if rain=="" then "You're " else "")..distance.." "..fare
+        local body=if rain=="" then I18n.f("You're {1} {2}",distance,fare)
+            else I18n.f("{1} {2} {3}",rain,distance,fare)
+        return near,body
     end
     local place=tip.name
     if #place>18 or width(place..", "..distance,"semibold",28)>348 then
@@ -106,8 +112,14 @@ local function advisoryCopy(sample,tip,rain)
         end
         place=short:gsub("%s+$","").."..."
     end
-    if rain~="" then fare=rain..string.format("Up to %.2fx.",sample.rate) end
-    return heading.." nearby",place..", "..distance.." "..fare
+    local body
+    if rain~="" then
+        local upTo=I18n.f("Up to {1}x.",string.format("%.2f",sample.rate))
+        body=I18n.f("{1}, {2} {3} {4}",place,distance,rain,upTo)
+    else
+        body=I18n.f("{1}, {2} {3}",place,distance,fare)
+    end
+    return I18n.f("{1} nearby",heading),body
 end
 
 -- One opt-in advisory, never a second weather queue. A local tip wins.
@@ -132,7 +144,7 @@ function J.dispatcher(history,tip,world,stillIdle)
     local rain=""
     for _,band in demand.rain do
         if wet==band[2] then
-            rain=if band[3]=="Rain" then "It's raining. " else band[3]..". "
+            rain=if band[3]=="Rain" then I18n.t("It's raining.") else I18n.f("{1}.",I18n.t(band[3]))
             break
         end
     end
@@ -215,13 +227,16 @@ local function choose(key)
     return last[key]
 end
 -- Format once before the feed/banner split. Never re-parse inserted user or game text.
-render=function(key,fallback,field)
-    if not Pref.messages[key] then return fallback end
+local function renderText(key,fallback,field)
+    if not Pref.messages[key] then return fallback,false end
     local text=choose(key):gsub("{(%w+)}",function(name)
         return if name=="driver" then P.name() else field
     end)
-    if #text>96 or text:find("[{}]") then return fallback end
-    return text
+    if #text>96 or text:find("[{}]") then return fallback,false end
+    return text,true
+end
+render=function(key,fallback,field)
+    return (renderText(key,fallback,field))
 end
 function J.passenger(j)
     local key=if j.info.kind=="Group" and not j.reduced then "group" elseif j.porch then "door"
@@ -234,12 +249,17 @@ function J.passenger(j)
             key=if j.info.displayPurpose=="Hotel transfer" then "hotelTransfer" elseif j.info.context.arriving then "terminal" else "hotel"
         end
     end
+    local stock=not Pref.messages[key]
     local body=choose(key):gsub("{driver}",P.name())
     -- Preserve custom files, including the two old shipped examples on disk.
     if key=="group" and (j.info.pax or 0)>=3 then
-        if body=="Hey, we're both here!" then body="Hey, we're all here!" end
-        if body=="Hi! There are two of us. See you soon!" then body=if j.info.pax==3 then "Hi! There are three of us. See you soon!" else "Hi! There are "..j.info.pax.." of us. See you soon!" end
+        if body=="Hey, we're both here!" then body="Hey, we're all here!" stock=true
+        elseif body=="Hi! There are two of us. See you soon!" then
+            if j.info.pax==3 then body="Hi! There are three of us. See you soon!" stock=true
+            else body=I18n.f("Hi! There are {1} of us. See you soon!",j.info.pax) stock=false end
+        end
     end
+    if stock then body=I18n.t(body) end
     J.message(if j.third and j.info.kind=="Shared" then "Third passenger" elseif j.first then render("second_passenger_title","Second passenger") else render("passenger_title","Passenger"),body,j)
 end
 local memory = {}
@@ -320,26 +340,28 @@ function J.notify(title, detail, warning, value, template, field)
     end
     local phoneTitle=phoneTitles[title]
     if phoneTitle then
-        local body=if template then render(template,detail,field) else detail
+        local body,isCustom
+        if template then body,isCustom=renderText(template,detail,field)
+        else body,isCustom=detail,false end
         -- Keep the verified total separate from editable templates. Match
         -- only the original and current stock lines, preserving custom text.
         if template=="test_fare" and (not string.find(body,"No payout",1,true)
             or body=="Test fare "..tostring(field).." / No payout") then body=detail end
         if title=="Ride complete" and value then
-            local earned=if value=="$0" then "No payout" else "You earned "..value:gsub("^%+","")
-            if template=="payment" and (body=="Payment confirmed" or body=="Payment confirmed.") then
-                body=earned.."."
+            local earned=if value=="$0" then I18n.t("No payout") else I18n.f("You earned {1}",(value:gsub("^%+","")))
+            if template=="payment" and (body=="Payment confirmed" or body=="Payment confirmed." or not isCustom) then
+                body=I18n.f("{1}.",earned)
             elseif template=="payment_deductions" and field and
-                (body=="After "..field.." in deductions" or body=="Deductions totaled "..field..".") then
-                body=earned.." after "..field.." in deductions."
+                (body=="After "..field.." in deductions" or body=="Deductions totaled "..field.."." or not isCustom) then
+                body=I18n.f("{1} after {2} in deductions.",earned,field)
             elseif template=="payment_bonus" and field and
-                (body=="Includes "..field.." bonus" or body=="Your bonus was "..field..".") then
-                body=earned..", including your "..field.." bonus."
+                (body=="Includes "..field.." bonus" or body=="Your bonus was "..field.."." or not isCustom) then
+                body=I18n.f("{1}, including your {2} bonus.",earned,field)
             elseif template=="payment_incentive" and field and
-                (body=="Includes "..field.." incentive" or body=="Your incentive was "..field..".") then
-                body=earned..", including your "..field.." incentive."
+                (body=="Includes "..field.." incentive" or body=="Your incentive was "..field.."." or not isCustom) then
+                body=I18n.f("{1}, including your {2} incentive.",earned,field)
             else
-                body=earned..". "..body
+                body=I18n.f("{1}. {2}",earned,body)
             end
         end
         J.message(render(phoneTitle,title),body)
@@ -500,7 +522,7 @@ function J.begin(ticket, info, meters,stars,reviews)
     state.ticket=ticket
     row.grace=state.graceTime
     persist(row,true)
-    J.notify("Booking accepted","Head to "..info.pickup)
+    J.notify("Booking accepted",I18n.f("Head to {1}",info.pickup))
     return state
 end
 function J.nextPickup(s,meters,third)
@@ -514,10 +536,10 @@ function J.nextPickup(s,meters,third)
     s.left,s.arrived,s.grace,s.warned,s.legLate=s.row.limit,false,false,false,0
     s.arrivedAt=nil
     if third then
-        local detail="2 riders aboard, head to "..s.row.via3
+        local detail=I18n.f("2 riders aboard, head to {1}",s.row.via3)
         J.message("Third pickup",detail)
         J.notify("Third pickup",detail)
-    else J.notify("Second pickup","1 rider aboard, head to "..s.row.via,false,nil,"second_pickup",s.row.via) end
+    else J.notify("Second pickup",I18n.f("1 rider aboard, head to {1}",s.row.via),false,nil,"second_pickup",s.row.via) end
 end
 function J.time(t)
     local n=math.ceil(math.abs(t))
@@ -532,8 +554,8 @@ function J.timer(s)
         s.timerSecond,s.timerMode,s.timerFee=seconds,mode,s.late
         local time=J.time(seconds)
         s.timerValue=if seconds<600 then string.sub(time,2) else time
-        s.timerText=if mode=="pickup" then "Pickup in "..time elseif mode=="grace" then "Grace "..time
-            else string.format("Late -%d%%  /  Cancel in %s",s.late,time)
+        s.timerText=if mode=="pickup" then I18n.f("Pickup in {1}",time) elseif mode=="grace" then I18n.f("Grace {1}",time)
+            else I18n.f("Late -{1}%  /  Cancel in {2}",s.late,time)
     end
     return s.timerText
 end
@@ -575,7 +597,7 @@ function J.approach(s, arrived)
         -- Shared has a separate clock and one boarding tracker per stop.
         -- A late charge is a financial warning, not a routine arrival.
         if fee>0 then
-            J.notify("At pickup","Late pickup, -"..fee.."% fare",true)
+            J.notify("At pickup",I18n.f("Late pickup, -{1}% fare",fee),true)
         elseif s.row.kind~="Shared" then
             J.notify("At pickup",if s.row.kind=="Group" then "Wait for boarding" else "Wait for the passenger")
         end
@@ -662,11 +684,11 @@ function J.finish(s,status,reason,result,review,rating)
     local detail=reason
     if result then
         local fees=row.late+row.damage+row.fuel
-        detail=if row.incentive>0 then "Your incentive was $"..row.incentive.."."
-            elseif row.reward>0 then "Your bonus was $"..row.reward.."."
-            elseif fees>0 then "Deductions totaled $"..fees.."." else "Payment confirmed."
+        detail=if row.incentive>0 then I18n.f("Your incentive was {1}.","$"..row.incentive)
+            elseif row.reward>0 then I18n.f("Your bonus was {1}.","$"..row.reward)
+            elseif fees>0 then I18n.f("Deductions totaled {1}.","$"..fees) else I18n.t("Payment confirmed.")
     end
-    if result and result.simulated then detail="Test fare $"..row.total..". No payout." end
+    if result and result.simulated then detail=I18n.f("Test fare {1}. No payout.","$"..row.total) end
     if result then
         local key,amount="payment",nil
         local fees=row.late+row.damage+row.fuel
@@ -681,7 +703,7 @@ function J.finish(s,status,reason,result,review,rating)
             elseif status=="Unconfirmed" then "Check your payment records." else detail,true)
     end
     if row.stars>0 then
-        J.notify("Driver rating",if result then "Passenger review" else "Cancellation rating",false,row.stars.." of 5")
+        J.notify("Driver rating",if result then "Passenger review" else "Cancellation rating",false,I18n.f("{1} of 5",row.stars))
     end
     return true
 end

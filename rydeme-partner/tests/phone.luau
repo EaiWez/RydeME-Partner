@@ -101,6 +101,12 @@ local function snapshot(n)
     Screen.tick()
     phoneDraw.line=draw
     recordScreens=false
+    if debugScreens then
+        local names={}
+        for s in rendered do table.insert(names,s) end
+        table.sort(names)
+        print("SNAP",n,count,table.concat(names," | "))
+    end
     check(count>10 and (if n==1 or n==14 or n==15 or n==33 then sprites.portrait else sprites.brand),"approved art on page "..n)
     if n==3 or n==12 or n==13 then
         check(sprites.vehicles==(if n==13 then 2 else 3) and sprites.lettering,"paged vehicle cards and wordmark")

@@ -2,6 +2,7 @@
 -- Group pickups only. Search on approach, keep the original creation gap
 -- and ask VISE for one rider only after placement has been validated.
 local U=require("rydeme/core/util")
+local I18n=require("rydeme/core/i18n")
 local Pick=require("rydeme/locations/pick")
 local Spot=require("rydeme/locations/spot")
 local Nav=require("rydeme/locations/nav")
@@ -62,14 +63,25 @@ function Spawn.close(p)
     p.objects,p.anchor,p.scenario=nil,nil,nil
 end
 
+local function ordinalReason(reason,ordinal)
+    local n=if ordinal and ordinal>2 then ordinal else 2
+    if reason=="Rider 2 unavailable" then return I18n.f("Rider {1} unavailable",n) end
+    if reason=="Rider 2 recovery exhausted" then return I18n.f("Rider {1} recovery exhausted",n) end
+    if reason=="Rider 2 creation interrupted" then return I18n.f("Rider {1} creation interrupted",n) end
+    if reason=="Rider 2 spawn timeout" then return I18n.f("Rider {1} spawn timeout",n) end
+    if reason=="No safe second spot" then
+        if ordinal==3 then return "No safe third spot" end
+        if ordinal and ordinal>3 then return I18n.f("No safe spot for rider {1}",ordinal) end
+        return "No safe second spot"
+    end
+    return reason
+end
+
 local function single(j,p,reason)
     local stage=Pilot.failureStage(p) or p.acquisitionFailure or (if p.before or p.spawnQueuedAt then "arrival unconfirmed"
         elseif p.requests==0 then "no safe position" else "creation unavailable")
     Spawn.close(p)
-    if p.ordinal==3 then reason=reason:gsub("Rider 2","Rider 3"):gsub("second","third")
-    elseif p.ordinal and p.ordinal>3 then
-        reason=reason:gsub("Rider 2","Rider "..p.ordinal):gsub("No safe second spot","No safe spot for rider "..p.ordinal)
-    end
+    reason=ordinalReason(reason,p.ordinal)
     if p.metrics then log(j,p,string.format("nav_requests=%d",p.metrics.requests)) end
     p.failed=reason
     U.log(string.format("group #%d rider %d acquisition stopped / %s, attempts=%d",

@@ -3,6 +3,7 @@
 
 local H = require("vise_helpers")
 local U = require("rydeme/core/util")
+local I18n = require("rydeme/core/i18n")
 local Walk = require("rydeme/passengers/walk")
 local Nav = require("rydeme/locations/nav")
 local Doors = require("rydeme/locations/doors")
@@ -1097,7 +1098,7 @@ end
 local function pickupThreat(p:Point, player:string?, j:any, ped:string, shooting:boolean?,
     fighting:boolean?, nearby:{string}):(string?,boolean)
     local kind=if shooting then "gunfire" else "combat"
-    if not player or not j.fare or shooting==nil then return kind.." unknown",false end
+    if not player or not j.fare or shooting==nil then return I18n.f("{1} unknown",I18n.t(kind)),false end
     local protected={[player]=true,[j.fare]=true}
     if j.first then protected[j.first]=true end
     if j.third then protected[j.third]=true end
@@ -1105,16 +1106,16 @@ local function pickupThreat(p:Point, player:string?, j:any, ped:string, shooting
     if j.party then
         for _,r in j.party.members do if r.fare then protected[r.fare]=true end end
     end
-    if protected[ped] then return kind.." involving party",false end
+    if protected[ped] then return I18n.f("{1} involving party",I18n.t(kind)),false end
     for other in protected do
         local from,to=combat(ped,other),combat(other,ped)
-        if from or to then return kind.." involving "..(if other==player then "driver" else "rider"),false end
-        if from==nil or to==nil then return kind.." unknown",false end
+        if from or to then return I18n.f("{1} involving {2}",I18n.t(kind),I18n.t(if other==player then "driver" else "rider")),false end
+        if from==nil or to==nil then return I18n.f("{1} unknown",I18n.t(kind)),false end
     end
-    if not fighting then return kind.." unknown",false end
+    if not fighting then return I18n.f("{1} unknown",I18n.t(kind)),false end
 
     local ok,melee=call("PED::IS_PED_IN_MELEE_COMBAT","h->b",ped)
-    if not ok or type(melee)~="boolean" then return kind.." unknown",false end
+    if not ok or type(melee)~="boolean" then return I18n.f("{1} unknown",I18n.t(kind)),false end
     if melee and not shooting then
         local read,target=call("PED::GET_MELEE_TARGET_FOR_PED","h->h",ped)
         if not read or type(target)~="string" or target==NOBODY or target==ped or protected[target]
@@ -1135,17 +1136,17 @@ local function pickupThreat(p:Point, player:string?, j:any, ped:string, shooting
             end
             return nil,false
         end
-        return string.format("NPC melee %.1fm",metres),true
+        return I18n.f("NPC melee {1}m",string.format("%.1f",metres)),true
     end
     -- No expansion of the melee exception to gunfire or generic combat.
     -- Bound additional pair checks even in a crowded item set.
     for i,other in nearby do
         if i>8 then break end
         if ped~=other and not protected[other] and combat(ped,other)==true and Peds.ordinary(other,true) then
-            return "NPC "..kind,true
+            return I18n.f("NPC {1}",I18n.t(kind)),true
         end
     end
-    return kind.." unknown",false
+    return I18n.f("{1} unknown",I18n.t(kind)),false
 end
 
 local function danger(p: Point, player: string?, prior: Crowd?, retain: boolean, job:any?): (string?, Crowd?, boolean?)

@@ -4,6 +4,7 @@
 -- and a save without them starts at 0.
 
 local U = require("rydeme/core/util")
+local I18n = require("rydeme/core/i18n")
 
 local Rating = require("rydeme/career/rating")
 local Config = require("rydeme/core/config")
@@ -469,7 +470,8 @@ end
 
 -- Keep the structured story mirror and diagnostic rating unchanged.
 function M.ratingText(): string
-    return (M.rating():gsub(" / 5$", " of 5"))
+    if M.now.reviews == 0 then return I18n.f("New driver") end
+    return I18n.f("{1} of 5", string.format("%.2f", M.now.stars / M.now.reviews))
 end
 
 function M.storageStatus():string
@@ -727,7 +729,7 @@ function M.cancelled(aboard: boolean)
     local stars = M.cancelStars(aboard)
     s.stars += stars
     s.reviews += 1
-    M.last = string.format("Ride cancelled. No payout. Rated %d of 5.", stars)
+    M.last = I18n.f("Ride cancelled. No payout. Rated {1} of 5.", stars)
     U.log(string.format("driver cancelled aboard=%s review=%d average=%s", tostring(aboard), stars, M.rating()))
     save()
 end
@@ -736,7 +738,7 @@ function M.failed()
     local s = M.now
     s.stars += Rating.score(false, 0, 0, 0, 0, false, 0)
     s.reviews += 1
-    M.last = "Ride interrupted. No payout. Rated 1 of 5."
+    M.last = I18n.f("Ride interrupted. No payout. Rated 1 of 5.")
     U.log("ride failed after boarding, 1 star")
     save()
 end
@@ -752,8 +754,9 @@ function M.add(meters: number, money: number, area_label: number, stars: number,
     s.stars += stars
     s.reviews += 1
     U.log(string.format("review %d stars, average %s", stars, M.rating()))
-    local summary=if P.dev() then "Test fare $"..money.."." elseif money==0 then "No payout." else "You earned $"..money.."."
-    M.last = summary.." Rated "..stars.." out of 5."
+    M.last = if P.dev() then I18n.f("Test fare ${1}. Rated {2} out of 5.", money, stars)
+        elseif money==0 then I18n.f("No payout. Rated {1} out of 5.", stars)
+        else I18n.f("You earned ${1}. Rated {2} out of 5.", money, stars)
     s.rides += 1
     s.meters += meters
     s.money += money
@@ -772,7 +775,7 @@ function M.add(meters: number, money: number, area_label: number, stars: number,
     if not claim then return saved==true end
     if not saved or not owner(claim) or not checkpoint() then
         if before then for k,v in before do (s::any)[k]=v end end
-        M.last="Payment unconfirmed. Check your records."
+        M.last=I18n.f("Payment unconfirmed. Check your records.")
         return false
     end
     claim.stats=true
