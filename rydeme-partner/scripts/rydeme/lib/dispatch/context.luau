@@ -915,7 +915,7 @@ function M.tick(p,dt)
         return
     end
     local before=c.attempts
-    Pick.choose_tick(c,dt)
+    Pick.choose_tick(c,dt,if p.survey then nil else p)
     p.probes+=c.attempts-before
     if leg=="dest" and (p.taxiSource=="Stand" or p.taxiSource=="Street") then standRoad(p,c) end
     if leg=="pick" then

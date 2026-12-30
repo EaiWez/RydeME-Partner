@@ -670,7 +670,21 @@ local function empty_route(c: Choice, p: Place): boolean
     return false
 end
 
-function M.choose_tick(c: Choice, dt: number)
+-- Count distinct shortlisted stops within one dispatch search. A cancelled
+-- search cannot contribute failures to the next offer.
+local nextAdvice=0
+function M.routingAdvice(plan:any):boolean
+    local failures=plan.gpsFailures
+    if not plan.done or not failures or failures.count<3 or not plan.reason
+        or not string.find(plan.reason,": no checked route",1,true) then return false end
+    local now=vise.time.clock()
+    if now<nextAdvice or now-failures.since>15 then return false end
+    nextAdvice=now+180
+    plan.gpsFailures=nil
+    return true
+end
+
+function M.choose_tick(c: Choice, dt: number, plan:any?)
     if c.done then return end
     if c.allocationDelay then
         c.allocationDelay=math.max(0,c.allocationDelay-dt)
@@ -742,8 +756,22 @@ function M.choose_tick(c: Choice, dt: number)
         local pid: number? = if ok and type(id) == "number" and id ~= -1 then id else nil
         if pid ~= nil then
             live[pid] = true
+            if plan then plan.gpsFailures=nil end
             c.allocationFailures=nil
         elseif ok and id==-1 then
+            if plan then
+                local now=vise.time.clock()
+                local failures=plan.gpsFailures
+                if not failures or now-failures.since>15 then
+                    failures={since=now,count=0,seen={}}
+                    plan.gpsFailures=failures
+                end
+                local stop=key(p)
+                if not failures.seen[stop] then
+                    failures.seen[stop]=true
+                    failures.count+=1
+                end
+            end
             -- GTA has refused a handle. Drain pending routes and spread the
             -- remaining attempts over time, within the original search budget.
             c.allocationFailures=(c.allocationFailures or 0)+1

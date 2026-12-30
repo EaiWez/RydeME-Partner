@@ -193,7 +193,7 @@ function M.tick(sh,dt)
         else
             Marks.second(r.origin,Marks.NAME_PICKUP)
         end
-        Line.leg(if r.source=="Stand" then "Taxi stand / Waiting for a fare" else "Street hail / Pull over or honk for more time")
+        Line.leg(if r.source=="Stand" then "Taxi stand / Waiting for a fare" else "Someone's waving you down! Pull over or honk for more time.")
     elseif r.lead and not Passenger.streetValid(r.lead) then
         M.clear(sh)
         return false

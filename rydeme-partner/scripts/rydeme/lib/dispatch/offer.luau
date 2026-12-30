@@ -118,7 +118,7 @@ function M.tick(dt: number, sits: boolean, cab: string, validate: ((string, any)
     local fromPhone = reply ~= nil
     c.phoneAnswer,c.balance = nil,nil
     -- Keep refuelling independent of visibility and the shared deadline.
-    local street = c.info and c.info.taxiSource=="Street" and c.info.rideId=="RydeTaxi" and c.info.clue~=nil
+    local negotiable = c.info and (c.info.taxiSource=="Street" or c.info.taxiSource=="Stand") and c.info.rideId=="RydeTaxi" and c.info.clue~=nil
     local canPrompt = c.ready and not phone and not Pump.at(cab)
     if not canPrompt and c.shortcuts ~= nil then
         Prompt.clear()
@@ -134,9 +134,10 @@ function M.tick(dt: number, sits: boolean, cab: string, validate: ((string, any)
     end
     if not reply and canPrompt and c.shortcuts and c.up then
         reply = Prompt.answer()
-        if street and Prompt.hasFare() then
-            if reply=="cycle" then
-                local step=((c.fareStep or 0)+1)%4
+        if negotiable and Prompt.hasFare() then
+            if reply=="cycle" or reply=="lower" or reply=="higher" then
+                local current=c.fareStep or 0
+                local step=if reply=="cycle" then (current+1)%4 else math.clamp(current+(if reply=="lower" then -1 else 1),0,3)
                 if Prompt.setFare(c.info.gross,step) then c.fareStep=step end
                 reply=nil
             elseif reply=="accept" and (c.fareStep or 0)>0 then
@@ -161,15 +162,15 @@ function M.tick(dt: number, sits: boolean, cab: string, validate: ((string, any)
     end
     if canPrompt and c.shortcuts == nil then
         c.fareStep=nil
-        c.shortcuts = Prompt.offer(street and c.card~=nil)
+        c.shortcuts = Prompt.offer(negotiable and c.card~=nil)
         c.promptCheck = U.clock + 1
         log("booking shortcuts=" .. tostring(c.shortcuts))
     end
     local left = SECONDS - c.t
     if c.card then
-        if street then
+        if negotiable then
             c.fareNote=c.fareNote or c.card.info.note
-            c.card.info.note=if Prompt.hasFare() then string.gsub(c.fareNote or "Home to negotiate","^Home to negotiate","Street hail") else c.fareNote
+            c.card.info.note=if Prompt.hasFare() then string.gsub(c.fareNote or "Home to negotiate","^Home to negotiate",if c.info.taxiSource=="Stand" then "Taxi stand" else "Street pickup") else c.fareNote
         end
         if Notice.draw(c.card, left, SECONDS) then
             if not c.up then

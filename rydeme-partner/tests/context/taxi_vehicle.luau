@@ -695,6 +695,7 @@ do
     run(trip)
     vise.native.call=nativeBefore
     check(attempts[1][2]==2 and trip.pick.result.slot==5609,"lower road, original curb")
+    check(not trip.gpsFailures,"successful allocation resets GPS refusals")
     check(attempts[3][1]-attempts[1][1]>=0.74 and trip.dest.length and not trip.reason,"paced allocation recovery")
 end
 do
@@ -704,7 +705,19 @@ do
     vise.time={clock=function() return clock end}
     fault="missing"
     for i=1,3 do
-        check(run(C.taxi(at,quote,place,"Solo",1)).reason,"no unchecked fare")
+        local failed=run(C.taxi(at,quote,place,"Solo",1))
+        check(failed.reason,"no unchecked fare")
+        if i==1 then
+            check(not Pick.routingAdvice({done=true,reason="pick: no candidate"}),"quiet without demand")
+            check(not Pick.routingAdvice({done=true,reason=failed.reason,gpsFailures={count=2,since=clock}}),"below threshold")
+            check(Pick.routingAdvice(failed),"distinct native refusals "..failed.reason.." "..tostring(failed.probes))
+            local repeatFailure={done=true,reason=failed.reason,gpsFailures={count=3,since=clock}}
+            check(not Pick.routingAdvice(repeatFailure),"advice cooldown")
+            clock+=181
+            check(not Pick.routingAdvice(repeatFailure),"stale refusals")
+            repeatFailure.gpsFailures.since=clock
+            check(Pick.routingAdvice(repeatFailure),"fresh outage after cooldown")
+        end
     end
     fault=nil
     local before=issued

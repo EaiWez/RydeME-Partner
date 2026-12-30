@@ -242,7 +242,7 @@ taxi.offer=function()
 end
 for _,scenario in {
     {"App",2},{"App",3},{"App",1},{"App",3,"blocked"},
-    {"Stand",2,5585},{"Stand",1,6185},{"Stand",3,5609},
+    {"Stand",2,5585},{"Stand",1,6185,"counter"},{"Stand",3,5609},
     {"Street",1,6265,"refuse"},{"Street",3,6289,"counter"},
     {"Street",2,6657},{"Street",1,6665},{"Street",1,6305,"depart"},
 } do
@@ -312,9 +312,9 @@ for _,scenario in {
     local before=reads
     pickup,dest=offer.pickup,offer.dest
     local original,declines=info.gross,Stats.now.declined
-    check((info.clue~=nil)==(source=="Street"),"one speaker on street only")
+    check((info.clue~=nil)==(source~="App"),"one speaker per curb offer")
     local native=require("rydeme/ui/prompt")
-    check(native.hasFare()==(source=="Street"),"native fare controls only on street hails")
+    check(native.hasFare()==(source~="App"),"native fare controls on curb offers")
     if scenario[4]=="depart" then
         speed=7
         Offer.respond(offer,"accept")
@@ -324,13 +324,21 @@ for _,scenario in {
         check(credits==paid and Stats.now.declined==declines and Ride.on_shift(),"drive-away safe withdrawal")
         continue
     end
-    if refuse or (source=="Street" and n==2) then
+    if refuse or (source~="App" and n==2) then
         local function tap(key)
             buttons[key]=true frame(.05) frame(.05)
             buttons[key]=false frame(.05)
         end
         frame(.05)
-        check(words[0xBF03BCA5]=="Change fare" and words[0x26806143]=="Select meter (+0%)" and offer.card.info.note:find("Street hail",1,true),"right side only")
+        check(words[0xBF03BCA5]=="Change fare (D-pad L/R)" and words[0x26806143]=="Select meter (+0%)" and offer.card.info.note:find(if source=="Stand" then "Taxi stand" else "Street pickup",1,true),"right side only")
+        local connected,edge=vise.input.pad_connected,vise.input.pad_just_pressed
+        vise.input.pad_connected=function() return true end
+        for _,key in {"DPAD_RIGHT","DPAD_LEFT"} do
+            vise.input.pad_just_pressed=function(k) return k==key end
+            frame(.05)
+            check(offer.fareStep==(if key=="DPAD_RIGHT" then 1 else 0) and Offer.pending(),"D-pad "..key)
+        end
+        vise.input.pad_connected,vise.input.pad_just_pressed=connected,edge
         for i=1,3 do
             tap(5)
             check(offer.fareStep==i and words[0x26806143]==string.format("Select $%d fixed (+%.1f%%)",original+i*5,500*i/original),"native fixed step "..i)
@@ -345,7 +353,7 @@ for _,scenario in {
         table.clear(lines)
         open()
         frame(.4)
-        check(lines[info.clue] and lines["Use meter"],"street passenger and metered choice on phone")
+        check(lines[info.clue] and lines["Use meter"],"curb passenger and metered choice on phone")
         for i=1,3 do
             move(39)
             frame(.1)
@@ -380,7 +388,7 @@ for _,scenario in {
         check(job.phase=="pickup" or (source=="Stand" and (job.phase=="find" or job.phase=="wait")),"ordinary pickup phase")
     end
     check(job.info.pax==info.pax and job.ticket.pair==(n>1) and job.ticket.name=="RydeTaxi","accepted party")
-    local extra=if source=="Street" then (if scenario[4] then 15 else 0) else nil
+    local extra=if source~="App" then (if scenario[4] then 15 else 0) else nil
     check(job.ticket.counter==extra and job.ticket.gross==original+(extra or 0) and table.isfrozen(job.ticket),"first response locked")
     check(job.ticket.rate==1 and job.ticket.gross==Pay.estimate(job.ticket.meters,info.surge)+info.supplement+(extra or 0),"standard base and one supplement")
     local function drive(to)

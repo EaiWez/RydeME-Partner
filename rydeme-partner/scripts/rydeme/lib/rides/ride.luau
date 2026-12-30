@@ -738,7 +738,7 @@ local function offer(sh: Shift, p: Plan)
             route..="~n~Estimated distance"
         end
         card.displayPurpose=card.taxiSource.." / "..card.displayPurpose
-        if p.taxiSource=="Street" then
+        if p.taxiSource=="Street" or p.taxiSource=="Stand" then
             p.quote=table.clone(quote)
             p.quote.deal=Taxi.offer()
             card.clue=p.quote.deal.clue
@@ -822,7 +822,7 @@ local function validateOffer(answer:string,balance:any):string?
             or (p.taxiSource and not Curb.valid(sh.cab,p.pick.result)) then return "withdraw" end
         if answer=="counter" then
             local deal=p.quote.deal
-            if p.taxiSource~="Street" or not deal or deal.asked or (balance~=5 and balance~=10 and balance~=15) then return nil end
+            if (p.taxiSource~="Street" and p.taxiSource~="Stand") or not deal or deal.asked or (balance~=5 and balance~=10 and balance~=15) then return nil end
             if not Taxi.counter(deal,balance) then return "refused" end
             p.info.gross+=deal.extra
             p.info.amount="$"..p.info.gross
@@ -960,6 +960,9 @@ local function choose_pickup(sh: Shift, dt: number)
         plan_cancel(p)
         if sh.survey then sh.survey.finish("Failed",p.reason or "No checked survey route") return end
         retry_search(sh,p.help or p.reason or "No matching route / Try again")
+        if Pick.routingAdvice(p) then
+            Journal.notify("GPS routing unavailable","If job offers stop, restart GTA VI.",true)
+        end
         return
     end
     if p.taxiSource~="Street" and U.clock < (sh.offer_at or 0) then

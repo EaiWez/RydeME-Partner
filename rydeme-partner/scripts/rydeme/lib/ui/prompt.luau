@@ -99,10 +99,10 @@ function M.setFare(gross:number,step:number):boolean
     return applied
 end
 
-function M.offer(street: boolean?): boolean
+function M.offer(negotiable: boolean?): boolean
     M.clear()
-    if street and not previous and not following then
-        for i,words in {"Change fare","Select meter (+0%)","Decline"} do
+    if negotiable and not previous and not following then
+        for i,words in {"Change fare (D-pad L/R)","Select meter (+0%)","Decline"} do
             local ok,set=call("VISE::_SET_TEXT_LABEL","u32,str->b",FARE_LABELS[i],words)
             if not ok or set~=true then break end
             borrowed=i
@@ -203,10 +203,26 @@ function M.valid(): boolean
     return true
 end
 
+local function fareDirection(key:string):boolean
+    local pad=vise.input :: any
+    if pad.pad_just_pressed and pad.pad_connected and pad.pad_connected() then
+        was_down[key]=nil
+        return pad.pad_just_pressed(key)==true
+    end
+    local down=gameDown(0,controls[key]) or gameDown(2,controls[key])
+    local edge=down and was_down[key]==false
+    was_down[key]=down
+    return edge
+end
+
 function M.answer(): string?
     local yes = pressed(accept_id, "accept")
     local change = pressed(fare_id,"fare")
     if pressed(decline_id, "decline") then return "decline" end
+    if fare_id then
+        local left,right=fareDirection("DPAD_LEFT"),fareDirection("DPAD_RIGHT")
+        if left~=right then return if left then "lower" else "higher" end
+    end
     if change then return "cycle" end
     return if yes then "accept" else nil
 end
