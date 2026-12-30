@@ -2,7 +2,7 @@
 
 [Research register](README.md) · [Master Coordination](../ai/MASTER-COORDINATION.md) · [Master Specification](../ai/master-specification.md)
 
-The owner adopted this workflow on 26 December 2026. Use it for every RydeME Partner research assignment. Each assignment listed in the register owns one topic folder. The publication coordinator maintains the central register and shared references, reviews the public material and integrates contributions one at a time.
+The owner adopted this workflow on 26 December 2026. Use it for every RydeME Driver research assignment. Each assignment listed in the register owns one topic folder. The publication coordinator maintains the central register and shared references, reviews the public material and integrates contributions one at a time.
 
 ## Research owner
 

@@ -34,7 +34,7 @@ local function banner(title,body)
     end
     if not supported then return false end
     local result=vise.native.call(nativeName,"u32,buf,buf,buf,u32,u64,u32->u32",
-        vise.joaat("rydeme_partner"),cstr("RydeME Partner"),cstr(I18n.t(title)),cstr(I18n.t(body)),0,icon,4000)
+        vise.joaat("rydeme_partner"),cstr("RydeME Driver"),cstr(I18n.t(title)),cstr(I18n.t(body)),0,icon,4000)
     return if type(result)=="number" and result>0 then result else nil
 end
 

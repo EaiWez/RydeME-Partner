@@ -62,7 +62,7 @@ for i,tool in P.tools do
     choices[i]=(type(value)=="string" and table.find(tool[2],value)) or tool[3]
 end
 if read and type(saved)=="table" then
-    vise.log("[RydeME Partner] Developer preferences restored / "..P.tools[3][2][choices[3]]
+    vise.log("[RydeME Driver] Developer preferences restored / "..P.tools[3][2][choices[3]]
         .." / "..P.tools[5][2][choices[5]].." / "..P.tools[8][2][choices[8]].." / "..P.tools[12][2][choices[12]])
 end
 function P.defaults()

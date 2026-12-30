@@ -1,6 +1,6 @@
-# RydeME Partner v0.5.1
+# RydeME Driver v0.5.1
 
-RydeME Partner v0.5.1 includes the shared libraries needed to open the RydeME phone app. The manual ZIP contains one `scripts` folder with RydeME Partner, all 45 VISE 0.9.7 Luau libraries and license files. It contains no installer, profiles or settings.
+RydeME Driver v0.5.1 includes the shared libraries needed to open the RydeME phone app. The manual ZIP contains one `scripts` folder with RydeME Driver, all 45 VISE 0.9.7 Luau libraries and license files. It contains no installer, profiles or settings.
 
 [Download the Windows ZIP](https://github.com/diskondire/RydeME-Partner/releases/download/v0.5.1/RydeME-Partner-0.5.1.zip)
 
@@ -17,7 +17,7 @@ Use GTA VI 1.0.2.1 with **VISE 0.9.7** installed. This ZIP includes version-spec
 
 1. Close the game and launcher. Back up the entire `scripts` folder, including hidden receipts and `.data`, and your story saves.
 2. Extract `RydeME-Partner-0.5.1.zip`. Merge its `scripts` folder into the game folder beside `vise-bundle.json`. Allow matching files to be overwritten. Keep unrelated files and folders in place.
-3. Check that `scripts/rdyeme_partner.luau` and `scripts/lib/vise_helpers.luau` exist. Launch the game and look for `phone app RydeME Partner` in `vise.log`, then open RydeME on the phone.
+3. Check that `scripts/rdyeme_partner.luau` and `scripts/lib/vise_helpers.luau` exist. Launch the game and look for `phone app RydeME Driver` in `vise.log`, then open RydeME on the phone.
 
 **Existing installer users** — A manual copy changes files tracked by your previous installer. Keep your backup and restore the matching scripts and receipt before using that installer again.
 

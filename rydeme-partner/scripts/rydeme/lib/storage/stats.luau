@@ -1,5 +1,5 @@
 --!strict
--- RydeME Partner's totals (rides, distance, money, the best run of rides in a row, the game day's rides and money, rides per
+-- RydeME Driver's totals (rides, distance, money, the best run of rides in a row, the game day's rides and money, rides per
 -- area), kept in the story save: VISE writes them as a blob of the save, so they belong to a save like the money,
 -- and a save without them starts at 0.
 
@@ -852,7 +852,7 @@ function M.tick(): boolean
             why = "not_read"
         elseif type(legacy) == "string" then
             data = legacy
-            U.log("loaded legacy RydeME Partner Stats into memory")
+            U.log("loaded legacy RydeME Driver Stats into memory")
         end
     end
     M.last = ""

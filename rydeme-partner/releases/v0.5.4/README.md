@@ -1,4 +1,4 @@
-# RydeME Partner v0.5.4
+# RydeME Driver v0.5.4
 
 ## What's new in v0.5.4
 

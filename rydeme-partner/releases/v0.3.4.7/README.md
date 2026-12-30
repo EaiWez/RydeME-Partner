@@ -1,4 +1,4 @@
-# RydeME Partner v0.3.4.7
+# RydeME Driver v0.3.4.7
 
 Experimental Windows release for GTA VI with VISE. This build improves passenger spawning and boarding, including a fallback when the second rider cannot find a suitable pavement position.
 

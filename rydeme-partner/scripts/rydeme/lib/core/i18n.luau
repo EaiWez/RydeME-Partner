@@ -1,5 +1,5 @@
 --!nonstrict
--- RydeME Partner language layer. English is the source language and the key
+-- RydeME Driver language layer. English is the source language and the key
 -- space: screens keep rendering English source words, and the phone text
 -- renderer translates each word through this module. Dynamic lines are built
 -- with `f(template, ...)`, where `{1}`, `{2}` ... are replaced by arguments.

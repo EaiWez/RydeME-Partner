@@ -1,4 +1,4 @@
-# RydeME Partner
+# RydeME Driver
 
 Use `develop` by default for development, testing, research and documentation. Select that ref explicitly in GitHub tools. Keep `main` unchanged until the owner approves stable integration and release. Do not create testing branches.
 

@@ -1,6 +1,6 @@
 # Offline fare payout comparison
 
-26 December 2026 · RydeME Partner v0.5.5-dev.14 · All 16 offline cases executed · **Recommendation to defer migration**
+26 December 2026 · RydeME Driver v0.5.5-dev.14 · All 16 offline cases executed · **Recommendation to defer migration**
 
 Source · `develop` at [`6872c28116b78c23337abf8daf023da16b013fd8`](https://github.com/diskondire/RydeME-Partner/commit/6872c28116b78c23337abf8daf023da16b013fd8)
 

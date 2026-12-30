@@ -1,4 +1,4 @@
-# RydeME Partner v0.5.5
+# RydeME Driver v0.5.5
 
 **Windows · GTA VI 1.0.2.1 · Full VISE 1.0.0 runner**
 

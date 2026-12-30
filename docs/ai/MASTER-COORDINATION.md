@@ -1,4 +1,4 @@
-# RydeME Partner — Master Coordination
+# RydeME Driver — Master Coordination
 
 **v0.7 · Stable release · 30 December 2026** · [Manual ZIP](../../rydeme-partner/releases/v0.7/) · [Verified results and limitations](../testing/0.7-uat.md). The runtime reports v0.7.0. The native demand map and alerts default on while retaining explicit opt-outs. Keep the showcase gallery and featured links. Continue development on develop. Keep Taxi isolated.
 
@@ -50,7 +50,7 @@ The development line starts at the former dev.14 tip. Each row preserves the exa
 
 ## v0.5.6 coordination
 
-The owner designated **RydeME Partner Central Publication and Coordination** as the main point of contact for v0.5.6. Route agent findings, scope questions, dependencies and proposed changes through this coordinator for consolidation and owner review. The owner retains final say. This assignment is specific to v0.5.6.
+The owner designated **RydeME Driver Central Publication and Coordination** as the main point of contact for v0.5.6. Route agent findings, scope questions, dependencies and proposed changes through this coordinator for consolidation and owner review. The owner retains final say. This assignment is specific to v0.5.6.
 
 **Implementation started on develop.** The owner completed v0.5.5 UAT with exceptions and authorized v0.5.6 implementation after [v0.5.5 shipped](https://github.com/diskondire/RydeME-Partner/releases/tag/v0.5.5). Start from the synchronized baseline `68c6731`. Follow both [approved benefits mockups](../ui-preview/v0.5.6/README.md) and the [12 decisions](0.5.6-owner-review.md). Keep deployment, native acceptance and release separate.
 

@@ -1,5 +1,5 @@
 --!strict
--- RydeME Partner's helpers: native calls, the log, HUD texts, positions. The main script advances `M.clock` each tick (log lines
+-- RydeME Driver's helpers: native calls, the log, HUD texts, positions. The main script advances `M.clock` each tick (log lines
 -- and text timing read it).
 local H = require("vise_helpers")
 
@@ -18,7 +18,7 @@ local function checked(name: string, ok: boolean, ...: any): (boolean, ...any)
         local key = name .. ": " .. tostring((...))
         if not failures[key] then
             failures[key] = true
-            vise.log("[RydeME Partner] " .. key)
+            vise.log("[RydeME Driver] " .. key)
         end
     end
     return ok, ...
@@ -29,7 +29,7 @@ local function call(name: string, sig: string, ...: any): (boolean, ...any)
 end
 
 local function log(text: string)
-    vise.log(string.format("[RydeME Partner] [%.1f] %s", M.clock, text))
+    vise.log(string.format("[RydeME Driver] [%.1f] %s", M.clock, text))
 end
 
 -- Text without taking the controls (the hint box and the tip notice take them).

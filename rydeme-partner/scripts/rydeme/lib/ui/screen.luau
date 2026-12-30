@@ -386,7 +386,7 @@ end
 local function settings(a: number)
     if systemOpen then
         label(LEFT,165,"System Information",38,610,WHITE,a)
-        local rows={I18n.f("RydeME Partner v{1}",Config.version),"VISE bundle / game: Unknown",
+        local rows={I18n.f("RydeME Driver v{1}",Config.version),"VISE bundle / game: Unknown",
             I18n.f("Luau plugin: {1}",pluginVersion),I18n.f("Profiles: {1}",I18n.t(Stats.storageStatus())),
             I18n.f("Config: {1}",I18n.t(Pref.status)),I18n.f("Last reload: {1}",I18n.t(Pref.lastReload)),
             "Updates: Offline / latest unknown","Check GitHub Releases manually"}
@@ -437,7 +437,7 @@ local function settings(a: number)
             Guard.markChoice("defaults",a)
         else glyph("chevron",615,y,28,WHITE,a) end
         if on then
-            hint=if id==-3 then "Versions, profiles and configuration" elseif autoMode then "Use the Developer test profile instead of the current driver" elseif id==-4 then "Language for RydeME Partner" elseif item then item[4] elseif id==-1 then "Answers about driving with RydeME."
+            hint=if id==-3 then "Versions, profiles and configuration" elseif autoMode then "Use the Developer test profile instead of the current driver" elseif id==-4 then "Language for RydeME Driver" elseif item then item[4] elseif id==-1 then "Answers about driving with RydeME."
                 elseif id==0 then "Phone display, dispatch, fares and penalties"
                 elseif restoring then "Select again to reset global settings. Back cancels."
                 else "Keep driver records and booking preferences"

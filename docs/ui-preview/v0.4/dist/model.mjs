@@ -1,5 +1,5 @@
 /**
- * RydeME Partner v0.4 menu prototype state.
+ * RydeME Driver v0.4 menu prototype state.
  * All records and driving events in this module are illustrative preview data.
  * Runtime events can later be adapted to this state without moving trip logic
  * into individual phone pages.

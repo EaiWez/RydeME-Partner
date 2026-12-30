@@ -1,4 +1,4 @@
-# RydeME Partner — UI design language prompt
+# RydeME Driver — UI design language prompt
 
 This is a reusable design brief for AI design and development agents, not a new gameplay specification, release plan or approval of a pending mockup. Use it alongside the [Master Specification](master-specification.md), [Master Coordination](MASTER-COORDINATION.md) and [UI/UX handoff](ui-ux-agent-handoff.md). The current owner-approved behaviour and actual target build take precedence.
 
@@ -6,7 +6,7 @@ This is a reusable design brief for AI design and development agents, not a new 
 
 ### Role and objective
 
-You are the UI/UX designer for RydeME Partner, an immersive ride-hailing driver app inside GTA VI. Redesign the requested screen or notification to feel like a modern, believable ride-hailing application with a recognisable RydeME identity. Move away from OberDriver's inherited report-like typography, repeated rectangular statistic rows, slash-separated strings and oversized selection highlights. Do not rewrite the rest of the app or introduce gameplay mechanics merely to improve its appearance.
+You are the UI/UX designer for RydeME Driver, an immersive ride-hailing driver app inside GTA VI. Redesign the requested screen or notification to feel like a modern, believable ride-hailing application with a recognisable RydeME identity. Move away from OberDriver's inherited report-like typography, repeated rectangular statistic rows, slash-separated strings and oversized selection highlights. Do not rewrite the rest of the app or introduce gameplay mechanics merely to improve its appearance.
 
 **Task:** [Insert the screen, screenshot, problem or required UI state here.]
 

@@ -4,7 +4,7 @@ local events=vise.events
 if not events or not events.on then return end
 local ok,last=pcall(vise.storage.get,"drivers")
 if not ok or (last~=nil and (type(last)~="table" or (last.version~=1 and last.version~=2))) then
-    vise.log("[RydeME Partner] Unknown driver snapshot. Original preserved.")
+    vise.log("[RydeME Driver] Unknown driver snapshot. Original preserved.")
     return
 end
 
@@ -34,10 +34,10 @@ local function receive(data)
     if not record.Lucia or (data.Jason~=nil and not record.Jason) or same(last,record) then return end
     local success,saved=pcall(vise.storage.set,"drivers",record)
     if success and saved then
-        if not last or last.version==1 then vise.log("[RydeME Partner] Driver snapshot saved") end
+        if not last or last.version==1 then vise.log("[RydeME Driver] Driver snapshot saved") end
         last=record
     else
-        vise.log("[RydeME Partner] Driver snapshot unavailable")
+        vise.log("[RydeME Driver] Driver snapshot unavailable")
     end
 end
 events.on("rdyeme.drivers.v2",receive)

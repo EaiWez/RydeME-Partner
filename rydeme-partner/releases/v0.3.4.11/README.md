@@ -1,8 +1,8 @@
-# RydeME Partner v0.3.4.11
+# RydeME Driver v0.3.4.11
 
 **Experimental Windows baseline · GTA VI 1.0.2.1 · VISE 0.9.5 or 0.9.1**
 
-Download [the RydeME Partner 0.3.4.11 ZIP](RdyeMePartner-0.3.4.11.zip) under Assets for manual installation. A complete VISE installation is required. The ZIP leaves shared SDK libraries untouched.
+Download [the RydeME Driver 0.3.4.11 ZIP](RdyeMePartner-0.3.4.11.zip) under Assets for manual installation. A complete VISE installation is required. The ZIP leaves shared SDK libraries untouched.
 
 ## Changes
 

@@ -1,6 +1,6 @@
 --!strict
 -- Phone input hotfix: handle current offers and trip controls on a freshly submitted phone display.
--- RydeME Partner: drive fares in any road vehicle; the phone app signs the driver in and out.
+-- RydeME Driver: drive fares in any road vehicle; the phone app signs the driver in and out.
 
 local Services = require("rydeme/economy/services")
 local Demand = require("rydeme/dispatch/demand")
@@ -510,4 +510,4 @@ end)
 
 Pick.load_saved()
 vise.log(string.format("[%s] v%s loaded (armaku base 0.5.0), session %d / RydeVans opt-in", Text.TITLE, require("rydeme/core/config").version, Pick.session))
-vise.log("[RydeME Partner] RydeVans dispatch=shared placement=group boarding=group exit=shared placementV2=RydeVans radii=3/6/10 recovery=shared readiness=timed boardingMode=progressive lead=local search=near-path-compact-wide boardingRecovery=bounded bookings=random terminals=3 hotels=6")
+vise.log("[RydeME Driver] RydeVans dispatch=shared placement=group boarding=group exit=shared placementV2=RydeVans radii=3/6/10 recovery=shared readiness=timed boardingMode=progressive lead=local search=near-path-compact-wide boardingRecovery=bounded bookings=random terminals=3 hotels=6")

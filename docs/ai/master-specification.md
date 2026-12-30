@@ -1,4 +1,4 @@
-# RydeME Partner master specification
+# RydeME Driver master specification
 
 ## Repository policy
 

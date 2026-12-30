@@ -1,4 +1,4 @@
-# RydeME Partner
+# RydeME Driver
 
 ## v0.8 · Multilanguage, automatic driver and new branding
 
@@ -291,7 +291,7 @@ Long-distance fare incentives remain disabled pending approval of rates and bala
 
 ## 0.4.0-dev.7
 
-- Recover missed phone launches on foot by checking the selected home slot against the registered RydeME Partner app. Preserve stock Settings and vehicle eligibility checks.
+- Recover missed phone launches on foot by checking the selected home slot against the registered RydeME Driver app. Preserve stock Settings and vehicle eligibility checks.
 - Use the native HUD for Previous page and Next page. Remove directional captions across the phone menus.
 - Darken phone backgrounds and cards while preserving text, logos, vehicle photos and focus highlights. Shorten Safety text to keep both lines visible.
 - Support managed upgrades and rollback from dev.6.
@@ -331,7 +331,7 @@ Long-distance fare incentives remain disabled pending approval of rates and bala
 
 ## 0.4.0-dev.1
 
-- Use the supplied circular RydeME Partner launcher and HUD logo. Show the approved square logo, wordmark, sunset and driver portraits inside the phone.
+- Use the supplied circular RydeME Driver launcher and HUD logo. Show the approved square logo, wordmark, sunset and driver portraits inside the phone.
 - Open the Driver guide on first use. Compare five membership tiers in Career, check pickup protection and dispatch details, and browse Activity by rides, earnings or insights.
 - Display today's trip time when recorded. Preserve an unknown duration for an older save until the next game day.
 - Open Settings before choosing a driver or from Home. Choose how often the driver chooser appears. Keep Fuel & repair on Home.

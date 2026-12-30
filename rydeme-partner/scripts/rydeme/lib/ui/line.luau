@@ -1,5 +1,5 @@
 --!strict
--- The line at the bottom, one owner for all of RydeME Partner's words there: each part puts up and takes off only its own.
+-- The line at the bottom, one owner for all of RydeME Driver's words there: each part puts up and takes off only its own.
 
 local U = require("rydeme/core/util")
 local I18n = require("rydeme/core/i18n")

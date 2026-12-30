@@ -1,5 +1,5 @@
 --!strict
--- RydeME Partner's words from the game's own text labels, in the language the game shows (VISE::_GET_TEXT_LABEL reads them;
+-- RydeME Driver's words from the game's own text labels, in the language the game shows (VISE::_GET_TEXT_LABEL reads them;
 -- ~1~ is filled here). Without that native the English words stand in.
 
 local U = require("rydeme/core/util")

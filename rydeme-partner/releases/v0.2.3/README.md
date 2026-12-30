@@ -1,8 +1,8 @@
-# RydeME Partner v0.2.3 · Career update
+# RydeME Driver v0.2.3 · Career update
 
 **Release candidate for Windows.** The existing Vice Neon layout and service names remain in place. This bundles the v0.2.1 fixes and career changes in a single installer. No intermediate 0.2.2 install is needed.
 
-[Download the RydeME Partner 0.2.3 installer](RdyeMePartner-0.2.3.py) · [Setup and rollback](../../README.md) · [Credits](../../README.md#credits)
+[Download the RydeME Driver 0.2.3 installer](RdyeMePartner-0.2.3.py) · [Setup and rollback](../../README.md) · [Credits](../../README.md#credits)
 
 ## Highlights
 
@@ -19,7 +19,7 @@
 - [ ] Accept, decline and expire separate offers. Review Career → Partner programme.
 - [ ] Lose a wanted level and check the countdown and manual return online.
 - [ ] Compare the fifth daily and twentieth weekly fare, receipt and bank balance. Check for one credit.
-- [ ] Check busy pickups for stutters. Include the relevant RydeME Partner lines from vise.log in reports.
+- [ ] Check busy pickups for stutters. Include the relevant RydeME Driver lines from vise.log in reports.
 
 Offline tests passed. Live gameplay is pending. Passenger creation may still briefly hitch. Back up your scripts and use a separate save for testing.
 

@@ -1,4 +1,4 @@
-RydeME Partner v0.5.5-dev.10 | NPC-Wardrobe integration
+RydeME Driver v0.5.5-dev.10 | NPC-Wardrobe integration
 
 HISTORICAL WARDROBE PLAN · 25 December 2026
 For current decisions use docs/ai/master-specification.md and

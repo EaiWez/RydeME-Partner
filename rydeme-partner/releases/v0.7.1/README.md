@@ -1,4 +1,4 @@
-# RydeME Partner
+# RydeME Driver
 
 ## v0.7.1 booking diagnostics
 

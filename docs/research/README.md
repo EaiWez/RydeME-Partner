@@ -1,4 +1,4 @@
-# RydeME Partner research register
+# RydeME Driver research register
 
 ## v0.6.1-dev.2 consolidation · 27 December 2026
 

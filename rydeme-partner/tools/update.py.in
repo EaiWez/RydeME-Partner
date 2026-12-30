@@ -1,4 +1,4 @@
-r"""RydeME Partner @VERSION@ | Windows | VISE 1.0.0
+r"""RydeME Driver @VERSION@ | Windows | VISE 1.0.0
 Close GTA VI and your launcher first. Keep this file for rollback.
 Supports verified managed installs, manual 0.5.1-R1 and the dev.1 through dev.9 and stable 0.5.2 baselines, plus 0.5.3-dev.1 and stable 0.5.4 through 0.5.6.
 Your mod preferences and ride history follow the active version.
@@ -99,7 +99,7 @@ def manual_version(scripts, manifests):
             return manifests[version][key] == digest(read(scripts/key) or b"")
         matches = [v for v in matches if config_matches(v)]
     if len(matches) != 1:
-        raise ValueError("Unrecognised RydeME Partner files. Back up your scripts before checking the installed version.")
+        raise ValueError("Unrecognised RydeME Driver files. Back up your scripts before checking the installed version.")
     return matches[0]
 
 
@@ -107,7 +107,7 @@ def describe(version):
     if version == OLD:
         return "legacy driver 0.1.5.2"
     if version.startswith(".rdyeme-"):
-        return "RydeME Partner " + version[len(".rdyeme-"):-len(".json")]
+        return "RydeME Driver " + version[len(".rdyeme-"):-len(".json")]
     return version or "clean install target"
 
 
@@ -154,7 +154,7 @@ def plan(root):
         if (scripts.parent/"packages"/name/"vise.mod.json").exists():
             raise ValueError(f"Move packages/{name} outside the game folder first. It takes precedence over scripts.")
     if inspect(scripts/"ober_driver.luau") is not None:
-        raise ValueError("Disable the original driver script before installing RydeME Partner.")
+        raise ValueError("Disable the original driver script before installing RydeME Driver.")
     manifests, current = package()
     # Reject redirected parents even during read-only verification.
     module_dirs = sorted({str(Path(k).parent) for k in current if k.startswith("lib/rydeme/")})
@@ -304,7 +304,7 @@ def apply(root, action):
         raise
     if reverse:
         return f"Restored and verified {describe(last)}." if last else "Uninstalled. Driver data retained."
-    return "Installed and verified RydeME Partner @VERSION@."
+    return "Installed and verified RydeME Driver @VERSION@."
 
 
 SCHEMA = @SCHEMA@

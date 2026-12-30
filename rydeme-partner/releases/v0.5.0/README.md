@@ -1,4 +1,4 @@
-# RydeME Partner v0.5.0
+# RydeME Driver v0.5.0
 
 [Download the Windows installer ZIP](https://github.com/diskondire/RydeME-Partner/releases/download/v0.5.0/RydeME-Partner-0.5.0.zip)
 

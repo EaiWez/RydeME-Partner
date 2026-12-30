@@ -4,7 +4,7 @@ For future gameplay changes, first compare the corresponding source by armaku-mo
 
 ## 0.4.0-dev.1 phone and dispatch
 
-Compared the local upstream 0.5.0 snapshot in [screen](../upstream/scripts/lib/ober_screen.luau), [app](../upstream/scripts/lib/ober_app.luau), [ride](../upstream/scripts/lib/ober_ride.luau) and [pay](../upstream/scripts/lib/ober_pay.luau). Upstream displays a shift action and totals and uses a base plus distance fare. RydeME Partner adds the four-tab phone, an online waiting state before cab dispatch and a display mapping for the existing service IDs. Keep the R3 ticket, seat checks, shared-offer deadline and single settlement. The 0.4 label merge selects Economy for new RydeGo quotes and leaves historical multipliers intact.
+Compared the local upstream 0.5.0 snapshot in [screen](../upstream/scripts/lib/ober_screen.luau), [app](../upstream/scripts/lib/ober_app.luau), [ride](../upstream/scripts/lib/ober_ride.luau) and [pay](../upstream/scripts/lib/ober_pay.luau). Upstream displays a shift action and totals and uses a base plus distance fare. RydeME Driver adds the four-tab phone, an online waiting state before cab dispatch and a display mapping for the existing service IDs. Keep the R3 ticket, seat checks, shared-offer deadline and single settlement. The 0.4 label merge selects Economy for new RydeGo quotes and leaves historical multipliers intact.
 
 ## Current development baseline
 

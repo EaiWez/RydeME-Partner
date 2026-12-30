@@ -1,5 +1,5 @@
 --!strict
--- RydeME Partner's screen inside the phone: a display surface of ours put on the phone in the hand, drawn every frame with
+-- RydeME Driver's screen inside the phone: a display surface of ours put on the phone in the hand, drawn every frame with
 -- sprites of our own pictures (as VICEHUSTLING's TRAP app does). Needs VISE ticking every game frame (0.6.0,
 -- game_tick = frame): a frame without the sprites shows the surface empty.
 -- 1.0.2.1: _ALLOCATE_RENDER_TARGET i32,i32,i32,b->i32 (690 x 1206 as the phone's), _UPDATE_RENDER_TARGET_ON_ENTITY

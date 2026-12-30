@@ -1,4 +1,4 @@
-RydeME Partner 0.5.5 | GTA VI 1.0.2.1 | Windows | VISE 1.0.0
+RydeME Driver 0.5.5 | GTA VI 1.0.2.1 | Windows | VISE 1.0.0
 
 Extract the ZIP outside the game. Install the complete VISE 1.0.0 runner
 separately. Close the game, launcher and settings watcher. Back up your

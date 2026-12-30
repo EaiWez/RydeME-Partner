@@ -1,4 +1,4 @@
-# RydeME Partner v0.4 — approved UI preview
+# RydeME Driver v0.4 — approved UI preview
 
 This folder contains the complete, portable browser prototype for development review: application source, styles, artwork, and the existing state-model tests.
 

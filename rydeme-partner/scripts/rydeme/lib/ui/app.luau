@@ -1,5 +1,5 @@
 --!strict
--- RydeME Partner's phone app: a tile that opens a borrowed Settings screen with RydeME Partner's words.
+-- RydeME Driver's phone app: a tile that opens a borrowed Settings screen with RydeME Driver's words.
 
 local U = require("rydeme/core/util")
 local I18n = require("rydeme/core/i18n")

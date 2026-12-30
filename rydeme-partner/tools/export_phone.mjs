@@ -62,7 +62,7 @@ mkdirSync('dist/svg',{recursive:true})
 pages.forEach((name,i)=>{
   if (!frames[i].some(element=>element.startsWith('<text'))) throw Error('Missing text in '+name)
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="690" height="1206" viewBox="0 0 690 1206" font-family="Inter,Segoe UI,Arial,sans-serif">
-  <title>RydeME Partner · ${name}</title>
+  <title>RydeME Driver · ${name}</title>
   <defs><image id="art" width="${sw}" height="${sh}" xlink:href="data:image/png;base64,${base}"/>${[...filters[i].values()].join("")}</defs>
   ${frames[i].join('\n  ')}
 </svg>`

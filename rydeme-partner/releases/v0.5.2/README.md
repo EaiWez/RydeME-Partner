@@ -1,4 +1,4 @@
-# RydeME Partner v0.5.2
+# RydeME Driver v0.5.2
 
 [Combined Windows ZIP](RydeME-Partner-0.5.2.zip) · [Checksum](SHA256SUMS.txt)
 

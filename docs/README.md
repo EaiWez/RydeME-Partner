@@ -1,4 +1,4 @@
-# RydeME Partner documentation
+# RydeME Driver documentation
 
 [v0.7 release verification](testing/0.7-uat.md) · [v0.6.2 hotfix and owner UAT](testing/0.6.2-uat.md) · [Changelog](../CHANGELOG.md)
 

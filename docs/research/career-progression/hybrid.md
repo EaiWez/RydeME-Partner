@@ -1,6 +1,6 @@
 # Hybrid cancellation limits across five tiers
 
-**RydeME Partner · v0.5.6 Career & Progression · Discussion only · 26 December 2026**
+**RydeME Driver · v0.5.6 Career & Progression · Discussion only · 26 December 2026**
 
 **I recommend the weekly allowance for general progression.** In the main week the hybrid blocked a second same-day cancellation for Gold drivers in 45.3% of weeks, yet protected just as many cancellations by week’s end. Its earnings differed from weekly by less than one cent per minute at every tier. The case for hybrid is specifically to limit how quickly drivers can spend protection. It can reduce flexibility for players who concentrate their driving in a single day.
 

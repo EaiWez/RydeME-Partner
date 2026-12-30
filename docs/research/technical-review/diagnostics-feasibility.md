@@ -4,7 +4,7 @@
 
 **Phase 0 complete · Native validation pending.** A removable Luau test runner looks feasible for an authorized, running GTA VI session. First prove that Codex can start, monitor and cancel a harmless test with the phone and menus closed. No suite was built or approved for implementation.
 
-**Baseline.** RydeME Partner `develop` at [`68e9c25612670279e050dd6ba8ca034f6a60628d`](https://github.com/diskondire/RydeME-Partner/commit/68e9c25612670279e050dd6ba8ca034f6a60628d), GTA VI 1.0.2.1 and [VISE 0.9.10](https://github.com/letilav0/VISE/tree/331c34c436040ece900668ce9da5e3d89cd6210f). The merged `rydeme-partner` tree matches the reviewed `v0.5.5-dev.14` checkpoint.
+**Baseline.** RydeME Driver `develop` at [`68e9c25612670279e050dd6ba8ca034f6a60628d`](https://github.com/diskondire/RydeME-Partner/commit/68e9c25612670279e050dd6ba8ca034f6a60628d), GTA VI 1.0.2.1 and [VISE 0.9.10](https://github.com/letilav0/VISE/tree/331c34c436040ece900668ce9da5e3d89cd6210f). The merged `rydeme-partner` tree matches the reviewed `v0.5.5-dev.14` checkpoint.
 
 ## Proposed design
 

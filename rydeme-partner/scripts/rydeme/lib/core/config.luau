@@ -14,7 +14,7 @@ return {
     wardrobePhaseOne = false,
     wardrobePilot = true,
     version = "0.8.0",
-    title = "RydeME Partner",
+    title = "RydeME Driver",
     rideName = function(id: string?): string
         if not id then return "--" end
         return labels[id] or id

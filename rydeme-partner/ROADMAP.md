@@ -1,4 +1,4 @@
-# RydeME Partner roadmap
+# RydeME Driver roadmap
 
 The live [Trello board](https://trello.com/b/7eM3HZRl/gta6-rydeme-partner) is the planning and progress tracker. Milestones and feature priorities may change; planned work is not a release commitment.
 

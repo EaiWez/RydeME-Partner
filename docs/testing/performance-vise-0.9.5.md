@@ -1,4 +1,4 @@
-# RydeME Partner performance report
+# RydeME Driver performance report
 
 > Historical measurements for **0.4.0** dev.7–dev.10 on VISE 0.9.5. The capture plan and draft reply below belong to that investigation. See [open checks](../ai/master-specification.md#open-checks) for current work.
 
@@ -19,7 +19,7 @@ The 135.23 ms elapsed gap before the rider was ready spans ticks. It is not a me
 
 ## Session 42
 
-**21 December 2026 · Session 42 · RydeME Partner 0.4.0-dev.7 · VISE 0.9.5 · GTA VI 1.0.2.1**
+**21 December 2026 · Session 42 · RydeME Driver 0.4.0-dev.7 · VISE 0.9.5 · GTA VI 1.0.2.1**
 
 **Keep the first-spawn hitch open.** One of four rider requests coincided with a 42.609 ms severe hitch. The log identifies the Luau plugin as the largest contributor. It cannot tell us how much time the creation call itself took. The recurring warnings elsewhere point to a separate area to investigate in VISE Menu.
 
@@ -73,6 +73,6 @@ The same 3,600-frame pickup simulation drew 129,600 sprites in dev.7 and 115,200
 
 ## Suggested reply to VISE issue #378
 
-> We tested RydeME Partner on VISE 0.9.5 and game build 1.0.2.1. Four riders spawned on the first attempt across two group bookings. Immediately after the first request we saw a 42.609 ms severe hitch with 42.545 ms attributed to vise-luau. The next three requests had no adjacent severe warning. This build lacked native-level timings, so we cannot attribute the spike to _CREATE_PED yet. The next build measures preparation, submission, lookup and outfit work separately. Is there a preferred VISE trace for correlating a first-use spike with the cache changes in 83d2dbc?
+> We tested RydeME Driver on VISE 0.9.5 and game build 1.0.2.1. Four riders spawned on the first attempt across two group bookings. Immediately after the first request we saw a 42.609 ms severe hitch with 42.545 ms attributed to vise-luau. The next three requests had no adjacent severe warning. This build lacked native-level timings, so we cannot attribute the spike to _CREATE_PED yet. The next build measures preparation, submission, lookup and outfit work separately. Is there a preferred VISE trace for correlating a first-use spike with the cache changes in 83d2dbc?
 
 The raw game log stays local. Snapshot SHA-256 `7743fe6c9942933c779c89c44987a184bafdfb6bb77b427db81f8613ac1fed9d`.

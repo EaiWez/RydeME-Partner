@@ -87,7 +87,7 @@ def verify(runner, prior=None):
             else:
                 menu(1,"Installed and verified")
             installed = snapshot(game)
-            menu(2,"Verified RydeME Partner "+build.VERSION)
+            menu(2,"Verified RydeME Driver "+build.VERSION)
             assert snapshot(game) == installed
             for name,data in managed.items():
                 assert (scripts/name).read_bytes()==data

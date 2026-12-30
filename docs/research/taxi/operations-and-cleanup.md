@@ -4,7 +4,7 @@
 
 **Recommendation — keep the two-channel release on hold.** The next decision is whether the supported Luau interface can account for every passenger after withdrawal or script replacement. Vehicle eligibility also needs live verification. No RydeTaxi gameplay trial is recorded here. The operating plan and test thresholds below are proposals.
 
-Research baseline was RydeME Partner `develop` at `5696bd270e5880ab93c096895c7d6488519cc202`, GTA VI 1.0.2.1 and published VISE v1.2.0 at `bfa75e3b29f73e7f7b43ed05271ce52b6970d03d`. This review compares source, catalogue controls and upstream fixtures. It adds no implementation.
+Research baseline was RydeME Driver `develop` at `5696bd270e5880ab93c096895c7d6488519cc202`, GTA VI 1.0.2.1 and published VISE v1.2.0 at `bfa75e3b29f73e7f7b43ed05271ce52b6970d03d`. This review compares source, catalogue controls and upstream fixtures. It adds no implementation.
 
 ## What changed after the first review
 

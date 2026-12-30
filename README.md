@@ -1,6 +1,6 @@
-<img src="docs/promo/icon.png" width="144" alt="RydeME Partner">
+<img src="docs/promo/icon.png" width="144" alt="RydeME Driver">
 
-# RydeME Partner
+# RydeME Driver
 
 [**v0.7.1 diagnostic hotfix**](rydeme-partner/releases/v0.7.1/) adds withdrawal reasons for Booking unavailable. [Download manual ZIP](https://github.com/diskondire/RydeME-Partner/raw/refs/heads/main/rydeme-partner/releases/v0.7.1/RydeMe.v0.7.1.zip)
 
@@ -8,11 +8,11 @@
 
 [Download RydeMe v0.7](https://github.com/diskondire/RydeME-Partner/releases/download/v0.7/RydeMe.v0.7.zip) · [Manual installation and checksum](rydeme-partner/releases/v0.7/) · [Previous v0.6.2 package](rydeme-partner/releases/v0.6.2/)
 
-RydeME Partner is an independent ride-hailing career mod for GTA VI. Choose the requests you want, pick up riders in Leonida and build your reputation as a driver.
+RydeME Driver is an independent ride-hailing career mod for GTA VI. Choose the requests you want, pick up riders in Leonida and build your reputation as a driver.
 
 ![A two-rider RydeLite request with fare, pickup distance and destination on a night drive through Leonida](docs/promo/ride-request.jpg)
 
-**Watch on YouTube** · [RydeME Partner](https://youtu.be/6NcjltviNl0) · [Gameplay showcase](https://youtu.be/_jzvUW1z7dE) · [Earlier driver app preview](https://www.youtube.com/watch?v=iQPxPm1qmlg)
+**Watch on YouTube** · [RydeME Driver](https://youtu.be/6NcjltviNl0) · [Gameplay showcase](https://youtu.be/_jzvUW1z7dE) · [Earlier driver app preview](https://www.youtube.com/watch?v=iQPxPm1qmlg)
 
 | Play | Follow the project |
 | --- | --- |
@@ -88,8 +88,8 @@ Screens and controls vary by build.
 <summary>Earlier driver app screenshots (v0.4)</summary>
 
 <p align="center">
-  <img src="docs/screenshots/0.4/home.png" width="30%" alt="RydeME Partner Home">
-  <img src="docs/screenshots/0.4/ride-types.png" width="30%" alt="RydeME Partner Ride Types">
+  <img src="docs/screenshots/0.4/home.png" width="30%" alt="RydeME Driver Home">
+  <img src="docs/screenshots/0.4/ride-types.png" width="30%" alt="RydeME Driver Ride Types">
   <img src="docs/screenshots/0.4/activity.png" width="30%" alt="Activity and ride history">
 </p>
 
@@ -175,7 +175,7 @@ In-game checks remain open for phone button colour and focus, keyboard and contr
 - **Hotel and airport stops.** The game uses the existing pickup and drop-off points. We haven’t checked whether they line up with the valet area at each location.
 - **Crash after a cinematic jump.** We’ve had a report of the game crashing after a jump. We don’t know what caused it yet. If it happens to you, please [tell us where you were and what happened](https://github.com/diskondire/RydeME-Partner/issues).
 
-RydeME Partner remains under active development. Feedback and bug reports are always welcome through [GitHub Issues](https://github.com/diskondire/RydeME-Partner/issues).
+RydeME Driver remains under active development. Feedback and bug reports are always welcome through [GitHub Issues](https://github.com/diskondire/RydeME-Partner/issues).
 
 *Go online. Accept a ride. Build your reputation.*
 
@@ -215,7 +215,7 @@ People set the creative direction, choose features and decide development priori
 
 ## Credits
 
-RydeME Partner began as a fork of [OberDriver by armaku-mods](https://github.com/armaku-mods/OberDriver). The original developer's work provided the foundation for this independent project, which focuses on expanding ride-hailing into a driver career.
+RydeME Driver began as a fork of [OberDriver by armaku-mods](https://github.com/armaku-mods/OberDriver). The original developer's work provided the foundation for this independent project, which focuses on expanding ride-hailing into a driver career.
 
 Credit remains with the original creators, including armaku-mods, the VISE developers and contributors from the wider modding community.
 

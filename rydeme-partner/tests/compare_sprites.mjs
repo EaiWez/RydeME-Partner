@@ -148,8 +148,8 @@ for (const mode of Object.keys(reference)) {
 // Reject extra or missing text except for the three explicit header substitutes.
 function withoutHeaderArt(frame) {
   const lines = frame.rows.filter(r=>!r.texture).map(r=>r.line)
-  const extra = line => ['RydeME Partner','News','Setup'].includes(line.split(' ').slice(12).join(' '))
-  assert.deepEqual(lines.filter(extra).map(line=>line.split(' ').slice(12).join(' ')), ['RydeME Partner','News','Setup'])
+  const extra = line => ['RydeME Driver','News','Setup'].includes(line.split(' ').slice(12).join(' '))
+  assert.deepEqual(lines.filter(extra).map(line=>line.split(' ').slice(12).join(' ')), ['RydeME Driver','News','Setup'])
   return lines.filter(line=>!extra(line))
 }
 
@@ -162,7 +162,7 @@ if (!baseline) {
   assert.equal(plain.summary.hash, '6758c9325eea18e416888f3bcf60498be8ada5c7b472077678416dadca02c3ff')
   assert.equal(tools.summary.hash, '2da8c642514093ed01dbf13ee9a10b74c3c46f2d70c2908c4fb1425b89852e95')
   const missing = capture('phone', ['--developer-sprites','--no-labels','--missing-menu'])
-  assert.equal(missing.summary.hash, 'cdf76f0286c117777d638c01e835916a5d3e2927ea6a5ea6b550985f53c2ae7b')
+  assert.equal(missing.summary.hash, '7e2090a44b84c0a5a3705dee1ac2ca8aec67491614ea2790b021c106190d8841')
   assert.ok(!missing.counts.rdyeme_menu && !missing.counts[label] && missing.summary.peak < 480)
   const text = frame => frame.rows.filter(r=>!r.texture).map(r=>r.line)
   for (const [tag, frame] of tools.frames) {
@@ -183,7 +183,7 @@ if (!baseline) {
   const rendered = home(), plain = home('--no-labels'), missing = home('--no-labels','--missing-menu')
   assert.equal(rendered.summary.hash, 'a82bcd4b7d4db903e02430da6ab326ee3f284e8cf41d320a079ccf2c66cb63b4')
   assert.equal(plain.summary.hash, 'ea0ee43cedbe956fd9e348d987cd266b3d262e45521fc95be39b6e8207e30fb6')
-  assert.equal(missing.summary.hash, '0ca1a642030e4991a6aa1a872368c2eb9468adf796e554df803d7e39c462410f')
+  assert.equal(missing.summary.hash, '0fc8253dd8d387f42a59521ee0198728a1fe7d1df58770fab8789b6d6fb99b9e')
   assert.ok(!missing.counts.rdyeme_menu && !missing.counts[label])
   const words = frame => frame.rows.filter(r=>!r.texture).map(r=>r.line.split(' ').slice(12).join(' '))
   for (const [name, data] of [['optimized',rendered], ['fallback',plain], ['missing',missing]]) {

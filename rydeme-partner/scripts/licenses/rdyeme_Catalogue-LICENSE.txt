@@ -1,9 +1,9 @@
-RydeME Partner 0.5.5 - NPC-Wardrobe runtime catalogue
+RydeME Driver 0.5.5 - NPC-Wardrobe runtime catalogue
 https://github.com/diskondire/NPC-Wardrobe/tree/95b5db7be225332c25001070a1eef3a07f328761
 
 The project owner authorizes distribution of the six selected runtime
 modules (context, phase_one_69, phase_two, phase3_01, phase4_02 and
-phase_five) with RydeME Partner. The following MIT licence covers original
+phase_five) with RydeME Driver. The following MIT licence covers original
 project code, rules and original selection and arrangement only.
 Numeric identifiers reference content in the player's own installation.
 No game assets are included. No rights to third-party content, trademarks
@@ -12,7 +12,7 @@ or game assets are granted. Separate upstream notices follow.
 MIT License
 
 Copyright (c) 2026 armaku
-Copyright (c) 2026 RydeME Partner contributors
+Copyright (c) 2026 RydeME Driver contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
