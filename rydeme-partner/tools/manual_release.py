@@ -28,7 +28,7 @@ def render():
 
 
 def main():
-    release = "0.7" if VERSION == "0.7.0" else VERSION
+    release = "0.8" if VERSION == "0.8.0" else VERSION
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--verify", action="store_true")
     parser.add_argument("--output", type=Path, default=ROOT / "releases" / ("v" + release))

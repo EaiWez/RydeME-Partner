@@ -1,4 +1,4 @@
-# RydeME Partner v0.7
+# RydeME Partner v0.8
 
 Go online to see high-demand areas and suggestions between rides. **Demand map** and **Dispatcher alerts** start on unless you have switched them off. Go offline and open **Settings → Configuration** to change them independently. Home still shows pickup availability with both off.
 
@@ -38,7 +38,7 @@ Passenger spawning can cause a brief stutter. VISE Menu performance warnings rem
 
 Download the [v0.7 manual ZIP](releases/v0.7/) and verify its [SHA-256](releases/v0.7/SHA256SUMS.txt). Extract it outside the game. Close the game, launcher and settings watcher. Back up the entire `scripts` folder including hidden files and `.data`, plus profiles and story saves.
 
-Merge the ZIP's `scripts` folder into the game root. Overwrite matching Partner runtime files. Never replace the entire folder. Start the game and check `vise.log` for `v0.7.0 loaded`. For older copies and rollback see [Install and recover](#install-and-recover).
+Merge the ZIP's `scripts` folder into the game root. Overwrite matching Partner runtime files. Never replace the entire folder. Start the game and check `vise.log` for `v0.8.0 loaded`. For older copies and rollback see [Install and recover](#install-and-recover).
 
 The ZIP contains no player records, personal settings, receipts or saves. VISE creates `scripts/.data/rdyeme_drivers.json` locally with a snapshot of Lucia’s latest readable career totals and Jason’s totals if created. Developer test trips are excluded. A complete backup also needs your original saves and settings. Lucia’s progress still follows the story save. Jason’s progress, ride history and settings still use `scripts/.data/rdyeme_partner.json`. Keep both files and the story saves together. Never share your `.data` folder.
 

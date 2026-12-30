@@ -1,5 +1,12 @@
 # RydeME Partner
 
+## v0.8 · Multilanguage, automatic driver and new branding
+
+- Added multilingual UI (English, Português (Brasil), Español, Français, Deutsch, Italiano, Русский and Polski) with a first-open language picker and Settings > Language. Existing saves keep the saved choice.
+- Driver profile now follows the active protagonist (Lucia or Jason) automatically; Test mode moved to Settings and activates the Developer profile.
+- Replaced app logo, launcher/notification icons, demand-map icon, splash/header branding and legacy fallback with the new rmd identity.
+- Replaced the Lucia and Jason profile portraits with artwork from the new character key art.
+
 ## v0.7 · Dynamic demand
 
 [Manual ZIP and rollback](rydeme-partner/releases/v0.7/) · [Verification and limitations](docs/testing/0.7-uat.md) · [Native map issue](https://github.com/diskondire/RydeME-Partner/issues/9)

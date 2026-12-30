@@ -19,8 +19,8 @@ const glyph = 'rdyeme_glyphs', label = 'rdyeme_labels'
 // Two changed atlas captions use glyph fallback. Existing peaks and equivalence gates stay intact.
 const optimized = {
   // Demand map and Dispatcher alerts change the scrollbar in Configuration (37).
-  // v0.7.0 changes seven version captions vs e5b0549, each with six glyph draws.
-  phone: 'a6e874ea29485d6e15d6fcc903ff5d47fd0031c559eda6b7a43cea40c6ec159a',
+  // V0.8.0 changes the version captions on phone screens; HUD and Developer captures keep the same glyph stream.
+  phone: '8128707ca120d40d417e1dc23052881fa8c70ae92f494e74b853c61b57a29e18',
   hud: 'ff6e38df47967bae27d0313917d44c7cafdc844d83782f46d48d825017da1410'
 }
 const reference = {
@@ -90,7 +90,7 @@ for (const mode of Object.keys(reference)) {
   const expected = { ...reference[mode] }
   if (!baseline && mode==='phone') Object.assign(expected, {
     sprites: 16314, glyphs: 13147, peak: 470,
-    hash: '9b24c53e9f525bfa54c125d7f51393883c86992313e54417e4f6fa6d7fe54906'
+    hash: 'db84288de6301742ecba3b0d0522b6653b3cecf7d1944c2f99a5291431fcde11'
   })
   if (!baseline && mode==='hud') Object.assign(expected, {
     sprites: 3950, glyphs: 3615,
