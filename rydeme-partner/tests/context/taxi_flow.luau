@@ -333,6 +333,37 @@ for _,scenario in {
         check(words[0xBF03BCA5]=="Change fare (D-pad L/R)" and words[0x26806143]=="Select meter (+0%)" and offer.card.info.note:find(if source=="Stand" then "Taxi stand" else "Street pickup",1,true),"right side only")
         local connected,edge=vise.input.pad_connected,vise.input.pad_just_pressed
         vise.input.pad_connected=function() return true end
+        if slot==5585 or slot==6657 then
+            -- The label registry updates before the native prompt text. Break
+            -- the second write in both directions, then hold Accept through
+            -- failed registration and recovery. Only a new press can submit.
+            if slot==5585 then
+                vise.input.pad_just_pressed=function(k) return k=="DPAD_RIGHT" end
+                frame(.05)
+                check(offer.fareStep==1,"fixed fare before failed decrease")
+            end
+            local old,t=vise.native.call,offer.t
+            vise.native.call=function(k,...)
+                if k=="HUD::UI_PROMPT_SET_TEXT" then
+                    if slot==6657 then return false end
+                    error("HUD label unavailable")
+                end
+                return old(k,...)
+            end
+            vise.input.pad_just_pressed=function(k) return k==(if slot==5585 then "DPAD_LEFT" else "DPAD_RIGHT") end
+            frame(.05)
+            check(not offer.shortcuts and not native.hasFare() and not words[0x26806143],"failed write disarms conflicting fare")
+            vise.input.pad_just_pressed=function() return false end
+            buttons[1]=true
+            for _=1,13 do frame(.1) end
+            check(not offer.shortcuts and not Ride.trip() and Offer.peek()==offer,"persistent HUD failure blocks stale acceptance")
+            vise.native.call=old
+            for _=1,13 do frame(.1) end
+            check(Offer.peek()==offer and offer.t>t+2 and native.hasFare() and not Ride.trip(),"recover without held acceptance or timer reset")
+            check((offer.fareStep or 0)==0 and words[0x26806143]=="Select meter (+0%)","fresh prompts agree on meter")
+            buttons[1]=false
+            frame(.05)
+        end
         for _,key in {"DPAD_RIGHT","DPAD_LEFT"} do
             vise.input.pad_just_pressed=function(k) return k==key end
             frame(.05)
@@ -451,6 +482,72 @@ passenger.streetDrain(false)
 passenger.streetDrain(false)
 check(preview.deletions==1 and preview.pins==1 and not preview.visible and not releases[preview.ped],"late hidden result disposed once")
 check(not require("rydeme/passengers/cleanup").guard(preview.ped) and not seatOf[preview.ped],"late result owns no seat or claim")
+-- A failed delete can leave an invisible tracked ped alive. A retry must
+-- recheck the exact guard, mission ownership, visibility and vehicle seats.
+for _,failure in {"no-op","throw","delayed","lost","reused","occupied","visible","persistent"} do
+    preview=nil
+    local t=passenger.streetStart(cab,marker)
+    check(t and passenger.streetTick(t,point)=="busy","next invitation after cleanup")
+    passenger.streetCancel(t)
+    local ped=preview.ped
+    local cleanup=require("rydeme/passengers/cleanup")
+    local previous,attempts=vise.native.call,0
+    vise.native.call=function(k,s,a,...)
+        if k=="ENTITY::DELETE_ENTITY" and buffer.readstring(a,0,16)==ped then
+            attempts+=1
+            if failure=="persistent" then return end
+            if attempts==1 then
+                if failure=="throw" then error("temporary delete failure") end
+                return
+            end
+        elseif attempts>0 and k=="ENTITY::IS_ENTITY_A_MISSION_ENTITY" and a==ped and failure=="lost" then
+            return false
+        end
+        return previous(k,s,a,...)
+    end
+    U.clock+=0.2
+    passenger.streetDrain(false)
+    U.clock+=0.2
+    passenger.streetDrain(false)
+    check(attempts==1 and cleanup.guard(ped) and preview.pins==1,"deletion grace period and single pin release")
+    if failure=="delayed" then
+        passenger.streetDrain(true)
+        check(attempts==1,"unload respects asynchronous deletion")
+        preview.deleted=true
+    end
+    if failure=="reused" then
+        cleanup.forget(ped)
+        cleanup.claim(ped,cab,preview.model,{id=999})
+    end
+    if failure=="occupied" then seatOf[ped],occupants[1]=1,ped end
+    if failure=="visible" then preview.visible=true end
+    U.clock+=1
+    passenger.streetDrain(false)
+    if failure=="no-op" or failure=="throw" then
+        check(attempts==2 and preview.deletions==1,"retry an ineffective delete: "..failure)
+    elseif failure=="persistent" then
+        for _=1,60 do U.clock+=1 passenger.streetDrain(false) end
+        check(attempts>=2 and attempts<15 and cleanup.guard(ped),"persistent delete failures are paced")
+    else
+        check(attempts==1,"no unsafe second delete: "..failure)
+    end
+    if failure=="reused" then
+        check(cleanup.guard(ped).ticket.id==999,"never release another ticket's guard")
+        cleanup.forget(ped)
+    end
+    if failure=="occupied" or failure=="visible" or failure=="persistent" then
+        check(cleanup.guard(ped),"unresolved actor remains guarded")
+        local nextHail=passenger.streetStart(cab,marker)
+        check(nextHail,"one stuck actor cannot monopolize street dispatch: "..failure)
+        passenger.streetCancel(nextHail)
+        preview.deleted=true
+        seatOf[ped],occupants[1]=nil,nil
+        U.clock+=12
+        passenger.streetDrain(false)
+    end
+    check(not cleanup.guard(ped) and not releases[ped] and preview.pins==1,"drain releases only our guard")
+    vise.native.call=previous
+end
 do
     local p=require("rydeme/passengers/peds")
     local pilot=require("rydeme/passengers/pilot")

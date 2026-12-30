@@ -21,15 +21,24 @@ local was_down: { [string]: boolean } = {}
 -- A button held through a map close must be released first.
 local armed: { [string]: boolean } = {}
 
+local function bindLabel(id:number,label:number):boolean
+    local ok,result=call("HUD::UI_PROMPT_SET_TEXT","i32,i32->",id,if label>=0x80000000 then label-0x100000000 else label)
+    return ok and result~=false
+end
+
 local function make(action: number, label: number): number?
     local ok, id = call("HUD::_UI_PROMPT_REGISTER_BEGIN", "->i32")
     if not ok or type(id) ~= "number" or id <= 0 then
         return nil
     end
     call("HUD::_UI_PROMPT_SET_CONTROL_ACTION", "i32,u32->i32", id, action)
-    call("HUD::UI_PROMPT_SET_TEXT", "i32,i32->", id, if label >= 0x80000000 then label - 0x100000000 else label)
+    local bound = bindLabel(id,label)
     call("HUD::_UI_PROMPT_SET_STANDARD_MODE", "i32,i32->", id, 0)
     call("HUD::_UI_PROMPT_END_REGISTRATION", "i32->", id)
+    if not bound then
+        call("HUD::_UI_PROMPT_DELETE", "i32->", id)
+        return nil
+    end
     call("HUD::_UI_PROMPT_SET_ENABLED", "i32,b->", id, true)
     call("HUD::_UI_PROMPT_SET_VISIBLE", "i32,b->", id, true)
     return id
@@ -95,8 +104,7 @@ function M.setFare(gross:number,step:number):boolean
     local label=if step==0 then "Select meter (+0%)" else string.format("Select $%d fixed (+%.1f%%)",gross+extra,100*extra/gross)
     local ok,set=call("VISE::_SET_TEXT_LABEL","u32,str->b",FARE_LABELS[2],label)
     if not ok or set~=true then return false end
-    local applied=call("HUD::UI_PROMPT_SET_TEXT","i32,i32->",accept_id,FARE_LABELS[2])
-    return applied
+    return bindLabel(accept_id,FARE_LABELS[2])
 end
 
 function M.offer(negotiable: boolean?): boolean

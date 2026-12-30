@@ -364,18 +364,20 @@ local EMPTY_WAIT = 1.5
 local EMPTY_RECHECK = 0.1
 local SAMPLES = 24
 local live: { [number]: boolean } = {}
-local sim_works = false
 local sim_misses = 0
 -- Only an uninterrupted series of explicit -1 replies permits curb estimates.
 local allocationOnly = true
 local SIM_GIVE_UP = 6
 local retryAt = 0
+local function resetMisses()
+    sim_misses,allocationOnly,retryAt=0,true,0
+end
 local function routeMiss(refused: boolean?)
     if not refused then allocationOnly=false end
     sim_misses += 1
-    if not sim_works and sim_misses == SIM_GIVE_UP then
+    if sim_misses == SIM_GIVE_UP then
         retryAt = vise.time.clock() + 5
-        log("Route planner missed six initial requests. Retrying after 5 seconds.")
+        log("Route planner missed six consecutive requests. Retrying after 5 seconds.")
     end
 end
 
@@ -675,8 +677,10 @@ end
 local nextAdvice=0
 function M.routingAdvice(plan:any):boolean
     local failures=plan.gpsFailures
-    if not plan.done or not failures or failures.count<3 or not plan.reason
-        or not string.find(plan.reason,": no checked route",1,true) then return false end
+    if not plan.done or not failures or failures.count<3 or not plan.reason then return false end
+    -- At high tick rates the search budget can run out during refusal pacing.
+    local deadline=plan.leg and plan.reason=="deadline "..plan.leg
+    if not deadline and not string.find(plan.reason,": no checked route",1,true) then return false end
     local now=vise.time.clock()
     if now<nextAdvice or now-failures.since>15 then return false end
     nextAdvice=now+180
@@ -716,9 +720,9 @@ function M.choose_tick(c: Choice, dt: number, plan:any?)
         return
     end
     -- Drain outstanding probes. A temporary native outage must not disable the shift.
-    if not sim_works and sim_misses >= SIM_GIVE_UP and #c.probes == 0 then
+    if sim_misses >= SIM_GIVE_UP and #c.probes == 0 then
         if vise.time.clock() >= retryAt then
-            sim_misses,allocationOnly = 0,true
+            resetMisses()
         elseif c.attempts then
             c.allocationCooldown=allocationOnly
             finish(c,nil,nil,"Contextual planner unavailable")
@@ -802,7 +806,9 @@ function M.choose_tick(c: Choice, dt: number, plan:any?)
                             pr.t - (pr.loaded_at :: number)))
                     end
                     pr.state = "ok"
-                    sim_works = true
+                    -- A load ends this streak, without exempting the rest of
+                    -- the session from backoff if routing stops working later.
+                    resetMisses()
                 else
                     pr.recheck = pr.t + EMPTY_RECHECK
                 end
@@ -870,10 +876,11 @@ end
 
 -- A read-only survey cannot mark stops dead or disable the planner for a later shift.
 function M.isolate()
-    local saved,works,misses,retry,only = dead,sim_works,sim_misses,retryAt,allocationOnly
-    dead,sim_works,sim_misses,allocationOnly = {},false,0,true
+    local saved,misses,retry,only = dead,sim_misses,retryAt,allocationOnly
+    dead={}
+    resetMisses()
     return function()
-        dead,sim_works,sim_misses,retryAt,allocationOnly = saved,works,misses,retry,only
+        dead,sim_misses,retryAt,allocationOnly = saved,misses,retry,only
     end
 end
 

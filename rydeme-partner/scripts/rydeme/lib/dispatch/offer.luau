@@ -138,7 +138,14 @@ function M.tick(dt: number, sits: boolean, cab: string, validate: ((string, any)
             if reply=="cycle" or reply=="lower" or reply=="higher" then
                 local current=c.fareStep or 0
                 local step=if reply=="cycle" then (current+1)%4 else math.clamp(current+(if reply=="lower" then -1 else 1),0,3)
-                if Prompt.setFare(c.info.gross,step) then c.fareStep=step end
+                if Prompt.setFare(c.info.gross,step) then
+                    c.fareStep=step
+                else
+                    -- The borrowed label may already show the new amount.
+                    -- Disarm both choices until a fresh, metered registration.
+                    Prompt.clear()
+                    c.fareStep,c.shortcuts,c.promptCheck=nil,false,U.clock+1
+                end
                 reply=nil
             elseif reply=="accept" and (c.fareStep or 0)>0 then
                 reply,balance="counter",5*(c.fareStep or 0)

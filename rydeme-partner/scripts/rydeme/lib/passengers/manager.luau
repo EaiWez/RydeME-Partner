@@ -176,6 +176,9 @@ end
 -- The invitation owns exactly one request. A late result is disposal-only.
 -- Never hand a queued request to the ordinary model/proximity search.
 local street:any=nil
+-- One cancelled, fully identified actor may wait for deletion independently
+-- of the next invitation. Never queue a pending spawn or unverified handle.
+local retiredStreet:any=nil
 local streetSerial=0
 local HAIL_DONOR_RANGE=100
 local emptyHandle=string.rep("\0",16)
@@ -213,6 +216,10 @@ local function streetPoll(t:any)
     if ok and released==true then t.request=nil end
 end
 
+local function ownsStreetGuard(t:any,ped:string):boolean
+    return t.guard~=nil and Cleanup.guard(ped)==t.guard and t.guard.ticket==t.ticket
+end
+
 local function streetClaim(t:any):boolean
     local ped=t.ped
     if not ped then return false end
@@ -225,30 +232,33 @@ local function streetClaim(t:any):boolean
         t.guard=Cleanup.guard(ped)
         t.claimed=true
     end
-    return Cleanup.matches(ped,t.cab,t.ticket) and Cleanup.location(ped,t.cab)=="outside"
+    return ownsStreetGuard(t,ped) and Cleanup.matches(ped,t.cab,t.ticket)
+        and Cleanup.location(ped,t.cab)=="outside"
 end
 
 -- Safe even when the app is closed or the cab has gone offline. An invalid
 -- result or uncertain identity blocks new invitations for this world.
-function M.streetDrain(unloading:boolean?)
-    local t=street
-    if not t then return end
+local function drainStreet(t:any,unloading:boolean?)
     if unloading and not t.cancelled then
         t.cancelled=true
         Spawn.close(t.lead)
     end
     if not t.cancelled then return end
     if t.window and t.ped then Walk.forget(t.ped) t.window=nil end
-    if not unloading and U.clock<(t.retryAt or 0) then return end
-    t.retryAt=U.clock+(if U.clock-t.started>10 then 1 else 0.1)
+    local waiting=U.clock<(t.retryAt or 0)
+    if not unloading and waiting then return end
+    t.retryAt=U.clock+(if t.deleteDelay or U.clock-t.started>10 then 1 else 0.1)
     streetPoll(t)
     local ped=t.ped
     if ped and not t.uncertain then
         local read,alive=call("ENTITY::DOES_ENTITY_EXIST","h->b",ped)
         if read and alive==false then
-            if t.claimed and Cleanup.guard(ped)==t.guard then Cleanup.handoff(ped,true) end
+            if ownsStreetGuard(t,ped) then Cleanup.handoff(ped,true) end
             t.ped=nil
-        elseif not t.deleting and streetClaim(t) then
+        elseif t.claimed and not ownsStreetGuard(t,ped) then
+            -- No longer our record, even if the host reused the same handle.
+            t.ped=nil
+        elseif streetClaim(t) then
             if t.visible then
                 Fare.release(ped,t.cab,nil,nil,nil,nil,true)
                 t.ped=nil
@@ -256,22 +266,42 @@ function M.streetDrain(unloading:boolean?)
                 -- Hidden tracked arrivals never joined the fare controller.
                 -- Only the exact, still owned, unoccupied actor may be removed.
                 local hidden,shown=call("ENTITY::IS_ENTITY_VISIBLE","h->b",ped)
-                if hidden and shown==false then
-                    t.deleting=true
+                -- Unload may poll a pending request immediately, but must not
+                -- resend a delete already in flight on the same tick.
+                if hidden and shown==false and not (waiting and t.deleteDelay) then
+                    -- DELETE_ENTITY is void. Give asynchronous removal time,
+                    -- then repeat every ownership and seat check before retry.
+                    t.deleteDelay=math.min(8,(t.deleteDelay or 0.5)*2)
+                    t.retryAt=U.clock+t.deleteDelay
                     call("ENTITY::DELETE_ENTITY","buf->",handle_buffer(ped))
                     local checked,present=call("ENTITY::DOES_ENTITY_EXIST","h->b",ped)
-                    if checked and present==false then Cleanup.handoff(ped,true) t.ped=nil end
+                    if checked and present==false then
+                        if ownsStreetGuard(t,ped) then Cleanup.handoff(ped,true) end
+                        t.ped=nil
+                    end
                 end
             end
-        elseif t.guard and t.guard.lost and Cleanup.guard(ped)==t.guard and t.guard.ticket==t.ticket then
+        elseif ownsStreetGuard(t,ped) and t.guard.lost then
             -- Mission ownership or identity changed. Drop only our record.
             Cleanup.handoff(ped,false)
             t.ped=nil
             log("Street hail ownership lost / actor left untouched")
         end
     end
-    if not t.request and not t.ped and not t.uncertain then street=nil
-    elseif unloading then log("Street hail cleanup unresolved on unload") end
+    if not t.request and not t.ped and not t.uncertain then
+        if t==retiredStreet then retiredStreet=nil elseif t==street then street=nil end
+    elseif unloading then
+        log("Street hail cleanup unresolved on unload")
+    elseif t==street and not retiredStreet and t.deleteDelay and not t.request and t.ped and ownsStreetGuard(t,t.ped) then
+        -- Its guard excludes it from future fares even if it becomes visible
+        -- or gets into a vehicle before the next disposal attempt.
+        retiredStreet,street=t,nil
+    end
+end
+
+function M.streetDrain(unloading:boolean?)
+    if retiredStreet then drainStreet(retiredStreet,unloading) end
+    if street then drainStreet(street,unloading) end
 end
 
 function M.streetCancel(t:any)
@@ -284,7 +314,7 @@ end
 -- Save replacement invalidates all old-world handles and path requests.
 function M.streetForget()
     if street and street.request then log("Street hail pending at world replacement") end
-    street=nil
+    street,retiredStreet=nil,nil
 end
 
 function M.streetStart(cab:string,origin:any):any

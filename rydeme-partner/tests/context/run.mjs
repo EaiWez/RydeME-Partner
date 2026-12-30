@@ -71,7 +71,7 @@ local experiment = true
     tests.push('distance_units','ui_consistency','reset061','threats','actions056','preferences056','late056','benefits056','names056','receipts056','career056hold','allowance056','usage056','settlement','last_wanted','wardrobe','placement49','stuck49')
     const demandTests = ['demand070','demand_flow','demand_grid','demand_map']
     tests.push(...demandTests)
-    tests.push('offer_transition','unload_receipt','taxi_radio','taxi_pay','taxi_curb','taxi_vehicle','taxi_flow')
+    tests.push('offer_transition','unload_receipt','taxi_radio','taxi_pay','taxi_curb','taxi_vehicle','taxi_flow','taxi_outage')
     const original=JSON.parse(read('tests/context/p0-traces.json'))
     const dynamic=JSON.parse(read('tests/context/demand-traces.json'))
     const alerts=JSON.parse(read('tests/context/alerts-traces.json'))
@@ -87,7 +87,7 @@ local experiment = true
     }
     for(const [test,control,optOut] of cases) {
       if(process.argv.length>2 && !process.argv.slice(2).includes(test)) continue
-      const own=['taxi_vehicle','taxi_flow'].includes(test) || demandTests.includes(test) || ['chains','storage051','driving','messages','rolling','bike_d2','bike_mount','bike_place','bike_block','bike_fail','hotel','economy','vans_economy','trials','edges','integration','hotel_payment','rural','retry','purpose','airport','airport_ui','matrix'].includes(test)
+      const own=['taxi_vehicle','taxi_flow','taxi_outage'].includes(test) || demandTests.includes(test) || ['chains','storage051','driving','messages','rolling','bike_d2','bike_mount','bike_place','bike_block','bike_fail','hotel','economy','vans_economy','trials','edges','integration','hotel_payment','rural','retry','purpose','airport','airport_ui','matrix'].includes(test)
       let fixture=own ? read('tests/context/roads.luau') : ''
       if (test==='offer_transition' || test==='unload_receipt') {
         fixture+=read('tests/world.luau')+'\nlocal replaced='+(test==='offer_transition')+'\n'
