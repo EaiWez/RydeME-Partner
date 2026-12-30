@@ -20,12 +20,12 @@ const glyph = 'rdyeme_glyphs', label = 'rdyeme_labels'
 const optimized = {
   // Demand map and Dispatcher alerts change the scrollbar in Configuration (37).
   // V0.8.0 adds the Wallet tab and changes the version captions on phone screens.
-  phone: '751f0375cbdd14f53d63767d5c2775cd2e9353a0bb5dd5c1fd966c0a6c234a17',
+  phone: '925c3252fe26db8f6c5d44e63eac32db3a855064fc54cc9b24041c1680bb1abd',
   hud: 'ff6e38df47967bae27d0313917d44c7cafdc844d83782f46d48d825017da1410'
 }
 const reference = {
   phone: { captures: 50, sprites: 16557, glyphs: 13381, peak: 477,
-    hash: '5bad19f309cfcea18a6f704fc12c70740fbe9cf1774cafca43658f1acdf86b42' },
+    hash: 'd3e89ed18c0cf8033c182d9200741807438fc6958061bf65643c618e9320068d' },
   hud: { captures: 59, sprites: 3948, glyphs: 3613, peak: 153,
     hash: '9dbc93037953c352613b5c951f48e56ea040f27d2cdbc3eae86f29538fb51cb1' }
 }
@@ -90,7 +90,7 @@ for (const mode of Object.keys(reference)) {
   const expected = { ...reference[mode] }
   if (!baseline && mode==='phone') Object.assign(expected, {
     sprites: 16587, glyphs: 13381, peak: 477,
-    hash: 'a379c7e0094576cfec16c3859d78fef89083240cb3273283f650a7c631757800'
+    hash: 'f9f988e2c1560a7c083401ba4e3071f47049254b03224e8d73bff8a58e005631'
   })
   if (!baseline && mode==='hud') Object.assign(expected, {
     sprites: 3950, glyphs: 3615,

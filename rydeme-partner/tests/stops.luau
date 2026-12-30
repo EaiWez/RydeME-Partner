@@ -3,9 +3,9 @@ local cfg=require("rydeme/core/config")
 local pay=cfg.longDistance
 check(not pay.enabled and Pay.distanceBonus(10000,1,1)==0,"default unchanged")
 pay.enabled=true
-check(Pay.distanceBonus(4999,1,1)==0 and Pay.distanceBonus(5000,1,1)==5,"first tier")
-check(Pay.distanceBonus(7999,1,1)==7 and Pay.distanceBonus(8000,1,1)==11,"highest only")
-check(Pay.distanceBonus(10000,4,1)==15 and Pay.distanceBonus(8000,1,0.5)==5,"cap and deductions")
+check(Pay.distanceBonus(4999,1,1)==0 and Pay.distanceBonus(5000,1,1)==8,"first tier")
+check(Pay.distanceBonus(7999,1,1)==12 and Pay.distanceBonus(8000,1,1)==15,"highest only")
+check(Pay.distanceBonus(10000,4,1)==15 and Pay.distanceBonus(8000,1,0.5)==10,"cap and deductions")
 local ctx=loaded["rydeme/dispatch/context"]
 local originalTick=ctx.tick
 local n=3
@@ -105,7 +105,7 @@ local function done(j,count,bonus)
     for _,ped in roster do check(exits[ped]==1 and releases[ped]==1,"exit and release once") end
 end
 local j=start(false,3)
-done(j,3,5)
+done(j,3,8)
 done(start(false,2),2,0)
 done(start(false,2,false,true),2,0)
 j=start(false,3,true)
@@ -118,7 +118,7 @@ done(j,2,0)
 pay.tiers={{3600,5},{3700,10}}
 j=start(true,2)
 drive(1800) drive(1400)
-done(j,2,4)
+done(j,2,6)
 pay.tiers={{5000,5},{8000,8}}
 local before=credits
 -- The host may report outside while a seat is unreadable or still occupied.
@@ -179,7 +179,7 @@ triple=true
 for drops=1,3 do
     j=start(true,drops)
     check(j.info.pax==3 and j.record.thirdPickup and #roster==3,"three separate pickups")
-    done(j,drops,if drops==3 then 5 else 0)
+    done(j,drops,if drops==3 then 8 else 0)
 end
 j=start(true,3,true)
 check(j.reduced and j.record.row.riders==2 and #j.chain==2 and j.record.row.km==3.6,"blocked third seat retains two")
@@ -218,7 +218,7 @@ local savedWrites=writes
 j=start(false,3)
 check(attempts>=3,"reject common and two-drop offers in three-only mode")
 for _,stop in {2100,3700,5300} do drive(stop) frame() end
-check(not Ride.on_ride() and j.record.row.distanceBonus==(if j.ticket.name=="Saver" then 4 else 5) and j.record.row.completedStops==3,"simulated stops")
+check(not Ride.on_ride() and j.record.row.distanceBonus==(if j.ticket.name=="Saver" then 7 else 8) and j.record.row.completedStops==3,"simulated stops")
 check(credits==before and writes==savedWrites and Journal.messages[1].body:find("No payout"),"no cash or persistence")
 P.cycle(3)
 check(P.value(3)=="RydePool 2 drops" and P.booking()=="Shared" and P.dropRange()[1]==2 and P.dropRange()[2]==2,"split pool only")

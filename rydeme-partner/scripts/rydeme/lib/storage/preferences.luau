@@ -21,7 +21,7 @@ P.items={
     {"developer","Developer profile",true,"Show the separate test profile"},
     -- Integer settings use the same bounds in the installer and the phone.
     {"baseFare","Base fare",24,"Starting price before multipliers",0,100,1,"$"},
-    {"perKm","Distance rate",14,"Price per kilometre",1,100,1,"$"},
+    {"perKm","Distance rate",27,"Price per kilometre",1,100,1,"$"},
     {"minimum","Minimum fare",40,"Lowest quoted price",1,100,1,"$"},
     {"farePercent","Fare multiplier",100,"Scale the base and distance charges",10,500,10,"%"},
     {"tipMax","Maximum tip",25,"Tip ceiling for highly rated rides",0,100,5,"%"},

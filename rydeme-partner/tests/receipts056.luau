@@ -20,7 +20,7 @@ local function ride(gross,late,damage,fuel,due,appliedLate,appliedDamage,applied
     local before=wallet.balance()
     local bankBefore=vise.native.call("VISE::_ADD_CASH","u32,i64->i64",BANK,0)
     local writesBefore=bankWrites
-    local t=pay.accept(cab,{name="Economy",rate=1},2000,1,false,gross-52)
+    local t=pay.accept(cab,{name="Economy",rate=1},2000,1,false,gross-78)
     check(t and t.gross==gross,"fixture quote")
     local s=journal.begin(t,{pickup="A",destination="B"},1000,5,1)
     s.late,s.damage,s.fuelFee=late,damage,fuel
@@ -53,8 +53,8 @@ local function ride(gross,late,damage,fuel,due,appliedLate,appliedDamage,applied
     fees+=gross-due
     check(reopened.insights().fees==fees and not stats.blocked(),"insights and terminal claim")
 end
-ride(52,100,0,10,0,52,0,0)
-ride(66,100,10,0,0,66,0,0)
-ride(55,75,20,10,0,41,11,3)
-ride(55,10,10,10,37,6,6,6)
+ride(78,100,0,10,0,78,0,0)
+ride(92,100,10,0,0,92,0,0)
+ride(81,75,20,10,0,61,16,4)
+ride(81,10,10,10,57,8,8,8)
 print("Receipt checks",checks)

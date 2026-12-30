@@ -32,9 +32,9 @@ end
 press("back","General")
 press(40) press("select","Base fare")
 press(40) press(40) press(39)
-check(Pay.estimate(2000,1)==53 and kv.pro_settings_v1.baseFare==25,"new fare persisted")
+check(Pay.estimate(2000,1)==79 and kv.pro_settings_v1.baseFare==25,"new fare persisted")
 press(37)
-check(Pay.estimate(2000,1)==52,"left restores previous value")
+check(Pay.estimate(2000,1)==78,"left restores previous value")
 press(39)
 for i=1,3 do press(38) end
 press("select","Confirm") press("back")
@@ -87,5 +87,5 @@ cab=nil frame()
 check(Ride.on_ride(),"existing trip not withdrawn")
 kv.pro_settings_v1={baseFare=-1,window=999,perKm="invalid",farePercent=150}
 local stored=loaders["rydeme/storage/preferences"]().values
-check(stored.baseFare==24 and stored.window==30 and stored.perKm==14 and stored.farePercent==150,"validate persisted values")
+check(stored.baseFare==24 and stored.window==30 and stored.perKm==27 and stored.farePercent==150,"validate persisted values")
 print("Combined dev.9 checks",checks)

@@ -71,7 +71,7 @@ local function start(failures)
 end
 local function aboard(j,n)
     runUntil(function() return j.phase=="ride" end,"boarding",350)
-    check(j.record.row.riders==n and j.record.row.gross==j.info.gross and (j.info.test or j.record.row.gross==58) and target==dest,"same quote and route")
+    check(j.record.row.riders==n and j.record.row.gross==j.info.gross and (j.info.test or j.record.row.gross==84) and target==dest,"same quote and route")
     check((n==1 or Group.together(j)) and (n==3)==(j.third~=nil),"confirmed passengers")
 end
 local function clean()

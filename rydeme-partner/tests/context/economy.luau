@@ -54,10 +54,10 @@ check(Journey.reward(rec,100)==5,"on time")
 rec.journey.elapsed=105
 check(Journey.reward(rec,100)==0,"no late bonus")
 local q={name="Economy",rate=1}
-check(not Pay.accept(cab,q,2000,2,true,34,137) and not Pay.accept(cab,q,2000,2.1),"quote drift or excess surge")
+check(not Pay.accept(cab,q,2000,2,true,34,189) and not Pay.accept(cab,q,2000,2.1),"quote drift or excess surge")
 for _,runCount in {5,6,10,11} do
-    local ticket=Pay.accept(cab,q,2000,2,true,34,138)
-    check(ticket.gross==138,"flat extras outside surge")
+    local ticket=Pay.accept(cab,q,2000,2,true,34,190)
+    check(ticket.gross==190,"flat extras outside surge")
     Pay.start(ticket) Pay.tick(100,12)
     local before=credits
     local r=Pay.finish(ticket,cab,1,nil,true,runCount)

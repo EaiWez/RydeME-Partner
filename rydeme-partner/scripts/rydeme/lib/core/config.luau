@@ -35,7 +35,7 @@ return {
     dropoffs={chance=1/3, maxLeg=2000, minLeg=400, probes=3},
     -- Proposal only. Metres, percent of net service fare. No bonus until enabled.
     longDistance={enabled=false, tiers={{5000,5},{8000,8}}, cap=15},
-    fares={base=24, perKm=14, minimum=40, multiplier=1, tipMax=0.25},
+    fares={base=24, perKm=27, minimum=40, multiplier=1, tipMax=0.25},
     window = 30, -- seconds of active game time after the offer is first shown
     -- Health in percent. Safety thresholds in m/s^2 and seconds.
     condition = {minimum=60,comfort=75,premium=85,executive=95,

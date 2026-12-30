@@ -8,6 +8,7 @@
 - Replaced the Lucia and Jason profile portraits with artwork from the new character key art.
 - Added an in-app **Wallet** tab. Fares, tips and bonuses stay in the wallet until the player withdraws to BuckMe; transactions appear in a history of money in and out. Withdrawals wait for confirmation, allow partial or full amounts, notify BuckMe through VISE game notifications and keep a partial remainder when the bank has limited room.
 - Added dedicated Wallet tab artwork/translations across the 7 languages (1,599 keys each).
+- Raised the default distance rate to $27 per kilometre (`fares.perKm = 27`), keeping the $24 base fare, $40 minimum and 25% tip cap.
 
 ## v0.7.1 booking diagnostics
 
